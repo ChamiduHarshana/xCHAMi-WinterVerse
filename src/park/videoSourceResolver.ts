@@ -1,0 +1,142 @@
+export type ResolvedVideoSourceKind = 'empty' | 'local' | 'https' | 'youtube' | 'invalid';
+
+export interface ResolvedVideoSource {
+  kind: ResolvedVideoSourceKind;
+  label: string;
+  normalizedUrl: string;
+  embedUrl?: string;
+  youtubeId?: string;
+  reason?: string;
+}
+
+const YOUTUBE_ID_REGEX = /^[A-Za-z0-9_-]{11}$/;
+
+function extractYouTubeId(url: URL): string | null {
+  const host = url.hostname.replace(/^www\./, '').toLowerCase();
+  if (host === 'youtu.be') {
+    const seg = url.pathname.split('/').filter(Boolean)[0] || '';
+    return YOUTUBE_ID_REGEX.test(seg) ? seg : null;
+  }
+  if (
+    host === 'youtube.com' ||
+    host === 'm.youtube.com' ||
+    host === 'youtube-nocookie.com'
+  ) {
+    const vParam = url.searchParams.get('v') || '';
+    if (YOUTUBE_ID_REGEX.test(vParam)) return vParam;
+
+    const segments = url.pathname.split('/').filter(Boolean);
+    if (
+      segments.length >= 2 &&
+      (segments[0] === 'embed' || segments[0] === 'shorts' || segments[0] === 'live') &&
+      YOUTUBE_ID_REGEX.test(segments[1])
+    ) {
+      return segments[1];
+    }
+  }
+  return null;
+}
+
+export function resolveVideoSource(rawInput: string | undefined | null): ResolvedVideoSource {
+  const raw = (rawInput || '').trim();
+  if (!raw) {
+    return {
+      kind: 'empty',
+      label: 'Not Configured',
+      normalizedUrl: '',
+      reason: 'No screening video configured yet.',
+    };
+  }
+
+  const lower = raw.toLowerCase();
+  if (
+    lower.startsWith('javascript:') ||
+    lower.startsWith('data:') ||
+    lower.startsWith('vbscript:')
+  ) {
+    return {
+      kind: 'invalid',
+      label: 'Blocked URL',
+      normalizedUrl: '',
+      reason: 'Unsafe URL scheme is not allowed.',
+    };
+  }
+
+  // Relative path for GitHub Pages / Vite static hosting (e.g. ./cinema.mp4 or videos/holiday.mp4)
+  if (
+    raw.startsWith('./') ||
+    raw.startsWith('../') ||
+    (!raw.includes('://') && /\.(mp4|webm|m4v|mov|ogg)(\?.*)?$/i.test(raw))
+  ) {
+    const normalized =
+      raw.startsWith('./') || raw.startsWith('../') || raw.startsWith('/')
+        ? raw
+        : `./${raw}`;
+    return {
+      kind: 'local',
+      label: 'Local Video File',
+      normalizedUrl: normalized,
+    };
+  }
+
+  // Full URL handling (YouTube Unlisted/Public or direct HTTPS / Cloudflare R2 stream)
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+      return {
+        kind: 'invalid',
+        label: 'Invalid Protocol',
+        normalizedUrl: '',
+        reason: 'Use a relative path (./...) or HTTPS video URL.',
+      };
+    }
+
+    const host = parsed.hostname.replace(/^www\./, '').toLowerCase();
+    const isYouTubeHost =
+      host === 'youtu.be' ||
+      host === 'youtube.com' ||
+      host === 'm.youtube.com' ||
+      host === 'youtube-nocookie.com';
+
+    if (isYouTubeHost) {
+      const ytId = extractYouTubeId(parsed);
+      if (!ytId) {
+        return {
+          kind: 'invalid',
+          label: 'Invalid YouTube Link',
+          normalizedUrl: '',
+          reason: 'Paste a standard YouTube watch, youtu.be, or shorts URL.',
+        };
+      }
+      return {
+        kind: 'youtube',
+        label: 'YouTube Screening',
+        normalizedUrl: parsed.toString(),
+        youtubeId: ytId,
+        embedUrl: `https://www.youtube-nocookie.com/embed/${ytId}?rel=0&modestbranding=1&playsinline=1`,
+      };
+    }
+
+    if (parsed.protocol === 'http:') {
+      return {
+        kind: 'invalid',
+        label: 'HTTPS Required',
+        normalizedUrl: '',
+        reason: 'External video streams must use https:// (e.g. Cloudflare R2 public URL).',
+      };
+    }
+
+    return {
+      kind: 'https',
+      label: 'Cloudflare R2 / HTTPS Stream',
+      normalizedUrl: parsed.toString(),
+    };
+  } catch {
+    return {
+      kind: 'invalid',
+      label: 'Invalid Source',
+      normalizedUrl: '',
+      reason: 'Enter a relative path like ./cinema.mp4, an HTTPS MP4 URL, or a YouTube link.',
+    };
+  }
+}

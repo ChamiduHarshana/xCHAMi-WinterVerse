@@ -1,0 +1,1014 @@
+import React, { useEffect, useState } from 'react';
+import {
+  ArrowRight,
+  Camera,
+  Check,
+  Coins,
+  Compass,
+  Download,
+  Film,
+  Footprints,
+  Gauge,
+  Gift,
+  HeartHandshake,
+  KeyRound,
+  Keyboard,
+  QrCode,
+  ShieldCheck,
+  Smartphone,
+  Sparkles,
+  Star,
+  Ticket,
+  TrainFront,
+  Trees,
+  UserCheck,
+  Volume2,
+  VolumeX,
+  X,
+  Zap,
+} from 'lucide-react';
+import {
+  CHARACTER_PRESETS,
+  HAT_SCARF_SWATCHES,
+  PARK_CREATOR_INFO,
+  type CharacterPersona,
+  type CinemaTheaterConfig,
+  type GraphicsQualityMode,
+  type MovieTicketRecord,
+  type ParkGreeting,
+} from '../park/types';
+import type { LocalSongState } from '../park/useLocalSong';
+import { LandingSnowCanvas, ParkPreviewArtwork } from './ParkPreviewArtwork';
+import { PWAInstallButton } from './PWAInstallButton';
+import { QrInviteCard } from './QrInviteCard';
+
+interface ParkLandingPageProps {
+  persona: CharacterPersona;
+  greeting: ParkGreeting | null;
+  hasVisitedPark: boolean;
+  visitorName: string;
+  visitorPhone: string;
+  visitorCount: number;
+  qualityMode: GraphicsQualityMode;
+  song: LocalSongState;
+  isAdminMode?: boolean;
+  timeCapsuleSealed?: boolean;
+  coinsBalance: number;
+  movieTicket: MovieTicketRecord | null;
+  cinemaConfig: CinemaTheaterConfig;
+  onOpenAdminPanel?: () => void;
+  onSelectPersona: (persona: CharacterPersona) => void;
+  onSelectQualityMode: (mode: GraphicsQualityMode) => void;
+  onEnterPark: (mode: 'enter' | 'quick') => void;
+  onEditLogin: () => void;
+  onExportVisitors: () => void;
+  onOpenVrGiftScanner: () => void;
+  onOpenTimeCapsule?: () => void;
+  onOpenTicketWallet: () => void;
+  onOpenMovieTheater: () => void;
+}
+
+const LANTERN_SWATCHES = [
+  { label: 'Holly Red', color: '#ff5a5f', hex: 0xff5a5f },
+  { label: 'Glacier Blue', color: '#7dd3fc', hex: 0x7dd3fc },
+  { label: 'Fairy Gold', color: '#fbbf24', hex: 0xfbbf24 },
+  { label: 'Snow White', color: '#e0f2fe', hex: 0xe0f2fe },
+  { label: 'Pine Emerald', color: '#34d399', hex: 0x34d399 },
+];
+
+const QUALITY_OPTIONS: { mode: GraphicsQualityMode; label: string }[] = [
+  { mode: 'auto', label: 'Auto' },
+  { mode: 'smooth', label: 'Performance' },
+  { mode: 'ultra', label: 'Ultra' },
+];
+
+export const ParkLandingPage: React.FC<ParkLandingPageProps> = ({
+  persona,
+  greeting,
+  hasVisitedPark,
+  visitorName,
+  visitorPhone,
+  visitorCount,
+  qualityMode,
+  song,
+  isAdminMode = false,
+  timeCapsuleSealed = false,
+  coinsBalance,
+  movieTicket,
+  cinemaConfig,
+  onOpenAdminPanel,
+  onSelectPersona,
+  onSelectQualityMode,
+  onEnterPark,
+  onEditLogin,
+  onExportVisitors,
+  onOpenVrGiftScanner,
+  onOpenTimeCapsule,
+  onOpenTicketWallet,
+  onOpenMovieTheater,
+}) => {
+  const [selectedPresetId, setSelectedPresetId] = useState(persona.id);
+  const [draftSwatch, setDraftSwatch] = useState({
+    color: persona.lanternColor,
+    hex: persona.accentHex,
+  });
+  const [draftHatScarf, setDraftHatScarf] = useState({
+    color: persona.hatScarfColor,
+    hex: persona.hatScarfHex,
+  });
+  const [exportedNotice, setExportedNotice] = useState(false);
+  const [isQrModalOpen, setIsQrModalOpen] = useState(false);
+  const [inviteSender, setInviteSender] = useState(visitorName.trim());
+  const [inviteWish, setInviteWish] = useState('Wishing you peace, wonder & starlight in 2027!');
+  const [inviteAccent, setInviteAccent] = useState(persona.hatScarfColor || '#fbbf24');
+
+  useEffect(() => {
+    if (visitorName.trim()) {
+      setInviteSender(visitorName.trim());
+    }
+  }, [visitorName]);
+
+  useEffect(() => {
+    setSelectedPresetId(persona.id);
+    setDraftSwatch({ color: persona.lanternColor, hex: persona.accentHex });
+    setDraftHatScarf({ color: persona.hatScarfColor, hex: persona.hatScarfHex });
+  }, [persona]);
+
+  useEffect(() => {
+    if (!isQrModalOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsQrModalOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isQrModalOpen]);
+
+  const activePreset =
+    CHARACTER_PRESETS.find((p) => p.id === selectedPresetId) || CHARACTER_PRESETS[0];
+  const cleanVisitorName = visitorName.trim();
+  const displayVisitor = cleanVisitorName || 'Guest Explorer';
+
+  const applyPreset = (preset: CharacterPersona) => {
+    setSelectedPresetId(preset.id);
+    setDraftSwatch({ color: preset.lanternColor, hex: preset.accentHex });
+    setDraftHatScarf({ color: preset.hatScarfColor, hex: preset.hatScarfHex });
+    onSelectPersona(preset);
+  };
+
+  const applySwatch = (sw: (typeof LANTERN_SWATCHES)[number]) => {
+    setDraftSwatch({ color: sw.color, hex: sw.hex });
+    onSelectPersona({
+      ...activePreset,
+      lanternColor: sw.color,
+      accentHex: sw.hex,
+      hatScarfColor: draftHatScarf.color,
+      hatScarfHex: draftHatScarf.hex,
+    });
+  };
+
+  const applyHatScarf = (sw: (typeof HAT_SCARF_SWATCHES)[number]) => {
+    setDraftHatScarf({ color: sw.color, hex: sw.hex });
+    onSelectPersona({
+      ...activePreset,
+      lanternColor: draftSwatch.color,
+      accentHex: draftSwatch.hex,
+      hatScarfColor: sw.color,
+      hatScarfHex: sw.hex,
+    });
+  };
+
+  const handleEnter = (mode: 'enter' | 'quick') => {
+    song.unlockPlay();
+    onSelectPersona({
+      ...activePreset,
+      lanternColor: draftSwatch.color,
+      accentHex: draftSwatch.hex,
+      hatScarfColor: draftHatScarf.color,
+      hatScarfHex: draftHatScarf.hex,
+    });
+    onEnterPark(mode);
+  };
+
+  const handleExportLog = () => {
+    onExportVisitors();
+    setExportedNotice(true);
+    window.setTimeout(() => setExportedNotice(false), 2600);
+  };
+
+  const shareUrl = (() => {
+    if (typeof window === 'undefined') return '';
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('to');
+      url.searchParams.delete('note');
+      const cleanFrom = inviteSender.trim() || cleanVisitorName;
+      if (cleanFrom) url.searchParams.set('from', cleanFrom.slice(0, 28));
+      else url.searchParams.delete('from');
+      if (inviteWish.trim()) url.searchParams.set('wish', inviteWish.trim().slice(0, 96));
+      else url.searchParams.delete('wish');
+      if (inviteAccent) url.searchParams.set('accent', inviteAccent);
+      return url.toString();
+    } catch {
+      return '';
+    }
+  })();
+
+  const whatsappText = [
+    inviteSender.trim() || cleanVisitorName
+      ? `${inviteSender.trim() || cleanVisitorName} invited you to Christmas Park VR ✨`
+      : 'Come explore Christmas Park VR with me!',
+    inviteWish.trim() ? `"${inviteWish.trim()}"` : '',
+    shareUrl,
+  ]
+    .filter(Boolean)
+    .join(' ');
+  const whatsappHref = `https://wa.me/?text=${encodeURIComponent(whatsappText)}`;
+
+  const resolvedUiQuality: GraphicsQualityMode =
+    qualityMode === 'high' ? 'auto' : qualityMode;
+
+  return (
+    <div className="fixed inset-0 z-30 overflow-y-auto overflow-x-hidden touch-pan-y bg-[#050a18] text-[#f8fafc] select-text">
+      {/* Live Nocturnal Snowing & Bokeh Fairy Lights Backdrop */}
+      <LandingSnowCanvas />
+
+      {/* Clean 3-Zone Floating Dark-Glass Header */}
+      <header
+        className="sticky top-0 z-20 px-3 sm:px-6"
+        style={{ paddingTop: 'max(0.75rem, env(safe-area-inset-top))' }}
+      >
+        <div className="rf-glass-pill rf-fairy-strand mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 sm:gap-8 rounded-full px-4 sm:px-6">
+          <a
+            href="#park-home"
+            className="font-display text-lg sm:text-2xl font-bold tracking-tight text-[#f8fafc] whitespace-nowrap shrink-0"
+          >
+            Christmas Park VR
+          </a>
+
+          <nav
+            aria-label="Home sections"
+            className="hidden md:flex items-center gap-7 text-sm font-medium text-[#cbd5e1]"
+          >
+            <a
+              href="#park-home"
+              className="transition-colors hover:text-[#f8fafc] hover:underline underline-offset-4 whitespace-nowrap shrink-0"
+            >
+              Overview
+            </a>
+            <a
+              href="#journey"
+              className="transition-colors hover:text-[#f8fafc] hover:underline underline-offset-4 whitespace-nowrap shrink-0"
+            >
+              Journey
+            </a>
+            <a
+              href="#how-to-move"
+              className="transition-colors hover:text-[#f8fafc] hover:underline underline-offset-4 whitespace-nowrap shrink-0"
+            >
+              Controls
+            </a>
+            <a
+              href="#vr-gift-portal"
+              className="transition-colors hover:text-[#ffd166] hover:underline underline-offset-4 whitespace-nowrap shrink-0"
+            >
+              VR Gift
+            </a>
+          </nav>
+
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={onOpenTicketWallet}
+              title={`Golden Coins (${coinsBalance}) — Open Movie Ticket Wallet`}
+              aria-label={`Golden Coin Balance ${coinsBalance}. Open Movie Ticket Wallet`}
+              className="rf-control-btn inline-flex min-h-[38px] sm:min-h-[40px] items-center gap-1.5 rounded-full border-[#fbbf24]/50 bg-[#fbbf24]/14 px-2.5 sm:px-3 py-1.5 text-xs font-bold text-[#fde68a] whitespace-nowrap shrink-0"
+            >
+              <Coins className="h-3.5 w-3.5 text-[#fbbf24]" aria-hidden="true" />
+              <span className="font-mono-num">{coinsBalance}</span>
+              <span className="hidden sm:inline font-medium text-[#fef08a]">Coins</span>
+            </button>
+
+            {isAdminMode && onOpenAdminPanel && (
+              <button
+                type="button"
+                onClick={onOpenAdminPanel}
+                title="Open Admin Panel"
+                className="rf-control-btn inline-flex min-h-[38px] sm:min-h-[40px] items-center gap-1.5 rounded-full border-[#ffd166]/50 bg-[#ffd166]/14 px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-[#ffd166] whitespace-nowrap shrink-0"
+              >
+                <ShieldCheck className="h-3.5 w-3.5 text-[#ffd166]" aria-hidden="true" />
+                <span className="hidden sm:inline">Admin</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={onEditLogin}
+              className="rf-control-btn inline-flex min-h-[38px] sm:min-h-[40px] items-center gap-1.5 rounded-full px-2.5 sm:px-3.5 py-1.5 text-xs font-medium text-[#e0f2fe] whitespace-nowrap shrink-0"
+            >
+              <UserCheck className="h-3.5 w-3.5 text-[#67e8f9]" aria-hidden="true" />
+              <span>{cleanVisitorName ? 'Switch Pass' : 'Sign In'}</span>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <main
+        className="relative z-10 mx-auto max-w-6xl px-4 sm:px-6"
+        style={{
+          paddingLeft: 'max(1rem, env(safe-area-inset-left))',
+          paddingRight: 'max(1rem, env(safe-area-inset-right))',
+        }}
+      >
+        {/* Personalized Magic Invite Strip (?from=...&wish=...&accent=...) */}
+        {greeting && (greeting.recipient || greeting.sender || greeting.note || greeting.wish) && (
+          <section aria-label="Personal park greeting" className="pt-7">
+            <div
+              className="rf-glass-panel flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-[24px] border px-5 sm:px-6 py-4"
+              style={{
+                borderColor: `${greeting.accent || '#fbbf24'}55`,
+              }}
+            >
+              <div className="flex items-start sm:items-center gap-3.5">
+                <HeartHandshake
+                  className="h-5 w-5 shrink-0 mt-0.5 sm:mt-0"
+                  style={{ color: greeting.accent || '#ffd166' }}
+                  aria-hidden="true"
+                />
+                <div>
+                  <p className="font-display text-lg sm:text-xl font-bold text-[#f8fafc]">
+                    {greeting.sender ? (
+                      <>
+                        Invited by{' '}
+                        <span style={{ color: greeting.accent || '#ffd166' }}>
+                          {greeting.sender}
+                        </span>{' '}
+                        ✨
+                      </>
+                    ) : greeting.recipient ? (
+                      `Merry Christmas, ${greeting.recipient}!`
+                    ) : (
+                      'Merry Christmas!'
+                    )}
+                    {greeting.sender && greeting.recipient ? (
+                      <span className="font-sans text-xs sm:text-sm font-normal text-[#cbd5e1]">
+                        {' '}
+                        · For {greeting.recipient}
+                      </span>
+                    ) : null}
+                  </p>
+                  {greeting.wish || greeting.note ? (
+                    <p className="mt-0.5 text-xs sm:text-sm italic text-[#cbd5e1]">
+                      &ldquo;{greeting.wish || greeting.note}&rdquo;
+                    </p>
+                  ) : null}
+                </div>
+              </div>
+              <span className="text-xs text-[#94a3b8] whitespace-nowrap">
+                Pinned to 3D Glass Wish Wall
+              </span>
+            </div>
+          </section>
+        )}
+
+        {/* Hero Section: Modern Festive Entry Showcase */}
+        <section
+          id="park-home"
+          className="grid grid-cols-1 lg:grid-cols-12 items-stretch gap-6 lg:gap-9 pt-7 sm:pt-11 pb-10 sm:pb-12"
+        >
+          {/* Left Column: Hero Header, Primary Action & Quick Controls */}
+          <div className="lg:col-span-6 flex flex-col justify-between gap-6">
+            <div>
+              <div className="inline-flex items-center gap-2 rounded-full border border-[#67e8f9]/30 bg-[#67e8f9]/10 px-3.5 py-1 text-[11px] font-semibold tracking-wider text-[#67e8f9] uppercase">
+                <Sparkles className="h-3.5 w-3.5 text-[#ffd166]" aria-hidden="true" />
+                <span>Interactive 3D Winter Wonderland</span>
+              </div>
+
+              <p className="mt-4 text-sm sm:text-base font-medium text-[#e0f2fe]">
+                Welcome,{' '}
+                <span className="font-semibold text-[#ffd166]">{displayVisitor}</span>!
+                {visitorPhone ? (
+                  <span className="font-mono-num text-xs text-[#94a3b8] ml-2">
+                    Pass {visitorPhone}
+                  </span>
+                ) : null}
+              </p>
+
+              <h1
+                className="font-display mt-1 font-bold tracking-tight text-[#f8fafc] text-balance leading-[1.03]"
+                style={{ fontSize: 'clamp(2.35rem, 4.4vw, 3.85rem)' }}
+              >
+                Christmas Park VR
+              </h1>
+
+              <p className="mt-2 text-xs sm:text-sm font-medium text-[#94a3b8]">
+                Crafted by{' '}
+                <span className="text-[#e0f2fe]">{PARK_CREATOR_INFO.creatorName}</span>
+                <span aria-hidden="true" className="mx-2 text-white/30">·</span>
+                <span className="text-[#ffd166]">{PARK_CREATOR_INFO.studioName}</span>
+              </p>
+
+              <p className="mt-3.5 max-w-xl text-sm sm:text-base leading-relaxed text-[#cbd5e1]">
+                Explore a glowing midnight pine forest in first-person 3D—skate on moonlit ice, unlock the Castle &ldquo;SANTA&rdquo; secret, fly to the 2027 Aurora, and ride the wooden-cabin North Pole Express.
+              </p>
+            </div>
+
+            {/* Primary Action + iOS Utility Controls Panel */}
+            <div className="rf-glass-panel rounded-[26px] p-4 sm:p-6 space-y-4">
+              {/* Primary Hero CTA */}
+              <button
+                type="button"
+                onClick={() => handleEnter('enter')}
+                className="rf-cta-luminous flex min-h-[52px] w-full items-center justify-center gap-2.5 rounded-full bg-gradient-to-r from-[#ffd166] via-[#f59e0b] to-[#fbbf24] px-6 py-3 text-sm sm:text-base font-bold text-[#050a18] shadow-[0_14px_36px_rgba(245,158,11,0.36)]"
+              >
+                <Sparkles className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>
+                  {hasVisitedPark ? 'Resume Christmas Park VR' : 'Enter Christmas Park VR'}
+                </span>
+                <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
+              </button>
+
+              {/* Quick Start & Invite Row */}
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => handleEnter('quick')}
+                  className="rf-control-btn inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full px-3 py-2 text-xs font-semibold text-[#ffd166] whitespace-nowrap"
+                >
+                  <Zap className="h-3.5 w-3.5 text-[#ffd166]" aria-hidden="true" />
+                  <span>Quick Start</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setIsQrModalOpen(true)}
+                  className="rf-control-btn inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full px-3 py-2 text-xs font-semibold text-[#67e8f9] whitespace-nowrap"
+                >
+                  <QrCode className="h-3.5 w-3.5 text-[#67e8f9]" aria-hidden="true" />
+                  <span>Invite &amp; QR</span>
+                </button>
+              </div>
+
+              {/* Christmas Movie Theater & Golden Coin Redemption Row */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={onOpenTicketWallet}
+                  className="rf-control-btn inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full border-[#fbbf24]/45 bg-[#fbbf24]/12 px-3.5 py-2 text-xs font-semibold text-[#fde68a] whitespace-nowrap"
+                >
+                  <Coins className="h-3.5 w-3.5 text-[#fbbf24] shrink-0" aria-hidden="true" />
+                  <span>
+                    {movieTicket
+                      ? `View Ticket (${coinsBalance} Coins)`
+                      : coinsBalance >= cinemaConfig.ticketCoinCost
+                        ? `Redeem Ticket (${coinsBalance}/${cinemaConfig.ticketCoinCost})`
+                        : `Coins Wallet (${coinsBalance}/${cinemaConfig.ticketCoinCost})`}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={movieTicket || isAdminMode ? onOpenMovieTheater : onOpenTicketWallet}
+                  className={`inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full px-3.5 py-2 text-xs font-bold whitespace-nowrap transition-transform ${
+                    movieTicket || isAdminMode
+                      ? 'rf-cta-luminous bg-gradient-to-r from-[#fbbf24] via-[#f59e0b] to-[#34d399] text-[#050814] shadow-[0_10px_24px_rgba(251,191,36,0.3)]'
+                      : 'rf-control-btn border-white/16 text-[#cbd5e1]'
+                  }`}
+                >
+                  {movieTicket || isAdminMode ? (
+                    <>
+                      <Film className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span>Christmas Movie Theater</span>
+                    </>
+                  ) : (
+                    <>
+                      <Ticket className="h-3.5 w-3.5 text-[#fbbf24] shrink-0" aria-hidden="true" />
+                      <span>Movie Theater · {cinemaConfig.ticketCoinCost} Coins</span>
+                    </>
+                  )}
+                </button>
+              </div>
+
+              {/* Sleek iOS-Style Utility Controls */}
+              <div className="border-t border-white/10 pt-3.5 space-y-3">
+                {/* Graphics Quality Segmented Control */}
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#cbd5e1]">
+                    <Gauge className="h-3.5 w-3.5 text-[#67e8f9]" aria-hidden="true" />
+                    <span>Graphics</span>
+                  </span>
+
+                  <div
+                    role="group"
+                    aria-label="Graphics quality preset"
+                    className="inline-flex items-center gap-1 rounded-full border border-white/14 bg-[#050a18]/65 p-1"
+                  >
+                    {QUALITY_OPTIONS.map((opt) => {
+                      const active = resolvedUiQuality === opt.mode;
+                      return (
+                        <button
+                          key={opt.mode}
+                          type="button"
+                          onClick={() => onSelectQualityMode(opt.mode)}
+                          aria-pressed={active}
+                          className={`min-h-[34px] rounded-full px-2.5 sm:px-3 text-[11px] font-semibold transition-colors whitespace-nowrap ${
+                            active
+                              ? 'bg-[#67e8f9] text-[#050a18] shadow-sm'
+                              : 'text-[#cbd5e1] hover:text-[#f8fafc]'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Music, Export & Install Utility Row */}
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    data-audio-toggle="true"
+                    onClick={song.togglePlay}
+                    aria-pressed={song.isPlaying}
+                    className="rf-control-btn inline-flex min-h-[40px] items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-medium text-[#e0f2fe] whitespace-nowrap"
+                  >
+                    {song.isPlaying ? (
+                      <>
+                        <span aria-hidden="true" className="rf-is-playing flex items-end gap-[2px] h-3.5">
+                          <span className="rf-eq-bar rf-eq-1" />
+                          <span className="rf-eq-bar rf-eq-2" />
+                          <span className="rf-eq-bar rf-eq-3" />
+                        </span>
+                        <Volume2 className="h-3.5 w-3.5 text-[#67e8f9]" aria-hidden="true" />
+                        <span>Music On</span>
+                      </>
+                    ) : (
+                      <>
+                        <VolumeX className="h-3.5 w-3.5 text-[#cbd5e1]" aria-hidden="true" />
+                        <span>Music Off</span>
+                      </>
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleExportLog}
+                    title="Download saved visitor records as christmas-park-visitors.json"
+                    className="rf-control-btn inline-flex min-h-[40px] items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium text-[#e0f2fe] whitespace-nowrap"
+                  >
+                    {exportedNotice ? (
+                      <>
+                        <Check className="h-3.5 w-3.5 text-[#34d399]" aria-hidden="true" />
+                        <span className="text-[#a7f3d0]">Exported JSON</span>
+                      </>
+                    ) : (
+                      <>
+                        <Download className="h-3.5 w-3.5 text-[#ffd166]" aria-hidden="true" />
+                        <span>
+                          Export Log <span className="font-mono-num text-[#94a3b8]">({visitorCount})</span>
+                        </span>
+                      </>
+                    )}
+                  </button>
+
+                  <PWAInstallButton variant="pill" />
+
+                  {onOpenTimeCapsule && (
+                    <button
+                      type="button"
+                      onClick={onOpenTimeCapsule}
+                      className="rf-control-btn inline-flex min-h-[40px] items-center gap-1.5 rounded-full border-[#7dd3fc]/35 bg-[#7dd3fc]/10 px-3.5 py-1.5 text-xs font-medium text-[#bae6fd] whitespace-nowrap"
+                    >
+                      <Sparkles className="h-3.5 w-3.5 text-[#7dd3fc]" aria-hidden="true" />
+                      <span>{timeCapsuleSealed ? '2027 Capsule Sealed' : '2027 Time Capsule'}</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Right Column: Interactive 3D Park Preview + Explorer Style Console */}
+          <div className="lg:col-span-6 flex flex-col gap-4">
+            <div className="flex-1 min-h-[260px]">
+              <ParkPreviewArtwork />
+            </div>
+
+            {/* Compact Explorer Style & Color Accent Strip */}
+            <div className="rf-glass-panel rounded-[24px] p-4 sm:p-5 space-y-3.5">
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span className="font-semibold text-[#e0f2fe]">Explorer Style &amp; Accents</span>
+                <span className="font-mono-num text-[11px] text-[#94a3b8]">
+                  {activePreset.eyeHeight.toFixed(2)}m · {activePreset.walkSpeed.toFixed(1)} m/s
+                </span>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2">
+                {CHARACTER_PRESETS.map((preset) => {
+                  const active = selectedPresetId === preset.id;
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() => applyPreset(preset)}
+                      aria-pressed={active}
+                      className={`flex min-h-[46px] flex-col items-start justify-center rounded-xl border px-2.5 py-2 text-left transition-colors ${
+                        active
+                          ? 'border-[#67e8f9]/70 bg-[#67e8f9]/14 text-[#f8fafc]'
+                          : 'border-white/12 bg-white/[0.03] text-[#cbd5e1] hover:bg-white/[0.07]'
+                      }`}
+                    >
+                      <span className="text-[11px] sm:text-xs font-semibold leading-tight line-clamp-1">
+                        {preset.displayName}
+                      </span>
+                      <span className="mt-0.5 text-[10px] text-[#94a3b8] line-clamp-1">
+                        {preset.roleTitle}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-3">
+                <div className="flex items-center gap-2">
+                  <span className="text-xs text-[#cbd5e1]">Lantern</span>
+                  <div className="flex items-center gap-1.5">
+                    {LANTERN_SWATCHES.map((sw) => {
+                      const chosen = draftSwatch.hex === sw.hex;
+                      return (
+                        <button
+                          key={sw.label}
+                          type="button"
+                          onClick={() => applySwatch(sw)}
+                          aria-label={`Set lantern glow to ${sw.label}`}
+                          title={sw.label}
+                          className={`h-6 w-6 rounded-full border-2 transition-transform ${
+                            chosen
+                              ? 'scale-110 border-white'
+                              : 'border-transparent opacity-75 hover:opacity-100'
+                          }`}
+                          style={{ backgroundColor: sw.color }}
+                        />
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <span className="text-xs text-[#cbd5e1]">Scarf</span>
+                  <div className="flex items-center gap-1.5">
+                    {HAT_SCARF_SWATCHES.map((sw) => {
+                      const chosen = draftHatScarf.hex === sw.hex;
+                      return (
+                        <button
+                          key={sw.id}
+                          type="button"
+                          onClick={() => applyHatScarf(sw)}
+                          aria-label={`Set hat and scarf color to ${sw.label}`}
+                          title={sw.label}
+                          className={`h-6 w-6 rounded-full border-2 transition-transform ${
+                            chosen
+                              ? 'scale-110 border-white'
+                              : 'border-transparent opacity-75 hover:opacity-100'
+                          }`}
+                          style={{ backgroundColor: sw.color }}
+                        />
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Modern Bento Journey Preview (5 Clean Icon-Led Cards) */}
+        <section id="journey" className="py-6 sm:py-10">
+          <div className="mb-6 flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wider text-[#67e8f9]">
+                Your Holiday Adventure
+              </p>
+              <h2 className="font-display mt-1 text-3xl sm:text-4xl font-bold tracking-tight text-[#f8fafc] text-balance">
+                Five Magical Chapters Inside the Park
+              </h2>
+            </div>
+            <p className="text-xs sm:text-sm text-[#94a3b8] max-w-md">
+              Designed for 60 FPS exploration from 360px phones to wide desktop displays with an unobstructed center view.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-6 gap-4">
+            <article className="rf-glass-panel md:col-span-3 rounded-[24px] p-5 sm:p-6">
+              <div className="mb-3 flex items-center justify-between gap-2">
+                <span className="flex h-10 w-10 items-center justify-center rounded-2xl border border-[#ffd166]/30 bg-[#ffd166]/12 text-[#ffd166]">
+                  <Trees className="h-5 w-5" aria-hidden="true" />
+                </span>
+                <span className="font-mono-num text-[11px] text-[#94a3b8]">01 · Plaza</span>
+              </div>
+              <h3 className="text-base sm:text-lg font-semibold text-[#f8fafc]">
+                30+ Winter Attractions
+              </h3>
+              <p className="mt-1.5 text-xs sm:text-sm leading-relaxed text-[#cbd5e1]">
+                Ice Rink, Snowball Toss, Wish Wall, Clock Tower &amp; 8-Stamp Passport scattered around the glowing centerpiece tree.
+              </p>
+            </article>
+
+            <article className="rf-glass-panel md:col-span-3 rounded-[24px] p-5 sm:p-6">
+              <div className="mb-3 flex items-center justify-between gap-2">
+                <span className="flex h-10 w-10 items-center justify-center rounded-2xl border border-[#fb7185]/35 bg-[#e11d48]/15 text-[#fb7185]">
+                  <KeyRound className="h-5 w-5" aria-hidden="true" />
+                </span>
+                <span className="font-mono-num text-[11px] text-[#94a3b8]">02 · Castle</span>
+              </div>
+              <h3 className="text-base sm:text-lg font-semibold text-[#f8fafc]">
+                Castle &ldquo;SANTA&rdquo; Quest
+              </h3>
+              <p className="mt-1.5 text-xs sm:text-sm leading-relaxed text-[#cbd5e1]">
+                Collect 5 hidden letters to unlock the Secret Castle Door, open your Giant Gift, and part the Gift Room roof.
+              </p>
+            </article>
+
+            <article className="rf-glass-panel md:col-span-2 rounded-[24px] p-5 sm:p-6">
+              <div className="mb-3 flex items-center justify-between gap-2">
+                <span className="flex h-10 w-10 items-center justify-center rounded-2xl border border-[#67e8f9]/30 bg-[#67e8f9]/12 text-[#67e8f9]">
+                  <Compass className="h-5 w-5" aria-hidden="true" />
+                </span>
+                <span className="font-mono-num text-[11px] text-[#94a3b8]">03 · Sky</span>
+              </div>
+              <h3 className="text-base sm:text-lg font-semibold text-[#f8fafc]">
+                2027 Aurora Sleigh Flight
+              </h3>
+              <p className="mt-1.5 text-xs sm:text-sm leading-relaxed text-[#cbd5e1]">
+                Soar above the clouds with Santa to &ldquo;Welcome to 2027&rdquo; and personalized creator holiday wishes.
+              </p>
+            </article>
+
+            <article className="rf-glass-panel md:col-span-2 rounded-[24px] p-5 sm:p-6">
+              <div className="mb-3 flex items-center justify-between gap-2">
+                <span className="flex h-10 w-10 items-center justify-center rounded-2xl border border-[#ffd166]/30 bg-[#ffd166]/12 text-[#ffd166]">
+                  <Star className="h-5 w-5" aria-hidden="true" />
+                </span>
+                <span className="font-mono-num text-[11px] text-[#94a3b8]">04 · Summit</span>
+              </div>
+              <h3 className="text-base sm:text-lg font-semibold text-[#f8fafc]">
+                High-Sky Star &amp; Tree Crowning
+              </h3>
+              <p className="mt-1.5 text-xs sm:text-sm leading-relaxed text-[#cbd5e1]">
+                Grab the glowing Christmas Star in the upper night sky and levitate it smoothly onto the Giant Tree peak.
+              </p>
+            </article>
+
+            <article className="rf-glass-panel md:col-span-2 rounded-[24px] p-5 sm:p-6">
+              <div className="mb-3 flex items-center justify-between gap-2">
+                <span className="flex h-10 w-10 items-center justify-center rounded-2xl border border-[#34d399]/30 bg-[#34d399]/12 text-[#34d399]">
+                  <TrainFront className="h-5 w-5" aria-hidden="true" />
+                </span>
+                <span className="font-mono-num text-[11px] text-[#94a3b8]">05 · Express</span>
+              </div>
+              <h3 className="text-base sm:text-lg font-semibold text-[#f8fafc]">
+                North Pole Express &amp; Palace
+              </h3>
+              <p className="mt-1.5 text-xs sm:text-sm leading-relaxed text-[#cbd5e1]">
+                Sit by the cozy wooden-cabin train window to reach the Mountain Snow Slide &amp; Santa&apos;s Party Palace.
+              </p>
+            </article>
+          </div>
+        </section>
+
+        {/* Controls at a Glance */}
+        <section id="how-to-move" className="pt-2 pb-10 sm:pb-12">
+          <div className="rf-glass-panel rounded-[24px] p-5 sm:p-6">
+            <div className="mb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-wider text-[#34d399]">
+                  How to Move
+                </p>
+                <h2 className="font-display mt-0.5 text-2xl font-bold tracking-tight text-[#f8fafc]">
+                  Desktop &amp; Mobile Controls at a Glance
+                </h2>
+              </div>
+              <span className="text-xs text-[#94a3b8]">
+                Includes top compass &amp; mini-radar fast travel
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 border-t border-white/10 pt-4">
+              <div>
+                <div className="mb-2.5 flex items-center gap-2 text-sm font-semibold text-[#e0f2fe]">
+                  <Keyboard className="h-4 w-4 text-[#67e8f9]" aria-hidden="true" />
+                  <span>Desktop Mouse &amp; Keyboard</span>
+                </div>
+                <ul className="space-y-2 text-xs sm:text-sm text-[#cbd5e1]">
+                  <li className="flex items-center justify-between gap-3">
+                    <span>Walk / Strafe / Sprint</span>
+                    <span className="font-mono-num text-xs text-[#ffd166]">WASD · Arrows · Shift</span>
+                  </li>
+                  <li className="flex items-center justify-between gap-3">
+                    <span>Interact / Snowball / Feed</span>
+                    <span className="font-mono-num text-xs text-[#67e8f9]">E · F · T · Click</span>
+                  </li>
+                  <li className="flex items-center justify-between gap-3">
+                    <span>Look &amp; Pure View</span>
+                    <span className="font-mono-num text-xs text-[#34d399]">Drag or Lock · Press H</span>
+                  </li>
+                </ul>
+              </div>
+
+              <div>
+                <div className="mb-2.5 flex items-center gap-2 text-sm font-semibold text-[#e0f2fe]">
+                  <Smartphone className="h-4 w-4 text-[#ffd166]" aria-hidden="true" />
+                  <span>Mobile Touch &amp; Gyro VR</span>
+                </div>
+                <ul className="space-y-2 text-xs sm:text-sm text-[#cbd5e1]">
+                  <li className="flex items-center justify-between gap-3">
+                    <span>Walk Around the Plaza</span>
+                    <span className="font-mono-num text-xs text-[#ffd166]">Bottom-Left Thumb Pad</span>
+                  </li>
+                  <li className="flex items-center justify-between gap-3">
+                    <span>Look &amp; Window Toggle</span>
+                    <span className="font-mono-num text-xs text-[#67e8f9]">Touch Drag · Gyro VR</span>
+                  </li>
+                  <li className="flex items-center justify-between gap-3">
+                    <span>Landmarks &amp; Actions</span>
+                    <span className="font-mono-num text-xs text-[#34d399]">Map Pill · Action Dock</span>
+                  </li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Bottom Home Feature: Enter the VR Gift Camera Lens */}
+        <section id="vr-gift-portal" className="pb-10 sm:pb-12">
+          <div className="rf-glass-panel relative overflow-hidden rounded-[26px] border-[#ffd166]/35 p-5 sm:p-7">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-5">
+              <div className="flex items-start gap-4 max-w-2xl">
+                <div className="relative flex h-14 w-14 shrink-0 items-center justify-center rounded-full border-2 border-[#ffd166]/70 bg-gradient-to-br from-[#ffd166]/20 via-[#67e8f9]/15 to-[#050a18] shadow-[0_0_28px_rgba(255,209,102,0.28)]">
+                  <Camera className="h-6 w-6 text-[#ffd166]" aria-hidden="true" />
+                </div>
+
+                <div>
+                  <p className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#67e8f9]">
+                    <Sparkles className="h-3.5 w-3.5 text-[#ffd166]" aria-hidden="true" />
+                    <span>
+                      {hasVisitedPark
+                        ? 'Returned from the Park · VR Gift Ready'
+                        : 'Hidden Park Clue & Circular Lens'}
+                    </span>
+                  </p>
+                  <h2 className="font-display mt-0.5 text-2xl sm:text-3xl font-bold tracking-tight text-[#f8fafc]">
+                    Enter the VR Gift
+                  </h2>
+                  <p className="mt-1.5 text-xs sm:text-sm leading-relaxed text-[#cbd5e1]">
+                    Discover the Secret Book tucked in the NW pine grove inside Christmas Park, write the secret word on paper, and hold it inside the circular camera lens to unwrap your 3D VR Gift Box.
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={onOpenVrGiftScanner}
+                className="rf-cta-luminous inline-flex min-h-[50px] shrink-0 items-center justify-center gap-2.5 rounded-full bg-gradient-to-r from-[#ffd166] via-[#f59e0b] to-[#67e8f9] px-6 py-3 text-sm font-bold text-[#050a18] shadow-[0_14px_34px_rgba(245,158,11,0.36)] whitespace-nowrap"
+              >
+                <Gift className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>Enter the VR Gift</span>
+                <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+        </section>
+
+        {/* Quiet Safe-Area Footer */}
+        <footer
+          className="flex flex-col sm:flex-row items-center justify-between gap-3 border-t border-white/10 py-6 text-center sm:text-left text-xs text-[#94a3b8]"
+          style={{ paddingBottom: 'max(1.5rem, env(safe-area-inset-bottom))' }}
+        >
+          <span>
+            Christmas Park VR · {PARK_CREATOR_INFO.creatorName} ({PARK_CREATOR_INFO.studioName})
+          </span>
+
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            <button
+              type="button"
+              onClick={onEditLogin}
+              className="rf-control-btn inline-flex min-h-[40px] items-center gap-1.5 rounded-full px-3.5 py-1 text-[11px] font-medium text-[#cbd5e1] whitespace-nowrap"
+            >
+              <Footprints className="h-3.5 w-3.5 text-[#67e8f9]" aria-hidden="true" />
+              <span>Visitor Check-In</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleExportLog}
+              title="Download saved visitor records as christmas-park-visitors.json"
+              className="rf-control-btn inline-flex min-h-[40px] items-center gap-1.5 rounded-full px-3.5 py-1 text-[11px] font-medium text-[#e0f2fe] whitespace-nowrap"
+            >
+              {exportedNotice ? (
+                <>
+                  <Check className="h-3.5 w-3.5 text-[#34d399]" aria-hidden="true" />
+                  <span className="text-[#a7f3d0]">Downloaded christmas-park-visitors.json</span>
+                </>
+              ) : (
+                <>
+                  <Download className="h-3.5 w-3.5 text-[#ffd166]" aria-hidden="true" />
+                  <span>Export Visitor Log ({visitorCount})</span>
+                </>
+              )}
+            </button>
+          </div>
+        </footer>
+      </main>
+
+      {/* Offline Magic Invite Link, QR Code & WhatsApp Modal */}
+      {isQrModalOpen && (
+        <div
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setIsQrModalOpen(false);
+          }}
+          className="fixed inset-0 z-40 flex items-center justify-center bg-[#040711]/75 backdrop-blur-md p-3 sm:p-5 overflow-y-auto touch-pan-y"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Share Magic Christmas Park Invite"
+        >
+          <div className="rf-glass-panel rf-modal-enter my-auto w-full max-w-md rounded-[26px] p-5 sm:p-6 text-[#f8fafc] space-y-4">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-xs font-medium text-[#34d399]">Magic Invite Link &amp; QR</p>
+                <h2 className="font-display mt-0.5 text-xl sm:text-2xl font-bold tracking-tight">
+                  Share Your 2027 Park Wish
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsQrModalOpen(false)}
+                aria-label="Close QR invite modal"
+                className="rf-control-btn flex h-9 w-9 items-center justify-center rounded-full shrink-0"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+
+            <div className="space-y-2.5 rounded-2xl border border-white/12 bg-white/[0.03] p-3.5 text-xs">
+              <div>
+                <label className="mb-1 block text-[11px] text-[#cbd5e1]">Your Name</label>
+                <input
+                  type="text"
+                  maxLength={28}
+                  value={inviteSender}
+                  onChange={(e) => setInviteSender(e.target.value)}
+                  placeholder="Sender name"
+                  className="rf-input min-h-[38px] w-full rounded-xl border border-white/15 bg-[#050a18]/80 px-3 py-1.5 text-xs text-[#f8fafc]"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-[11px] text-[#cbd5e1]">
+                  2027 Wish (Pinned to 3D Wish Wall)
+                </label>
+                <input
+                  type="text"
+                  maxLength={96}
+                  value={inviteWish}
+                  onChange={(e) => setInviteWish(e.target.value)}
+                  placeholder="Wishing you magic and starlight in 2027!"
+                  className="rf-input min-h-[38px] w-full rounded-xl border border-white/15 bg-[#050a18]/80 px-3 py-1.5 text-xs text-[#f8fafc]"
+                />
+              </div>
+              <div className="flex items-center justify-between gap-2 pt-0.5">
+                <span className="text-[11px] text-[#cbd5e1]">VIP Card Accent</span>
+                <div className="flex items-center gap-1.5">
+                  {HAT_SCARF_SWATCHES.map((sw) => {
+                    const active = inviteAccent.toLowerCase() === sw.color.toLowerCase();
+                    return (
+                      <button
+                        key={sw.id}
+                        type="button"
+                        onClick={() => setInviteAccent(sw.color)}
+                        aria-label={`Set invite accent ${sw.label}`}
+                        className={`h-5 w-5 rounded-full border-2 transition-transform ${
+                          active ? 'scale-115 border-white' : 'border-transparent opacity-75'
+                        }`}
+                        style={{ backgroundColor: sw.color }}
+                      />
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+
+            <QrInviteCard
+              shareUrl={shareUrl}
+              whatsappHref={whatsappHref}
+              title={
+                inviteSender.trim() || cleanVisitorName
+                  ? `Magic Invite from ${inviteSender.trim() || cleanVisitorName}`
+                  : 'Christmas Park VR Invitation'
+              }
+              subtitle="Friends who open this link see your personal greeting & 2027 wish on the 3D Glass Wish Wall."
+            />
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
