@@ -10,6 +10,8 @@ export interface GoldenCoinsController {
   triggerCoinShower: (centerPos?: THREE.Vector3) => void;
   isPlayerNearChest: (playerPos: THREE.Vector3) => boolean;
   setChestReady: (ready: boolean) => void;
+  setChestEnabled: (enabled: boolean) => void;
+  setCoinDropMultiplier: (multiplier: number) => void;
   triggerChestOpenVisual: () => THREE.Vector3;
   getChestWorldPos: (out: THREE.Vector3) => THREE.Vector3;
   update: (
@@ -254,6 +256,8 @@ export function buildGoldenCoins(
   let maxActiveLimit = 8;
   let spawnTimer = 0.6;
   let showerBoostTimer = 0;
+  let chestEnabled = true;
+  let coinDropMultiplier = 1;
   let chestReady = true;
   let chestOpenTimer = 0;
   let lidProgress = 0;
@@ -352,6 +356,7 @@ export function buildGoldenCoins(
   }
 
   function isPlayerNearChest(playerPos: THREE.Vector3): boolean {
+    if (!chestEnabled) return false;
     const dx = playerPos.x - LUCKY_CHEST_POS.x;
     const dz = playerPos.z - LUCKY_CHEST_POS.z;
     return dx * dx + dz * dz <= 3.15 * 3.15;
@@ -359,8 +364,18 @@ export function buildGoldenCoins(
 
   function setChestReady(ready: boolean) {
     chestReady = ready;
-    chestCrown.visible = ready;
+    chestCrown.visible = chestEnabled && ready;
     chestCrownMat.emissiveIntensity = ready ? 1.1 : 0.25;
+  }
+
+  function setChestEnabled(enabled: boolean) {
+    chestEnabled = enabled;
+    chestGroup.visible = enabled;
+    chestHitbox.visible = enabled;
+  }
+
+  function setCoinDropMultiplier(multiplier: number) {
+    coinDropMultiplier = Math.max(1, Math.min(5, Math.round(multiplier || 1)));
   }
 
   function triggerChestOpenVisual(): THREE.Vector3 {
@@ -446,7 +461,10 @@ export function buildGoldenCoins(
     chestAura.scale.set(auraPulse, auraPulse, 1);
     chestAuraMat.opacity = chestReady ? 0.65 : 0.22;
 
-    const effectiveCap = showerBoostTimer > 0 ? MAX_COIN_POOL : maxActiveLimit;
+    const effectiveCap =
+      showerBoostTimer > 0
+        ? MAX_COIN_POOL
+        : Math.min(MAX_COIN_POOL, maxActiveLimit + (coinDropMultiplier - 1) * 2);
     let activeCount = 0;
     for (let i = 0; i < slots.length; i++) {
       if (slots[i].active) activeCount += 1;
@@ -455,7 +473,8 @@ export function buildGoldenCoins(
     if (exploring && activeCount < effectiveCap) {
       spawnTimer -= dt;
       if (spawnTimer <= 0) {
-        spawnTimer = showerBoostTimer > 0 ? 0.7 : 4.2 + Math.random() * 2.8;
+        const baseInterval = (4.2 + Math.random() * 2.8) / coinDropMultiplier;
+        spawnTimer = showerBoostTimer > 0 ? 0.55 : Math.max(0.85, baseInterval);
         for (let i = 0; i < slots.length; i++) {
           if (!slots[i].active) {
             spawnCoinInSlot(slots[i]);
@@ -535,6 +554,8 @@ export function buildGoldenCoins(
     triggerCoinShower,
     isPlayerNearChest,
     setChestReady,
+    setChestEnabled,
+    setCoinDropMultiplier,
     triggerChestOpenVisual,
     getChestWorldPos,
     update,

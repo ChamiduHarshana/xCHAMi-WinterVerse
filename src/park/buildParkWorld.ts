@@ -163,6 +163,8 @@ export interface ParkWorldHandle {
   triggerCoinShower: (centerPos?: THREE.Vector3) => void;
   isPlayerNearLuckyChest: (playerPos: THREE.Vector3) => boolean;
   setLuckyChestReady: (ready: boolean) => void;
+  setLuckyChestEnabled: (enabled: boolean) => void;
+  setCoinDropMultiplier: (multiplier: number) => void;
   triggerLuckyChestOpenVisual: () => THREE.Vector3;
   getLuckyChestWorldPos: (out: THREE.Vector3) => THREE.Vector3;
   isPlayerNearCinemaBooth: (pos: THREE.Vector3) => boolean;
@@ -3177,6 +3179,8 @@ export function buildChristmasParkWorld(
     triggerCoinShower: goldenCoins.triggerCoinShower,
     isPlayerNearLuckyChest: goldenCoins.isPlayerNearChest,
     setLuckyChestReady: goldenCoins.setChestReady,
+    setLuckyChestEnabled: goldenCoins.setChestEnabled,
+    setCoinDropMultiplier: goldenCoins.setCoinDropMultiplier,
     triggerLuckyChestOpenVisual: goldenCoins.triggerChestOpenVisual,
     getLuckyChestWorldPos: goldenCoins.getChestWorldPos,
     isPlayerNearCinemaBooth: cinemaTicketBooth.isPlayerNear,

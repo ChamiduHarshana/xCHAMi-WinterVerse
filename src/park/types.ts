@@ -601,6 +601,7 @@ export interface ParkAudioZoneLevels {
 
 export type AdminSceneJumpTarget =
   | 'park-start'
+  | 'cinema-booth'
   | 'grand-castle'
   | 'secret-gift-room'
   | 'sleigh-finale'
@@ -609,6 +610,10 @@ export type AdminSceneJumpTarget =
   | 'star-summit'
   | 'north-pole-train-palace'
   | 'movie-theater';
+
+export type TheaterCrowdLevel = 'full' | 'cozy' | 'private';
+
+export type TheaterHallAmbience = 'classic' | 'candlelight' | 'starlight';
 
 export interface CinemaTheaterConfig {
   venueName: string;
@@ -619,6 +624,11 @@ export interface CinemaTheaterConfig {
   editionBadge: string;
   ticketCoinCost: number;
   videoSource: string;
+  ticketSerialPrefix: string;
+  miniLoadingEnabled: boolean;
+  miniLoadingDurationSec: number;
+  theaterCrowdLevel: TheaterCrowdLevel;
+  theaterHallAmbience: TheaterHallAmbience;
 }
 
 export const DEFAULT_CINEMA_CONFIG: CinemaTheaterConfig = {
@@ -630,6 +640,11 @@ export const DEFAULT_CINEMA_CONFIG: CinemaTheaterConfig = {
   editionBadge: '2027 HOLIDAY EDITION',
   ticketCoinCost: 5,
   videoSource: '',
+  ticketSerialPrefix: 'XMAS-2027',
+  miniLoadingEnabled: true,
+  miniLoadingDurationSec: 1.5,
+  theaterCrowdLevel: 'full',
+  theaterHallAmbience: 'classic',
 };
 
 export interface MovieTicketRecord {
@@ -655,3 +670,40 @@ export const DEFAULT_COUNTDOWN_CONFIG: ParkCountdownConfig = {
   subtext:
     'The glowing winter forest, Santa’s sleigh ride, and North Pole Express open on December 23 at midnight.',
 };
+
+export interface AdminWorldOverrides {
+  qualityMode: GraphicsQualityMode;
+  skyAmbience: SkyAmbience;
+  ambiencePreset: ParkAmbiencePreset;
+  sfxEnabled: boolean;
+  snowIntensity: number;
+  festiveLightingBoost: boolean;
+  luckyChestEnabled: boolean;
+  coinDropMultiplier: number;
+}
+
+export const DEFAULT_ADMIN_WORLD_OVERRIDES: AdminWorldOverrides = {
+  qualityMode: 'auto',
+  skyAmbience: 'auto',
+  ambiencePreset: 'cozy',
+  sfxEnabled: true,
+  snowIntensity: 1.0,
+  festiveLightingBoost: false,
+  luckyChestEnabled: true,
+  coinDropMultiplier: 1,
+};
+
+export interface UnifiedAdminStore {
+  version: 1;
+  lastSavedAt: string | null;
+  countdown: ParkCountdownConfig;
+  cinema: CinemaTheaterConfig;
+  creatorGreeting: CreatorGreetingConfig;
+  vrGift: VrGiftConfig;
+  world: AdminWorldOverrides;
+  economy: {
+    coinsBalance: number;
+    movieTicket: MovieTicketRecord | null;
+  };
+}
+

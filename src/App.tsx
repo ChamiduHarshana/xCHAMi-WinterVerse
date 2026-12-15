@@ -22,6 +22,7 @@ import {
   TOTAL_CANDY_CANES,
   type ActivityToast,
   type AdminSceneJumpTarget,
+  type AdminWorldOverrides,
   type CharacterPersona,
   type CinemaExperienceStage,
   type CinemaReactionKind,
@@ -61,34 +62,32 @@ import {
   exportVisitorsAsSingleFile,
   getVisitorVrClaimKey,
   grantAdminMovieTicket,
+  importAdminConfigJson,
   isCountdownLockActive,
   isTimeCapsuleUnlocked,
   loadActiveVisitor,
   loadCandyQuestMastered,
-  loadCinemaConfig,
-  loadCountdownConfig,
-  loadCreatorGreetingConfig,
   loadDailyMysteryState,
   loadGhostTrail,
-  loadGoldenCoins,
   loadLuckyChestRemainingMs,
   loadMasterSantaHelper,
-  loadMovieTicket,
   loadOnboardingDismissed,
   loadPassportState,
   loadSleighQuestCompleted,
   loadTimeCapsule,
+  loadUnifiedAdminStore,
   loadVisitorRecords,
   loadVrClueChainProgress,
   loadVrGiftClaims,
-  loadVrGiftConfig,
   markCandyQuestMastered,
   markMasterSantaHelper,
   markOnboardingDismissed,
   markSleighQuestCompleted,
   openLuckyChest,
+  patchUnifiedAdminStore,
   recordVisitorVrGiftClaim,
   redeemMovieTicket,
+  regenerateMovieTicketSerial,
   resetCinemaConfig,
   resetCountdownConfig,
   resetCreatorGreetingConfig,
@@ -96,6 +95,7 @@ import {
   resetLuckyChestCooldown,
   resetMasterSantaHelper,
   resetPassportState,
+  resetUnifiedAdminStoreToDefaults,
   resetVrGiftConfig,
   revokeMovieTicket,
   saveActiveVisitor,
@@ -106,6 +106,8 @@ import {
   saveTimeCapsule,
   saveVisitorRecord,
   saveVrGiftConfig,
+  saveWorldOverrides,
+  setExactGoldenCoins,
   unlockVrClueChainStage,
   type DailyMysteryState,
   type ParkVisitorRecord,
@@ -187,43 +189,17 @@ function saveStoredWishes(wishes: ParkWish[]) {
   }
 }
 
-const PARK_SETTINGS_STORAGE_KEY = 'rainyfocus_park_settings_v1';
-
-interface StoredParkSettings {
-  skyAmbience?: SkyAmbience;
-  ambiencePreset?: ParkAmbiencePreset;
-  qualityMode?: GraphicsQualityMode;
-  sfxEnabled?: boolean;
-}
-
-function loadStoredSettings(): StoredParkSettings {
-  if (typeof window === 'undefined') return {};
-  try {
-    const raw = window.localStorage.getItem(PARK_SETTINGS_STORAGE_KEY);
-    if (!raw) return {};
-    const parsed = JSON.parse(raw);
-    return parsed && typeof parsed === 'object' ? (parsed as StoredParkSettings) : {};
-  } catch {
-    return {};
-  }
-}
-
-function saveStoredSettings(next: StoredParkSettings): void {
-  if (typeof window === 'undefined') return;
-  try {
-    window.localStorage.setItem(PARK_SETTINGS_STORAGE_KEY, JSON.stringify(next));
-  } catch {
-    // Ignore storage quota or private-mode restrictions
-  }
-}
-
 export default function App() {
-  const [countdownConfig, setCountdownConfig] = useState<ParkCountdownConfig>(() =>
-    loadCountdownConfig(),
+  const [initialAdminStore] = useState(() => loadUnifiedAdminStore());
+  const [adminLastSavedAt, setAdminLastSavedAt] = useState<string | null>(
+    initialAdminStore.lastSavedAt,
+  );
+  const [countdownConfig, setCountdownConfig] = useState<ParkCountdownConfig>(
+    () => initialAdminStore.countdown,
   );
   const [isPreviewingCountdown, setIsPreviewingCountdown] = useState(false);
   const [viewStage, setViewStage] = useState<ViewStage>(() =>
-    isCountdownLockActive(loadCountdownConfig(), false) ? 'countdown' : 'login',
+    isCountdownLockActive(initialAdminStore.countdown, false) ? 'countdown' : 'login',
   );
   const [parkMounted, setParkMounted] = useState(false);
   const [sceneReady, setSceneReady] = useState(false);
@@ -241,33 +217,18 @@ export default function App() {
   const [isCharacterModalOpen, setIsCharacterModalOpen] = useState(false);
   const [isExploring, setIsExploring] = useState(false);
 
-  const initialSettings = loadStoredSettings();
   const [skyAmbience, setSkyAmbience] = useState<SkyAmbience>(
-    initialSettings.skyAmbience === 'auto' ||
-      initialSettings.skyAmbience === 'starry' ||
-      initialSettings.skyAmbience === 'dusk' ||
-      initialSettings.skyAmbience === 'aurora' ||
-      initialSettings.skyAmbience === 'storm'
-      ? initialSettings.skyAmbience
-      : 'auto',
+    initialAdminStore.world.skyAmbience,
   );
   const [ambiencePreset, setAmbiencePreset] = useState<ParkAmbiencePreset>(
-    initialSettings.ambiencePreset === 'festive' || initialSettings.ambiencePreset === 'quiet'
-      ? initialSettings.ambiencePreset
-      : 'cozy',
+    initialAdminStore.world.ambiencePreset,
   );
   const [qualityMode, setQualityMode] = useState<GraphicsQualityMode>(
-    initialSettings.qualityMode === 'smooth' ||
-      initialSettings.qualityMode === 'high' ||
-      initialSettings.qualityMode === 'ultra'
-      ? initialSettings.qualityMode
-      : 'auto',
+    initialAdminStore.world.qualityMode,
   );
   const [resolvedQuality, setResolvedQuality] = useState<ResolvedQualityTier>('high');
   const [fps, setFps] = useState(60);
-  const [sfxEnabled, setSfxEnabled] = useState(
-    typeof initialSettings.sfxEnabled === 'boolean' ? initialSettings.sfxEnabled : true,
-  );
+  const [sfxEnabled, setSfxEnabled] = useState(initialAdminStore.world.sfxEnabled);
   const [collectedGiftIds, setCollectedGiftIds] = useState<string[]>([]);
   const [santaLetterSlots, setSantaLetterSlots] = useState<boolean[]>([
     false,
@@ -368,12 +329,23 @@ export default function App() {
   // Secret Admin Mode state (triggered by chamidu / 3522 on Login Card)
   const [isAdminMode, setIsAdminMode] = useState(false);
   const [isAdminPanelOpen, setIsAdminPanelOpen] = useState(false);
-  const [snowIntensity, setSnowIntensity] = useState(1.0);
-  const [festiveLightingBoost, setFestiveLightingBoost] = useState(false);
-  const [creatorGreeting, setCreatorGreeting] = useState<CreatorGreetingConfig>(() =>
-    loadCreatorGreetingConfig(),
+  const [snowIntensity, setSnowIntensity] = useState<number>(
+    initialAdminStore.world.snowIntensity,
   );
-  const [vrGiftConfig, setVrGiftConfig] = useState<VrGiftConfig>(() => loadVrGiftConfig());
+  const [festiveLightingBoost, setFestiveLightingBoost] = useState<boolean>(
+    initialAdminStore.world.festiveLightingBoost,
+  );
+  const [luckyChestEnabled, setLuckyChestEnabled] = useState<boolean>(
+    initialAdminStore.world.luckyChestEnabled,
+  );
+  const [coinDropMultiplier, setCoinDropMultiplier] = useState<number>(
+    initialAdminStore.world.coinDropMultiplier,
+  );
+  const [retryWebglTrigger, setRetryWebglTrigger] = useState(0);
+  const [creatorGreeting, setCreatorGreeting] = useState<CreatorGreetingConfig>(
+    () => initialAdminStore.creatorGreeting,
+  );
+  const [vrGiftConfig, setVrGiftConfig] = useState<VrGiftConfig>(() => initialAdminStore.vrGift);
   const [vrGiftClaims, setVrGiftClaims] = useState<Record<string, VrGiftClaimRecord>>(() =>
     loadVrGiftClaims(),
   );
@@ -387,12 +359,18 @@ export default function App() {
   const [isTimeCapsuleOpen, setIsTimeCapsuleOpen] = useState(false);
   const [adminCapsulePreviewUnlock, setAdminCapsulePreviewUnlock] = useState(false);
   const [masterSantaHelper, setMasterSantaHelper] = useState(() => loadMasterSantaHelper());
-  const [coinsBalance, setCoinsBalance] = useState<number>(() => loadGoldenCoins());
+  const [coinsBalance, setCoinsBalance] = useState<number>(
+    () => initialAdminStore.economy.coinsBalance,
+  );
   const [coinStreak, setCoinStreak] = useState(0);
   const [luckyChestReady, setLuckyChestReady] = useState(() => loadLuckyChestRemainingMs() <= 0);
   const [coinShowerTrigger, setCoinShowerTrigger] = useState(0);
-  const [movieTicket, setMovieTicket] = useState<MovieTicketRecord | null>(() => loadMovieTicket());
-  const [cinemaConfig, setCinemaConfig] = useState<CinemaTheaterConfig>(() => loadCinemaConfig());
+  const [movieTicket, setMovieTicket] = useState<MovieTicketRecord | null>(
+    () => initialAdminStore.economy.movieTicket,
+  );
+  const [cinemaConfig, setCinemaConfig] = useState<CinemaTheaterConfig>(
+    () => initialAdminStore.cinema,
+  );
   const [isTicketWalletOpen, setIsTicketWalletOpen] = useState(false);
   const [ticketWalletSource, setTicketWalletSource] = useState<'home' | 'park-booth'>('home');
   const [cinemaStage, setCinemaStage] = useState<CinemaExperienceStage>('inactive');
@@ -580,9 +558,9 @@ export default function App() {
     }, durationMs);
   }, []);
 
-  useEffect(() => {
-    saveStoredSettings({ skyAmbience, ambiencePreset, qualityMode, sfxEnabled });
-  }, [skyAmbience, ambiencePreset, qualityMode, sfxEnabled]);
+  const syncAdminSavedTimestamp = useCallback(() => {
+    setAdminLastSavedAt(loadUnifiedAdminStore().lastSavedAt);
+  }, []);
 
   const grantStamp = useCallback(
     (stampId: PassportStampId) => {
@@ -756,16 +734,18 @@ export default function App() {
     (next: ParkCountdownConfig) => {
       const saved = saveCountdownConfig(next);
       setCountdownConfig(saved);
-      showActivityToast('December 23 Countdown settings updated.', 2600);
+      syncAdminSavedTimestamp();
+      showActivityToast('December 23 Countdown settings saved.', 2600);
     },
-    [showActivityToast],
+    [showActivityToast, syncAdminSavedTimestamp],
   );
 
   const handleResetCountdownConfig = useCallback(() => {
     const reset = resetCountdownConfig();
     setCountdownConfig(reset);
+    syncAdminSavedTimestamp();
     showActivityToast('Countdown restored to December 23 (00:00) default.', 2600);
-  }, [showActivityToast]);
+  }, [showActivityToast, syncAdminSavedTimestamp]);
 
   const handlePreviewCountdownScreen = useCallback(() => {
     setIsAdminPanelOpen(false);
@@ -1347,6 +1327,8 @@ export default function App() {
   const handleSelectSkyAmbience = useCallback(
     (mode: SkyAmbience) => {
       setSkyAmbience(mode);
+      const saved = saveWorldOverrides({ skyAmbience: mode });
+      setAdminLastSavedAt(saved.lastSavedAt);
       const opt = SKY_MOOD_OPTIONS.find((item) => item.id === mode);
       showActivityToast(`Sky & Weather Sync: ${opt?.label || mode}`, 2400);
     },
@@ -1356,6 +1338,8 @@ export default function App() {
   const handleToggleSkyAmbience = useCallback(() => {
     setSkyAmbience((prev) => {
       const next: SkyAmbience = prev === 'aurora' ? 'starry' : 'aurora';
+      const saved = saveWorldOverrides({ skyAmbience: next });
+      setAdminLastSavedAt(saved.lastSavedAt);
       showActivityToast(
         next === 'aurora' ? 'Aurora Sky activated' : 'Starry Night sky restored',
         2400,
@@ -1367,6 +1351,8 @@ export default function App() {
   const handleSelectAmbiencePreset = useCallback(
     (preset: ParkAmbiencePreset) => {
       setAmbiencePreset(preset);
+      const saved = saveWorldOverrides({ ambiencePreset: preset });
+      setAdminLastSavedAt(saved.lastSavedAt);
       const label =
         preset === 'cozy'
           ? 'Cozy Ambience: warm fireside & gentle snowfall'
@@ -1386,6 +1372,8 @@ export default function App() {
   const handleSelectQualityMode = useCallback(
     (mode: GraphicsQualityMode) => {
       setQualityMode(mode);
+      const saved = saveWorldOverrides({ qualityMode: mode });
+      setAdminLastSavedAt(saved.lastSavedAt);
       const label =
         mode === 'auto'
           ? 'Graphics Quality: Auto Adaptive (60 FPS target)'
@@ -1411,10 +1399,53 @@ export default function App() {
   const handleToggleSfx = useCallback(() => {
     setSfxEnabled((prev) => {
       const next = !prev;
+      const saved = saveWorldOverrides({ sfxEnabled: next });
+      setAdminLastSavedAt(saved.lastSavedAt);
       showActivityToast(next ? 'Park sound effects on' : 'Park sound effects muted', 2000);
       return next;
     });
   }, [showActivityToast]);
+
+  const handleChangeSnowIntensity = useCallback((val: number) => {
+    const saved = saveWorldOverrides({ snowIntensity: val });
+    setSnowIntensity(saved.world.snowIntensity);
+    setAdminLastSavedAt(saved.lastSavedAt);
+  }, []);
+
+  const handleToggleFestiveLightingBoost = useCallback(() => {
+    setFestiveLightingBoost((prev) => {
+      const next = !prev;
+      const saved = saveWorldOverrides({ festiveLightingBoost: next });
+      setAdminLastSavedAt(saved.lastSavedAt);
+      return next;
+    });
+  }, []);
+
+  const handleToggleLuckyChestEnabled = useCallback(() => {
+    setLuckyChestEnabled((prev) => {
+      const next = !prev;
+      const saved = saveWorldOverrides({ luckyChestEnabled: next });
+      setAdminLastSavedAt(saved.lastSavedAt);
+      showActivityToast(
+        next ? 'Lucky Coin Chest enabled in 3D Park.' : 'Lucky Coin Chest hidden in 3D Park.',
+        2400,
+      );
+      return next;
+    });
+  }, [showActivityToast]);
+
+  const handleChangeCoinDropMultiplier = useCallback(
+    (mult: number) => {
+      const saved = saveWorldOverrides({ coinDropMultiplier: mult });
+      setCoinDropMultiplier(saved.world.coinDropMultiplier);
+      setAdminLastSavedAt(saved.lastSavedAt);
+      showActivityToast(
+        `Sky Coin Drop Rate set to ${saved.world.coinDropMultiplier}x!`,
+        2200,
+      );
+    },
+    [showActivityToast],
+  );
 
   const handleCapturePostcard = useCallback(() => {
     setIsCapturing(true);
@@ -1581,34 +1612,38 @@ export default function App() {
     (config: CreatorGreetingConfig) => {
       const saved = saveCreatorGreetingConfig(config);
       setCreatorGreeting(saved);
-      showActivityToast('Creator & 2027 holiday greeting updated.', 2600);
+      syncAdminSavedTimestamp();
+      showActivityToast('Creator & 2027 holiday greeting saved.', 2600);
     },
-    [showActivityToast],
+    [showActivityToast, syncAdminSavedTimestamp],
   );
 
   const handleResetCreatorGreeting = useCallback(() => {
     const reset = resetCreatorGreetingConfig();
     setCreatorGreeting(reset);
+    syncAdminSavedTimestamp();
     showActivityToast('Creator greeting restored to defaults.', 2400);
-  }, [showActivityToast]);
+  }, [showActivityToast, syncAdminSavedTimestamp]);
 
   const handleSaveVrGiftConfig = useCallback(
     (config: VrGiftConfig) => {
       const saved = saveVrGiftConfig(config);
       setVrGiftConfig(saved);
+      syncAdminSavedTimestamp();
       showActivityToast(
-        `VR Gift updated! Park Secret Book now reads "${saved.secretWord}".`,
+        `VR Gift saved! Park Secret Book now reads "${saved.secretWord}".`,
         3200,
       );
     },
-    [showActivityToast],
+    [showActivityToast, syncAdminSavedTimestamp],
   );
 
   const handleResetVrGiftConfig = useCallback(() => {
     const reset = resetVrGiftConfig();
     setVrGiftConfig(reset);
+    syncAdminSavedTimestamp();
     showActivityToast('VR Gift & secret word restored to default.', 2600);
-  }, [showActivityToast]);
+  }, [showActivityToast, syncAdminSavedTimestamp]);
 
   const handleResetVrGiftClaims = useCallback(() => {
     const cleared = clearAllVrGiftClaims();
@@ -1827,6 +1862,7 @@ export default function App() {
     const gained = 1 + streakBonus;
     const next = addGoldenCoins(gained);
     setCoinsBalance(next);
+    syncAdminSavedTimestamp();
 
     if (streakBonus > 0) {
       showActivityToast(
@@ -1844,7 +1880,7 @@ export default function App() {
         2600,
       );
     }
-  }, [cinemaConfig.ticketCoinCost, showActivityToast]);
+  }, [cinemaConfig.ticketCoinCost, showActivityToast, syncAdminSavedTimestamp]);
 
   const handleLuckyChestOpened = useCallback(
     (bonusCoins: number) => {
@@ -1852,6 +1888,7 @@ export default function App() {
       if (result.ok) {
         setCoinsBalance(result.coins);
         setLuckyChestReady(false);
+        syncAdminSavedTimestamp();
         showActivityToast(
           `🎁 Lucky Coin Chest opened! +${result.bonus} Golden Coins (${result.coins} total)`,
           3600,
@@ -1862,7 +1899,7 @@ export default function App() {
         showActivityToast(`Lucky Coin Chest recharging · Ready in ${sec}s!`, 2600);
       }
     },
-    [showActivityToast],
+    [showActivityToast, syncAdminSavedTimestamp],
   );
 
   const handleLuckyChestCooldownNotice = useCallback(
@@ -1893,11 +1930,18 @@ export default function App() {
       setCoinsBalance(result.coins);
       setMovieTicket(result.ticket);
       setTicketGateDeniedOpen(false);
+      syncAdminSavedTimestamp();
       showActivityToast('Official Movie Ticket unlocked! Ready for the 3D Theater Gate.', 4200);
     } else {
       showActivityToast(`Collect ${result.needed} more Golden Coins in the 3D Park!`, 3200);
     }
-  }, [visitorName, persona.displayName, cinemaConfig.ticketCoinCost, showActivityToast]);
+  }, [
+    visitorName,
+    persona.displayName,
+    cinemaConfig.ticketCoinCost,
+    showActivityToast,
+    syncAdminSavedTimestamp,
+  ]);
 
   const handleOpenMovieTheater = useCallback(() => {
     setIsTicketWalletOpen(false);
@@ -1945,38 +1989,166 @@ export default function App() {
     (nextConfig: CinemaTheaterConfig) => {
       const saved = saveCinemaConfig(nextConfig);
       setCinemaConfig(saved);
-      showActivityToast(`Cinema Studio updated: "${saved.movieTitle}"`, 3000);
+      syncAdminSavedTimestamp();
+      showActivityToast(`Cinema Studio saved: "${saved.movieTitle}"`, 3000);
     },
-    [showActivityToast],
+    [showActivityToast, syncAdminSavedTimestamp],
   );
 
   const handleResetCinemaConfig = useCallback(() => {
     const reset = resetCinemaConfig();
     setCinemaConfig(reset);
+    syncAdminSavedTimestamp();
     showActivityToast('Movie Theater settings restored to defaults.', 2600);
-  }, [showActivityToast]);
+  }, [showActivityToast, syncAdminSavedTimestamp]);
 
   const handleAddTestCoins = useCallback(
     (amount: number) => {
       const next = addGoldenCoins(amount);
       setCoinsBalance(next);
+      syncAdminSavedTimestamp();
       showActivityToast(`+${amount} Golden Coins added (${next} total).`, 2600);
     },
-    [showActivityToast],
+    [showActivityToast, syncAdminSavedTimestamp],
   );
+
+  const handleSetExactCoins = useCallback(
+    (amount: number) => {
+      const next = setExactGoldenCoins(amount);
+      setCoinsBalance(next);
+      syncAdminSavedTimestamp();
+      showActivityToast(`Coin balance set to ${next} Golden Coins.`, 2600);
+    },
+    [showActivityToast, syncAdminSavedTimestamp],
+  );
+
+  const handleClearCoins = useCallback(() => {
+    const next = setExactGoldenCoins(0);
+    setCoinsBalance(next);
+    syncAdminSavedTimestamp();
+    showActivityToast('Coin balance cleared to 0.', 2400);
+  }, [showActivityToast, syncAdminSavedTimestamp]);
 
   const handleGrantFreeTicket = useCallback(() => {
     const holder = visitorName.trim() || 'Chamidu';
     const granted = grantAdminMovieTicket(holder);
     setMovieTicket(granted);
     setTicketGateDeniedOpen(false);
+    syncAdminSavedTimestamp();
     showActivityToast(`Admin VIP Movie Ticket granted to ${granted.holderName}!`, 3200);
-  }, [visitorName, showActivityToast]);
+  }, [visitorName, showActivityToast, syncAdminSavedTimestamp]);
 
   const handleRevokeTicket = useCallback(() => {
     revokeMovieTicket();
     setMovieTicket(null);
+    syncAdminSavedTimestamp();
     showActivityToast('Movie Ticket revoked.', 2600);
+  }, [showActivityToast, syncAdminSavedTimestamp]);
+
+  const handleRegenerateTicketSerial = useCallback(
+    (prefixOverride?: string) => {
+      const holder = visitorName.trim() || 'Chamidu';
+      const updated = regenerateMovieTicketSerial(
+        prefixOverride || cinemaConfig.ticketSerialPrefix,
+        holder,
+      );
+      setMovieTicket(updated);
+      setTicketGateDeniedOpen(false);
+      syncAdminSavedTimestamp();
+      showActivityToast(`New Ticket Pass Serial issued: #${updated.serialCode}`, 3000);
+    },
+    [visitorName, cinemaConfig.ticketSerialPrefix, showActivityToast, syncAdminSavedTimestamp],
+  );
+
+  const handleResetLuckyChestCooldown = useCallback(() => {
+    resetLuckyChestCooldown();
+    setLuckyChestReady(true);
+    showActivityToast('Lucky Coin Chest cooldown cleared — chest ready now!', 2600);
+  }, [showActivityToast]);
+
+  const handleSaveAllAdminChanges = useCallback(
+    (bundle: {
+      countdown: ParkCountdownConfig;
+      cinema: CinemaTheaterConfig;
+      creatorGreeting: CreatorGreetingConfig;
+      vrGift: VrGiftConfig;
+      world?: Partial<AdminWorldOverrides>;
+    }) => {
+      const saved = patchUnifiedAdminStore((prev) => ({
+        ...prev,
+        countdown: bundle.countdown,
+        cinema: bundle.cinema,
+        creatorGreeting: bundle.creatorGreeting,
+        vrGift: bundle.vrGift,
+        world: bundle.world ? { ...prev.world, ...bundle.world } : prev.world,
+      }));
+      setCountdownConfig(saved.countdown);
+      setCinemaConfig(saved.cinema);
+      setCreatorGreeting(saved.creatorGreeting);
+      setVrGiftConfig(saved.vrGift);
+      setSkyAmbience(saved.world.skyAmbience);
+      setAmbiencePreset(saved.world.ambiencePreset);
+      setQualityMode(saved.world.qualityMode);
+      setSfxEnabled(saved.world.sfxEnabled);
+      setSnowIntensity(saved.world.snowIntensity);
+      setFestiveLightingBoost(saved.world.festiveLightingBoost);
+      setLuckyChestEnabled(saved.world.luckyChestEnabled);
+      setCoinDropMultiplier(saved.world.coinDropMultiplier);
+      setAdminLastSavedAt(saved.lastSavedAt);
+      showActivityToast('All Admin changes saved & synced to Park & Ticket Studio!', 3000);
+    },
+    [showActivityToast],
+  );
+
+  const handleImportAdminConfig = useCallback(
+    (jsonText: string): { ok: boolean; error?: string } => {
+      const res = importAdminConfigJson(jsonText);
+      if (!res.ok) return { ok: false, error: res.error };
+      const s = res.store;
+      setCountdownConfig(s.countdown);
+      setCinemaConfig(s.cinema);
+      setCreatorGreeting(s.creatorGreeting);
+      setVrGiftConfig(s.vrGift);
+      setSkyAmbience(s.world.skyAmbience);
+      setAmbiencePreset(s.world.ambiencePreset);
+      setQualityMode(s.world.qualityMode);
+      setSfxEnabled(s.world.sfxEnabled);
+      setSnowIntensity(s.world.snowIntensity);
+      setFestiveLightingBoost(s.world.festiveLightingBoost);
+      setLuckyChestEnabled(s.world.luckyChestEnabled);
+      setCoinDropMultiplier(s.world.coinDropMultiplier);
+      setCoinsBalance(s.economy.coinsBalance);
+      setMovieTicket(s.economy.movieTicket);
+      setAdminLastSavedAt(s.lastSavedAt);
+      showActivityToast('Admin configuration JSON imported & applied!', 3200);
+      return { ok: true };
+    },
+    [showActivityToast],
+  );
+
+  const handleResetAllAdminConfig = useCallback(() => {
+    const s = resetUnifiedAdminStoreToDefaults();
+    setCountdownConfig(s.countdown);
+    setCinemaConfig(s.cinema);
+    setCreatorGreeting(s.creatorGreeting);
+    setVrGiftConfig(s.vrGift);
+    setSkyAmbience(s.world.skyAmbience);
+    setAmbiencePreset(s.world.ambiencePreset);
+    setQualityMode(s.world.qualityMode);
+    setSfxEnabled(s.world.sfxEnabled);
+    setSnowIntensity(s.world.snowIntensity);
+    setFestiveLightingBoost(s.world.festiveLightingBoost);
+    setLuckyChestEnabled(s.world.luckyChestEnabled);
+    setCoinDropMultiplier(s.world.coinDropMultiplier);
+    setCoinsBalance(s.economy.coinsBalance);
+    setMovieTicket(s.economy.movieTicket);
+    setAdminLastSavedAt(s.lastSavedAt);
+    showActivityToast('All Admin settings restored to factory defaults.', 3200);
+  }, [showActivityToast]);
+
+  const handleRetryWebgl = useCallback(() => {
+    setRetryWebglTrigger((c) => c + 1);
+    showActivityToast('Re-initializing 3D WebGL renderer...', 2600);
   }, [showActivityToast]);
 
   const handleTriggerCoinShower = useCallback(() => {
@@ -2158,6 +2330,10 @@ export default function App() {
               cinemaSeatLabel={cinemaConfig.hallSeatLabel}
               cinemaEditionBadge={cinemaConfig.editionBadge}
               cinemaCoinCost={cinemaConfig.ticketCoinCost}
+              cinemaMiniLoadingEnabled={cinemaConfig.miniLoadingEnabled}
+              cinemaMiniLoadingDurationSec={cinemaConfig.miniLoadingDurationSec}
+              cinemaCrowdLevel={cinemaConfig.theaterCrowdLevel}
+              cinemaHallAmbience={cinemaConfig.theaterHallAmbience}
               movieTicketOwned={Boolean(movieTicket)}
               isAdminMode={isAdminMode}
               coinsBalance={coinsBalance}
@@ -2172,6 +2348,9 @@ export default function App() {
               cinemaSnackTrigger={cinemaSnackTrigger}
               coinShowerTrigger={coinShowerTrigger}
               luckyChestReady={luckyChestReady}
+              luckyChestEnabled={luckyChestEnabled}
+              coinDropMultiplier={coinDropMultiplier}
+              retryWebglTrigger={retryWebglTrigger}
               onCoinCollected={handleCoinCollected}
               onLuckyChestOpened={handleLuckyChestOpened}
               onLuckyChestCooldownNotice={handleLuckyChestCooldownNotice}
@@ -2403,6 +2582,8 @@ export default function App() {
         <AdminPanelModal
           isOpen={isAdminPanelOpen}
           isInPark={viewStage === 'park'}
+          visitorName={visitorName}
+          lastSavedAt={adminLastSavedAt}
           visitorRecords={visitorRecords}
           santaLetterSlots={santaLetterSlots}
           sleighRideStage={sleighRideStage}
@@ -2413,6 +2594,8 @@ export default function App() {
           ambiencePreset={ambiencePreset}
           snowIntensity={snowIntensity}
           festiveLightingBoost={festiveLightingBoost}
+          luckyChestEnabled={luckyChestEnabled}
+          coinDropMultiplier={coinDropMultiplier}
           creatorGreeting={creatorGreeting}
           wishes={wishes}
           mysteryState={mysteryState}
@@ -2428,14 +2611,15 @@ export default function App() {
           onResetSantaPuzzle={handleReplayCastleMystery}
           onJumpToScene={handleJumpToScene}
           onSelectQualityMode={handleSelectQualityMode}
-          onChangeSnowIntensity={setSnowIntensity}
+          onChangeSnowIntensity={handleChangeSnowIntensity}
           onToggleSkyAmbience={handleToggleSkyAmbience}
           onSelectSkyAmbience={handleSelectSkyAmbience}
           resolvedSkyMood={telemetry.resolvedSkyMood}
           onSelectAmbiencePreset={handleSelectAmbiencePreset}
           onLaunchFireworks={() => setFireworksTrigger((c) => c + 1)}
-          onToggleFestiveLightingBoost={() => setFestiveLightingBoost((b) => !b)}
+          onToggleFestiveLightingBoost={handleToggleFestiveLightingBoost}
           onSwirlSnow={handleSnowSwirl}
+          onRetryWebgl={handleRetryWebgl}
           onSaveCreatorGreeting={handleSaveCreatorGreeting}
           onResetCreatorGreeting={handleResetCreatorGreeting}
           onDeleteWish={handleDeleteWish}
@@ -2464,14 +2648,23 @@ export default function App() {
           onSaveCinemaConfig={handleSaveCinemaConfig}
           onResetCinemaConfig={handleResetCinemaConfig}
           onAddTestCoins={handleAddTestCoins}
+          onSetExactCoins={handleSetExactCoins}
+          onClearCoins={handleClearCoins}
           onTriggerCoinShower={handleTriggerCoinShower}
+          onToggleLuckyChestEnabled={handleToggleLuckyChestEnabled}
+          onResetLuckyChestCooldown={handleResetLuckyChestCooldown}
+          onChangeCoinDropMultiplier={handleChangeCoinDropMultiplier}
           onGrantFreeTicket={handleGrantFreeTicket}
           onRevokeTicket={handleRevokeTicket}
+          onRegenerateTicketSerial={handleRegenerateTicketSerial}
           onOpenTheaterPreview={handleOpenMovieTheater}
           countdownConfig={countdownConfig}
           onSaveCountdownConfig={handleSaveCountdownConfig}
           onResetCountdownConfig={handleResetCountdownConfig}
           onPreviewCountdownScreen={handlePreviewCountdownScreen}
+          onSaveAllAdminChanges={handleSaveAllAdminChanges}
+          onImportAdminConfig={handleImportAdminConfig}
+          onResetAllAdminConfig={handleResetAllAdminConfig}
         />
 
         <TimeCapsuleModal

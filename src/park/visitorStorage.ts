@@ -1,4 +1,5 @@
 import {
+  DEFAULT_ADMIN_WORLD_OVERRIDES,
   DEFAULT_CINEMA_CONFIG,
   DEFAULT_COUNTDOWN_CONFIG,
   DEFAULT_CREATOR_GREETING,
@@ -6,17 +7,24 @@ import {
   DEFAULT_VR_GIFT_CONFIG,
   PASSPORT_STAMPS,
   TIME_CAPSULE_UNLOCK_ISO,
+  type AdminWorldOverrides,
   type CharacterPersona,
   type CinemaTheaterConfig,
   type CountdownLockMode,
   type CreatorGreetingConfig,
   type GhostWaypoint,
+  type GraphicsQualityMode,
   type MovieTicketRecord,
+  type ParkAmbiencePreset,
   type ParkCountdownConfig,
   type PassportStampId,
   type PassportState,
   type PersonaId,
+  type SkyAmbience,
+  type TheaterCrowdLevel,
+  type TheaterHallAmbience,
   type TimeCapsuleEntry,
+  type UnifiedAdminStore,
   type VrGiftClaimMode,
   type VrGiftConfig,
   type VrGiftTheme,
@@ -340,54 +348,16 @@ export function markSleighQuestCompleted(): void {
 const CREATOR_GREETING_STORAGE_KEY = 'rainyfocus_creator_greeting_v1';
 
 export function loadCreatorGreetingConfig(): CreatorGreetingConfig {
-  if (typeof window === 'undefined') return { ...DEFAULT_CREATOR_GREETING };
-  try {
-    const raw = window.localStorage.getItem(CREATOR_GREETING_STORAGE_KEY);
-    if (!raw) return { ...DEFAULT_CREATOR_GREETING };
-    const parsed = JSON.parse(raw) as Partial<CreatorGreetingConfig>;
-    return {
-      creatorName:
-        typeof parsed?.creatorName === 'string' && parsed.creatorName.trim()
-          ? parsed.creatorName.trim().slice(0, 48)
-          : DEFAULT_CREATOR_GREETING.creatorName,
-      studioName:
-        typeof parsed?.studioName === 'string' && parsed.studioName.trim()
-          ? parsed.studioName.trim().slice(0, 40)
-          : DEFAULT_CREATOR_GREETING.studioName,
-      christmasTitle:
-        typeof parsed?.christmasTitle === 'string' && parsed.christmasTitle.trim()
-          ? parsed.christmasTitle.trim().slice(0, 48)
-          : DEFAULT_CREATOR_GREETING.christmasTitle,
-      newYearMessage:
-        typeof parsed?.newYearMessage === 'string' && parsed.newYearMessage.trim()
-          ? parsed.newYearMessage.trim().slice(0, 64)
-          : DEFAULT_CREATOR_GREETING.newYearMessage,
-      footerNote:
-        typeof parsed?.footerNote === 'string' && parsed.footerNote.trim()
-          ? parsed.footerNote.trim().slice(0, 80)
-          : DEFAULT_CREATOR_GREETING.footerNote,
-    };
-  } catch {
-    return { ...DEFAULT_CREATOR_GREETING };
-  }
+  return { ...loadUnifiedAdminStore().creatorGreeting };
 }
 
 export function saveCreatorGreetingConfig(config: CreatorGreetingConfig): CreatorGreetingConfig {
-  const clean: CreatorGreetingConfig = {
-    creatorName: config.creatorName.trim().slice(0, 48) || DEFAULT_CREATOR_GREETING.creatorName,
-    studioName: config.studioName.trim().slice(0, 40) || DEFAULT_CREATOR_GREETING.studioName,
-    christmasTitle: config.christmasTitle.trim().slice(0, 48) || DEFAULT_CREATOR_GREETING.christmasTitle,
-    newYearMessage: config.newYearMessage.trim().slice(0, 64) || DEFAULT_CREATOR_GREETING.newYearMessage,
-    footerNote: config.footerNote.trim().slice(0, 80) || DEFAULT_CREATOR_GREETING.footerNote,
-  };
-  if (typeof window !== 'undefined') {
-    try {
-      window.localStorage.setItem(CREATOR_GREETING_STORAGE_KEY, JSON.stringify(clean));
-    } catch {
-      // Ignore storage quota or private-mode errors
-    }
-  }
-  return clean;
+  const sanitized = sanitizeCreatorGreeting(config);
+  const store = patchUnifiedAdminStore((prev) => ({
+    ...prev,
+    creatorGreeting: sanitized,
+  }));
+  return { ...store.creatorGreeting };
 }
 
 export function resetCreatorGreetingConfig(): CreatorGreetingConfig {
@@ -398,7 +368,11 @@ export function resetCreatorGreetingConfig(): CreatorGreetingConfig {
       // Ignore storage failures
     }
   }
-  return { ...DEFAULT_CREATOR_GREETING };
+  const store = patchUnifiedAdminStore((prev) => ({
+    ...prev,
+    creatorGreeting: { ...DEFAULT_CREATOR_GREETING },
+  }));
+  return { ...store.creatorGreeting };
 }
 
 const HOLIDAY_PASSPORT_KEY = 'rainyfocus_holiday_passport_v1';
@@ -574,68 +548,17 @@ function sanitizeClueHints(hints: unknown): [string, string, string] {
 }
 
 export function loadVrGiftConfig(): VrGiftConfig {
-  if (typeof window === 'undefined') {
-    return { ...DEFAULT_VR_GIFT_CONFIG, clueHints: [...DEFAULT_VR_GIFT_CLUES] };
-  }
-  try {
-    const raw = window.localStorage.getItem(VR_GIFT_CONFIG_STORAGE_KEY);
-    if (!raw) {
-      return { ...DEFAULT_VR_GIFT_CONFIG, clueHints: [...DEFAULT_VR_GIFT_CLUES] };
-    }
-    const parsed = JSON.parse(raw) as Partial<VrGiftConfig>;
-    return {
-      secretWord:
-        typeof parsed?.secretWord === 'string' && parsed.secretWord.trim()
-          ? normalizeVrSecretWord(parsed.secretWord)
-          : DEFAULT_VR_GIFT_CONFIG.secretWord,
-      giftTitle:
-        typeof parsed?.giftTitle === 'string' && parsed.giftTitle.trim()
-          ? parsed.giftTitle.trim().slice(0, 64)
-          : DEFAULT_VR_GIFT_CONFIG.giftTitle,
-      giftMessage:
-        typeof parsed?.giftMessage === 'string' && parsed.giftMessage.trim()
-          ? parsed.giftMessage.trim().slice(0, 240)
-          : DEFAULT_VR_GIFT_CONFIG.giftMessage,
-      theme: sanitizeVrGiftTheme(parsed?.theme),
-      giftType: sanitizeVrGiftType(parsed?.giftType),
-      claimMode: sanitizeClaimMode(parsed?.claimMode),
-      clueChainEnabled:
-        typeof parsed?.clueChainEnabled === 'boolean'
-          ? parsed.clueChainEnabled
-          : DEFAULT_VR_GIFT_CONFIG.clueChainEnabled,
-      clueHints: sanitizeClueHints(parsed?.clueHints),
-    };
-  } catch {
-    return { ...DEFAULT_VR_GIFT_CONFIG, clueHints: [...DEFAULT_VR_GIFT_CLUES] };
-  }
+  const cfg = loadUnifiedAdminStore().vrGift;
+  return { ...cfg, clueHints: [...cfg.clueHints] };
 }
 
 export function saveVrGiftConfig(config: VrGiftConfig): VrGiftConfig {
-  const sanitized: VrGiftConfig = {
-    secretWord: normalizeVrSecretWord(config.secretWord || DEFAULT_VR_GIFT_CONFIG.secretWord),
-    giftTitle:
-      (config.giftTitle || DEFAULT_VR_GIFT_CONFIG.giftTitle).trim().slice(0, 64) ||
-      DEFAULT_VR_GIFT_CONFIG.giftTitle,
-    giftMessage:
-      (config.giftMessage || DEFAULT_VR_GIFT_CONFIG.giftMessage).trim().slice(0, 240) ||
-      DEFAULT_VR_GIFT_CONFIG.giftMessage,
-    theme: sanitizeVrGiftTheme(config.theme),
-    giftType: sanitizeVrGiftType(config.giftType),
-    claimMode: sanitizeClaimMode(config.claimMode),
-    clueChainEnabled:
-      typeof config.clueChainEnabled === 'boolean'
-        ? config.clueChainEnabled
-        : DEFAULT_VR_GIFT_CONFIG.clueChainEnabled,
-    clueHints: sanitizeClueHints(config.clueHints),
-  };
-  if (typeof window !== 'undefined') {
-    try {
-      window.localStorage.setItem(VR_GIFT_CONFIG_STORAGE_KEY, JSON.stringify(sanitized));
-    } catch {
-      // Ignore storage quota or private-mode restrictions
-    }
-  }
-  return sanitized;
+  const sanitized = sanitizeVrGiftConfig(config);
+  const store = patchUnifiedAdminStore((prev) => ({
+    ...prev,
+    vrGift: sanitized,
+  }));
+  return { ...store.vrGift, clueHints: [...store.vrGift.clueHints] };
 }
 
 export function resetVrGiftConfig(): VrGiftConfig {
@@ -646,7 +569,11 @@ export function resetVrGiftConfig(): VrGiftConfig {
       // Ignore storage failures
     }
   }
-  return { ...DEFAULT_VR_GIFT_CONFIG, clueHints: [...DEFAULT_VR_GIFT_CLUES] };
+  const store = patchUnifiedAdminStore((prev) => ({
+    ...prev,
+    vrGift: { ...DEFAULT_VR_GIFT_CONFIG, clueHints: [...DEFAULT_VR_GIFT_CLUES] },
+  }));
+  return { ...store.vrGift, clueHints: [...store.vrGift.clueHints] };
 }
 
 export function getVisitorVrClaimKey(name?: string, phone?: string): string {
@@ -835,135 +762,114 @@ export function resetMasterSantaHelper(): void {
 }
 
 // =========================================================================
-// Golden Coins, Movie Ticket & Cinema Theater Studio Persistence
+// Unified Versioned Admin & Experience Store (Single Source of Truth)
 // =========================================================================
 
 const GOLDEN_COINS_STORAGE_KEY = 'rainyfocus_golden_coins_v1';
 const MOVIE_TICKET_STORAGE_KEY = 'rainyfocus_movie_ticket_v1';
 const CINEMA_CONFIG_STORAGE_KEY = 'rainyfocus_cinema_config_v1';
+const COUNTDOWN_CONFIG_STORAGE_KEY = 'rainyfocus_dec23_countdown_v1';
+const PARK_SETTINGS_STORAGE_KEY = 'rainyfocus_park_settings_v1';
+export const UNIFIED_ADMIN_STORE_KEY = 'xchami_winterverse_admin_store_v1';
 
-export function loadGoldenCoins(): number {
-  if (typeof window === 'undefined') return 0;
-  try {
-    const raw = window.localStorage.getItem(GOLDEN_COINS_STORAGE_KEY);
-    if (!raw) return 0;
-    const parsed = Number.parseInt(raw, 10);
-    return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
-  } catch {
-    return 0;
-  }
-}
+let memoryUnifiedStore: UnifiedAdminStore | null = null;
 
-export function saveGoldenCoins(count: number): number {
-  const safe = Math.max(0, Math.floor(Number.isFinite(count) ? count : 0));
-  if (typeof window !== 'undefined') {
-    try {
-      window.localStorage.setItem(GOLDEN_COINS_STORAGE_KEY, String(safe));
-    } catch {
-      // Ignore storage failures
-    }
-  }
-  return safe;
-}
-
-export function addGoldenCoins(delta: number): number {
-  const current = loadGoldenCoins();
-  return saveGoldenCoins(current + delta);
-}
-
-function generateTicketSerialCode(): string {
-  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  let suffix = '';
-  for (let i = 0; i < 4; i++) {
-    suffix += chars[Math.floor(Math.random() * chars.length)];
-  }
-  return `XMAS-2027-${suffix}`;
-}
-
-export function loadMovieTicket(): MovieTicketRecord | null {
+function readJsonFromStorage<T>(key: string): T | null {
   if (typeof window === 'undefined') return null;
   try {
-    const raw = window.localStorage.getItem(MOVIE_TICKET_STORAGE_KEY);
+    const raw = window.localStorage.getItem(key);
     if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<MovieTicketRecord>;
-    if (!parsed || typeof parsed.serialCode !== 'string' || !parsed.serialCode.trim()) return null;
-    return {
-      serialCode: parsed.serialCode.trim().slice(0, 24),
-      issuedAt:
-        typeof parsed.issuedAt === 'string' && parsed.issuedAt
-          ? parsed.issuedAt
-          : new Date().toISOString(),
-      holderName:
-        typeof parsed.holderName === 'string' && parsed.holderName.trim()
-          ? parsed.holderName.trim().slice(0, 48)
-          : 'Holiday Guest',
-      grantedByAdmin: Boolean(parsed.grantedByAdmin),
-    };
+    return JSON.parse(raw) as T;
   } catch {
     return null;
   }
 }
 
-export function saveMovieTicket(ticket: MovieTicketRecord | null): MovieTicketRecord | null {
-  if (typeof window !== 'undefined') {
-    try {
-      if (!ticket) {
-        window.localStorage.removeItem(MOVIE_TICKET_STORAGE_KEY);
-      } else {
-        window.localStorage.setItem(MOVIE_TICKET_STORAGE_KEY, JSON.stringify(ticket));
-      }
-    } catch {
-      // Ignore storage failures
-    }
-  }
-  return ticket;
-}
-
-export function redeemMovieTicket(
-  holderName: string,
-  costCoins: number,
-): { ok: true; coins: number; ticket: MovieTicketRecord } | { ok: false; coins: number; needed: number } {
-  const currentCoins = loadGoldenCoins();
-  const safeCost = Math.max(1, Math.min(999, Math.round(costCoins)));
-  const existing = loadMovieTicket();
-  if (existing) {
-    return { ok: true, coins: currentCoins, ticket: existing };
-  }
-  if (currentCoins < safeCost) {
-    return { ok: false, coins: currentCoins, needed: safeCost - currentCoins };
-  }
-  const nextCoins = saveGoldenCoins(currentCoins - safeCost);
-  const ticket: MovieTicketRecord = {
-    serialCode: generateTicketSerialCode(),
-    issuedAt: new Date().toISOString(),
-    holderName: holderName.trim().slice(0, 48) || 'Holiday Guest',
-    grantedByAdmin: false,
+function sanitizeCreatorGreeting(
+  raw: Partial<CreatorGreetingConfig> | null | undefined,
+): CreatorGreetingConfig {
+  return {
+    creatorName:
+      typeof raw?.creatorName === 'string' && raw.creatorName.trim()
+        ? raw.creatorName.trim().slice(0, 48)
+        : DEFAULT_CREATOR_GREETING.creatorName,
+    studioName:
+      typeof raw?.studioName === 'string' && raw.studioName.trim()
+        ? raw.studioName.trim().slice(0, 40)
+        : DEFAULT_CREATOR_GREETING.studioName,
+    christmasTitle:
+      typeof raw?.christmasTitle === 'string' && raw.christmasTitle.trim()
+        ? raw.christmasTitle.trim().slice(0, 48)
+        : DEFAULT_CREATOR_GREETING.christmasTitle,
+    newYearMessage:
+      typeof raw?.newYearMessage === 'string' && raw.newYearMessage.trim()
+        ? raw.newYearMessage.trim().slice(0, 64)
+        : DEFAULT_CREATOR_GREETING.newYearMessage,
+    footerNote:
+      typeof raw?.footerNote === 'string' && raw.footerNote.trim()
+        ? raw.footerNote.trim().slice(0, 80)
+        : DEFAULT_CREATOR_GREETING.footerNote,
   };
-  saveMovieTicket(ticket);
-  return { ok: true, coins: nextCoins, ticket };
 }
 
-export function grantAdminMovieTicket(holderName: string): MovieTicketRecord {
-  const existing = loadMovieTicket();
-  const ticket: MovieTicketRecord = {
-    serialCode: existing?.serialCode || generateTicketSerialCode(),
-    issuedAt: existing?.issuedAt || new Date().toISOString(),
-    holderName: holderName.trim().slice(0, 48) || existing?.holderName || 'Holiday Guest',
-    grantedByAdmin: true,
+function sanitizeVrGiftConfig(raw: Partial<VrGiftConfig> | null | undefined): VrGiftConfig {
+  return {
+    secretWord:
+      typeof raw?.secretWord === 'string' && raw.secretWord.trim()
+        ? normalizeVrSecretWord(raw.secretWord)
+        : DEFAULT_VR_GIFT_CONFIG.secretWord,
+    giftTitle:
+      typeof raw?.giftTitle === 'string' && raw.giftTitle.trim()
+        ? raw.giftTitle.trim().slice(0, 64)
+        : DEFAULT_VR_GIFT_CONFIG.giftTitle,
+    giftMessage:
+      typeof raw?.giftMessage === 'string' && raw.giftMessage.trim()
+        ? raw.giftMessage.trim().slice(0, 240)
+        : DEFAULT_VR_GIFT_CONFIG.giftMessage,
+    theme: sanitizeVrGiftTheme(raw?.theme),
+    giftType: sanitizeVrGiftType(raw?.giftType),
+    claimMode: sanitizeClaimMode(raw?.claimMode),
+    clueChainEnabled:
+      typeof raw?.clueChainEnabled === 'boolean'
+        ? raw.clueChainEnabled
+        : DEFAULT_VR_GIFT_CONFIG.clueChainEnabled,
+    clueHints: sanitizeClueHints(raw?.clueHints),
   };
-  saveMovieTicket(ticket);
-  return ticket;
 }
 
-export function revokeMovieTicket(): void {
-  saveMovieTicket(null);
+export function sanitizeSerialPrefix(raw: unknown): string {
+  if (typeof raw !== 'string') return DEFAULT_CINEMA_CONFIG.ticketSerialPrefix;
+  const cleaned = raw
+    .toUpperCase()
+    .replace(/[^A-Z0-9-]/g, '')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '')
+    .slice(0, 14);
+  return cleaned || DEFAULT_CINEMA_CONFIG.ticketSerialPrefix;
 }
 
-function sanitizeCinemaConfig(raw: Partial<CinemaTheaterConfig> | null | undefined): CinemaTheaterConfig {
+function sanitizeCrowdLevel(raw: unknown): TheaterCrowdLevel {
+  if (raw === 'cozy' || raw === 'private' || raw === 'full') return raw;
+  return DEFAULT_CINEMA_CONFIG.theaterCrowdLevel;
+}
+
+function sanitizeHallAmbience(raw: unknown): TheaterHallAmbience {
+  if (raw === 'candlelight' || raw === 'starlight' || raw === 'classic') return raw;
+  return DEFAULT_CINEMA_CONFIG.theaterHallAmbience;
+}
+
+export function sanitizeCinemaConfig(
+  raw: Partial<CinemaTheaterConfig> | null | undefined,
+): CinemaTheaterConfig {
   const costRaw = Number(raw?.ticketCoinCost);
   const ticketCoinCost = Number.isFinite(costRaw)
     ? Math.max(1, Math.min(999, Math.round(costRaw)))
     : DEFAULT_CINEMA_CONFIG.ticketCoinCost;
+
+  const loadingDurRaw = Number(raw?.miniLoadingDurationSec);
+  const miniLoadingDurationSec = Number.isFinite(loadingDurRaw)
+    ? Math.round(Math.max(0.5, Math.min(5.0, loadingDurRaw)) * 10) / 10
+    : DEFAULT_CINEMA_CONFIG.miniLoadingDurationSec;
 
   return {
     venueName:
@@ -993,31 +899,467 @@ function sanitizeCinemaConfig(raw: Partial<CinemaTheaterConfig> | null | undefin
     ticketCoinCost,
     videoSource:
       typeof raw?.videoSource === 'string' ? raw.videoSource.trim().slice(0, 512) : '',
+    ticketSerialPrefix: sanitizeSerialPrefix(raw?.ticketSerialPrefix),
+    miniLoadingEnabled:
+      typeof raw?.miniLoadingEnabled === 'boolean'
+        ? raw.miniLoadingEnabled
+        : DEFAULT_CINEMA_CONFIG.miniLoadingEnabled,
+    miniLoadingDurationSec,
+    theaterCrowdLevel: sanitizeCrowdLevel(raw?.theaterCrowdLevel),
+    theaterHallAmbience: sanitizeHallAmbience(raw?.theaterHallAmbience),
   };
 }
 
-export function loadCinemaConfig(): CinemaTheaterConfig {
-  if (typeof window === 'undefined') return { ...DEFAULT_CINEMA_CONFIG };
-  try {
-    const raw = window.localStorage.getItem(CINEMA_CONFIG_STORAGE_KEY);
-    if (!raw) return { ...DEFAULT_CINEMA_CONFIG };
-    const parsed = JSON.parse(raw) as Partial<CinemaTheaterConfig>;
-    return sanitizeCinemaConfig(parsed);
-  } catch {
-    return { ...DEFAULT_CINEMA_CONFIG };
+function sanitizeCountdownMode(mode: unknown): CountdownLockMode {
+  if (mode === 'force_locked' || mode === 'force_unlocked' || mode === 'auto') {
+    return mode;
   }
+  return 'auto';
+}
+
+function sanitizeCountdownConfig(
+  raw: Partial<ParkCountdownConfig> | null | undefined,
+): ParkCountdownConfig {
+  return {
+    mode: sanitizeCountdownMode(raw?.mode),
+    customTargetIso:
+      typeof raw?.customTargetIso === 'string' ? raw.customTargetIso.trim().slice(0, 32) : '',
+    headline:
+      typeof raw?.headline === 'string' && raw.headline.trim()
+        ? raw.headline.trim().slice(0, 80)
+        : DEFAULT_COUNTDOWN_CONFIG.headline,
+    subtext:
+      typeof raw?.subtext === 'string' && raw.subtext.trim()
+        ? raw.subtext.trim().slice(0, 180)
+        : DEFAULT_COUNTDOWN_CONFIG.subtext,
+  };
+}
+
+function sanitizeMovieTicket(
+  raw: Partial<MovieTicketRecord> | null | undefined,
+): MovieTicketRecord | null {
+  if (!raw || typeof raw !== 'object') return null;
+  if (typeof raw.serialCode !== 'string' || !raw.serialCode.trim()) return null;
+  return {
+    serialCode: raw.serialCode.trim().slice(0, 28),
+    issuedAt:
+      typeof raw.issuedAt === 'string' && raw.issuedAt ? raw.issuedAt : new Date().toISOString(),
+    holderName:
+      typeof raw.holderName === 'string' && raw.holderName.trim()
+        ? raw.holderName.trim().slice(0, 48)
+        : 'Holiday Guest',
+    grantedByAdmin: Boolean(raw.grantedByAdmin),
+  };
+}
+
+function sanitizeWorldOverrides(
+  raw: Partial<AdminWorldOverrides> | null | undefined,
+): AdminWorldOverrides {
+  const q: GraphicsQualityMode =
+    raw?.qualityMode === 'smooth' ||
+    raw?.qualityMode === 'high' ||
+    raw?.qualityMode === 'ultra' ||
+    raw?.qualityMode === 'auto'
+      ? raw.qualityMode
+      : DEFAULT_ADMIN_WORLD_OVERRIDES.qualityMode;
+
+  const sky: SkyAmbience =
+    raw?.skyAmbience === 'auto' ||
+    raw?.skyAmbience === 'starry' ||
+    raw?.skyAmbience === 'dusk' ||
+    raw?.skyAmbience === 'aurora' ||
+    raw?.skyAmbience === 'storm'
+      ? raw.skyAmbience
+      : DEFAULT_ADMIN_WORLD_OVERRIDES.skyAmbience;
+
+  const amb: ParkAmbiencePreset =
+    raw?.ambiencePreset === 'festive' || raw?.ambiencePreset === 'quiet' || raw?.ambiencePreset === 'cozy'
+      ? raw.ambiencePreset
+      : DEFAULT_ADMIN_WORLD_OVERRIDES.ambiencePreset;
+
+  const snowRaw = Number(raw?.snowIntensity);
+  const snowIntensity = Number.isFinite(snowRaw)
+    ? Math.round(Math.max(0.2, Math.min(2.5, snowRaw)) * 100) / 100
+    : DEFAULT_ADMIN_WORLD_OVERRIDES.snowIntensity;
+
+  const multRaw = Number(raw?.coinDropMultiplier);
+  const coinDropMultiplier = Number.isFinite(multRaw)
+    ? Math.max(1, Math.min(5, Math.round(multRaw)))
+    : DEFAULT_ADMIN_WORLD_OVERRIDES.coinDropMultiplier;
+
+  return {
+    qualityMode: q,
+    skyAmbience: sky,
+    ambiencePreset: amb,
+    sfxEnabled:
+      typeof raw?.sfxEnabled === 'boolean'
+        ? raw.sfxEnabled
+        : DEFAULT_ADMIN_WORLD_OVERRIDES.sfxEnabled,
+    snowIntensity,
+    festiveLightingBoost:
+      typeof raw?.festiveLightingBoost === 'boolean'
+        ? raw.festiveLightingBoost
+        : DEFAULT_ADMIN_WORLD_OVERRIDES.festiveLightingBoost,
+    luckyChestEnabled:
+      typeof raw?.luckyChestEnabled === 'boolean'
+        ? raw.luckyChestEnabled
+        : DEFAULT_ADMIN_WORLD_OVERRIDES.luckyChestEnabled,
+    coinDropMultiplier,
+  };
+}
+
+function buildDefaultUnifiedStore(): UnifiedAdminStore {
+  return {
+    version: 1,
+    lastSavedAt: null,
+    countdown: { ...DEFAULT_COUNTDOWN_CONFIG },
+    cinema: { ...DEFAULT_CINEMA_CONFIG },
+    creatorGreeting: { ...DEFAULT_CREATOR_GREETING },
+    vrGift: { ...DEFAULT_VR_GIFT_CONFIG, clueHints: [...DEFAULT_VR_GIFT_CLUES] },
+    world: { ...DEFAULT_ADMIN_WORLD_OVERRIDES },
+    economy: {
+      coinsBalance: 0,
+      movieTicket: null,
+    },
+  };
+}
+
+function sanitizeUnifiedStore(raw: Partial<UnifiedAdminStore> | null | undefined): UnifiedAdminStore {
+  const coinsRaw = Number(raw?.economy?.coinsBalance);
+  const coinsBalance = Number.isFinite(coinsRaw)
+    ? Math.max(0, Math.min(999999, Math.floor(coinsRaw)))
+    : 0;
+
+  return {
+    version: 1,
+    lastSavedAt: typeof raw?.lastSavedAt === 'string' ? raw.lastSavedAt : null,
+    countdown: sanitizeCountdownConfig(raw?.countdown),
+    cinema: sanitizeCinemaConfig(raw?.cinema),
+    creatorGreeting: sanitizeCreatorGreeting(raw?.creatorGreeting),
+    vrGift: sanitizeVrGiftConfig(raw?.vrGift),
+    world: sanitizeWorldOverrides(raw?.world),
+    economy: {
+      coinsBalance,
+      movieTicket: sanitizeMovieTicket(raw?.economy?.movieTicket),
+    },
+  };
+}
+
+function persistUnifiedStoreToStorage(store: UnifiedAdminStore): void {
+  memoryUnifiedStore = store;
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(UNIFIED_ADMIN_STORE_KEY, JSON.stringify(store));
+    // Mirror into legacy keys so older modules or bookmarks remain consistent
+    window.localStorage.setItem(CINEMA_CONFIG_STORAGE_KEY, JSON.stringify(store.cinema));
+    window.localStorage.setItem(COUNTDOWN_CONFIG_STORAGE_KEY, JSON.stringify(store.countdown));
+    window.localStorage.setItem(
+      CREATOR_GREETING_STORAGE_KEY,
+      JSON.stringify(store.creatorGreeting),
+    );
+    window.localStorage.setItem(VR_GIFT_CONFIG_STORAGE_KEY, JSON.stringify(store.vrGift));
+    window.localStorage.setItem(GOLDEN_COINS_STORAGE_KEY, String(store.economy.coinsBalance));
+    window.localStorage.setItem(
+      PARK_SETTINGS_STORAGE_KEY,
+      JSON.stringify({
+        skyAmbience: store.world.skyAmbience,
+        ambiencePreset: store.world.ambiencePreset,
+        qualityMode: store.world.qualityMode,
+        sfxEnabled: store.world.sfxEnabled,
+      }),
+    );
+    if (store.economy.movieTicket) {
+      window.localStorage.setItem(
+        MOVIE_TICKET_STORAGE_KEY,
+        JSON.stringify(store.economy.movieTicket),
+      );
+    } else {
+      window.localStorage.removeItem(MOVIE_TICKET_STORAGE_KEY);
+    }
+  } catch {
+    // Ignore storage quota or private-mode restrictions; memory copy remains active
+  }
+}
+
+export function loadUnifiedAdminStore(): UnifiedAdminStore {
+  if (typeof window === 'undefined') {
+    return memoryUnifiedStore || buildDefaultUnifiedStore();
+  }
+
+  try {
+    const rawUnified = window.localStorage.getItem(UNIFIED_ADMIN_STORE_KEY);
+    if (rawUnified) {
+      const parsed = JSON.parse(rawUnified) as Partial<UnifiedAdminStore>;
+      const sanitized = sanitizeUnifiedStore(parsed);
+      memoryUnifiedStore = sanitized;
+      return sanitized;
+    }
+
+    // One-time graceful hydration from legacy keys without overwriting any saved data
+    const legacyCoinsRaw = window.localStorage.getItem(GOLDEN_COINS_STORAGE_KEY);
+    const legacyCoins = legacyCoinsRaw ? Number.parseInt(legacyCoinsRaw, 10) : 0;
+    const legacySettings = readJsonFromStorage<Partial<AdminWorldOverrides>>(
+      PARK_SETTINGS_STORAGE_KEY,
+    );
+    const legacyCinema = readJsonFromStorage<Partial<CinemaTheaterConfig>>(
+      CINEMA_CONFIG_STORAGE_KEY,
+    );
+    const legacyCountdown = readJsonFromStorage<Partial<ParkCountdownConfig>>(
+      COUNTDOWN_CONFIG_STORAGE_KEY,
+    );
+    const legacyGreeting = readJsonFromStorage<Partial<CreatorGreetingConfig>>(
+      CREATOR_GREETING_STORAGE_KEY,
+    );
+    const legacyVrGift = readJsonFromStorage<Partial<VrGiftConfig>>(VR_GIFT_CONFIG_STORAGE_KEY);
+    const legacyTicket = readJsonFromStorage<Partial<MovieTicketRecord>>(MOVIE_TICKET_STORAGE_KEY);
+
+    const hasLegacy = Boolean(
+      legacyCoinsRaw ||
+        legacySettings ||
+        legacyCinema ||
+        legacyCountdown ||
+        legacyGreeting ||
+        legacyVrGift ||
+        legacyTicket,
+    );
+
+    const migrated = sanitizeUnifiedStore({
+      version: 1,
+      lastSavedAt: hasLegacy ? new Date().toISOString() : null,
+      countdown: sanitizeCountdownConfig(legacyCountdown),
+      cinema: sanitizeCinemaConfig(legacyCinema),
+      creatorGreeting: sanitizeCreatorGreeting(legacyGreeting),
+      vrGift: sanitizeVrGiftConfig(legacyVrGift),
+      world: sanitizeWorldOverrides(legacySettings),
+      economy: {
+        coinsBalance: Number.isFinite(legacyCoins) && legacyCoins > 0 ? legacyCoins : 0,
+        movieTicket: legacyTicket ? sanitizeMovieTicket(legacyTicket) : null,
+      },
+    });
+
+    if (hasLegacy) {
+      persistUnifiedStoreToStorage(migrated);
+    } else {
+      memoryUnifiedStore = migrated;
+    }
+    return migrated;
+  } catch {
+    return memoryUnifiedStore || buildDefaultUnifiedStore();
+  }
+}
+
+export function patchUnifiedAdminStore(
+  updater: (current: UnifiedAdminStore) => UnifiedAdminStore,
+): UnifiedAdminStore {
+  const current = loadUnifiedAdminStore();
+  const nextRaw = updater(current);
+  const sanitized = sanitizeUnifiedStore({
+    ...nextRaw,
+    version: 1,
+    lastSavedAt: new Date().toISOString(),
+  });
+  persistUnifiedStoreToStorage(sanitized);
+  return sanitized;
+}
+
+export function saveWorldOverrides(patch: Partial<AdminWorldOverrides>): UnifiedAdminStore {
+  return patchUnifiedAdminStore((prev) => ({
+    ...prev,
+    world: sanitizeWorldOverrides({ ...prev.world, ...patch }),
+  }));
+}
+
+export function exportAdminConfigJson(): string {
+  const store = loadUnifiedAdminStore();
+  return JSON.stringify(
+    {
+      app: 'xCHAMi-WinterVerse / Christmas Park VR',
+      exportedAt: new Date().toISOString(),
+      store,
+    },
+    null,
+    2,
+  );
+}
+
+export function importAdminConfigJson(
+  jsonText: string,
+): { ok: true; store: UnifiedAdminStore } | { ok: false; error: string } {
+  const trimmed = jsonText.trim();
+  if (!trimmed) {
+    return { ok: false, error: 'Paste a valid JSON configuration backup first.' };
+  }
+  try {
+    const parsed = JSON.parse(trimmed) as { store?: Partial<UnifiedAdminStore> } & Partial<UnifiedAdminStore>;
+    const candidate = parsed?.store && typeof parsed.store === 'object' ? parsed.store : parsed;
+    if (!candidate || typeof candidate !== 'object') {
+      return { ok: false, error: 'Invalid JSON configuration structure.' };
+    }
+    const hasExpectedKey = Boolean(
+      candidate.cinema ||
+        candidate.countdown ||
+        candidate.creatorGreeting ||
+        candidate.vrGift ||
+        candidate.world ||
+        candidate.economy,
+    );
+    if (!hasExpectedKey) {
+      return {
+        ok: false,
+        error: 'JSON does not contain valid Christmas Park Admin configuration fields.',
+      };
+    }
+    const next = sanitizeUnifiedStore({
+      ...loadUnifiedAdminStore(),
+      ...candidate,
+      version: 1,
+      lastSavedAt: new Date().toISOString(),
+    });
+    persistUnifiedStoreToStorage(next);
+    return { ok: true, store: next };
+  } catch {
+    return { ok: false, error: 'Could not parse JSON. Check syntax and try again.' };
+  }
+}
+
+export function resetUnifiedAdminStoreToDefaults(): UnifiedAdminStore {
+  const fresh = sanitizeUnifiedStore({
+    ...buildDefaultUnifiedStore(),
+    lastSavedAt: new Date().toISOString(),
+  });
+  persistUnifiedStoreToStorage(fresh);
+  return fresh;
+}
+
+export function loadGoldenCoins(): number {
+  return loadUnifiedAdminStore().economy.coinsBalance;
+}
+
+export function saveGoldenCoins(count: number): number {
+  const safe = Math.max(0, Math.min(999999, Math.floor(Number.isFinite(count) ? count : 0)));
+  const store = patchUnifiedAdminStore((prev) => ({
+    ...prev,
+    economy: {
+      ...prev.economy,
+      coinsBalance: safe,
+    },
+  }));
+  return store.economy.coinsBalance;
+}
+
+export function setExactGoldenCoins(amount: number): number {
+  return saveGoldenCoins(amount);
+}
+
+export function addGoldenCoins(delta: number): number {
+  const current = loadGoldenCoins();
+  return saveGoldenCoins(current + delta);
+}
+
+export function generateTicketSerialCode(prefix = 'XMAS-2027'): string {
+  const cleanPrefix = sanitizeSerialPrefix(prefix);
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let suffix = '';
+  for (let i = 0; i < 4; i++) {
+    suffix += chars[Math.floor(Math.random() * chars.length)];
+  }
+  return `${cleanPrefix}-${suffix}`;
+}
+
+export function loadMovieTicket(): MovieTicketRecord | null {
+  return loadUnifiedAdminStore().economy.movieTicket;
+}
+
+export function saveMovieTicket(ticket: MovieTicketRecord | null): MovieTicketRecord | null {
+  const sanitized = sanitizeMovieTicket(ticket);
+  const store = patchUnifiedAdminStore((prev) => ({
+    ...prev,
+    economy: {
+      ...prev.economy,
+      movieTicket: sanitized,
+    },
+  }));
+  return store.economy.movieTicket;
+}
+
+export function regenerateMovieTicketSerial(
+  prefix?: string,
+  fallbackHolder = 'Holiday Guest',
+): MovieTicketRecord {
+  const store = loadUnifiedAdminStore();
+  const existing = store.economy.movieTicket;
+  const nextTicket: MovieTicketRecord = {
+    serialCode: generateTicketSerialCode(prefix || store.cinema.ticketSerialPrefix),
+    issuedAt: new Date().toISOString(),
+    holderName: existing?.holderName || fallbackHolder.trim().slice(0, 48) || 'Holiday Guest',
+    grantedByAdmin: existing?.grantedByAdmin ?? true,
+  };
+  saveMovieTicket(nextTicket);
+  return nextTicket;
+}
+
+export function redeemMovieTicket(
+  holderName: string,
+  costCoins: number,
+): { ok: true; coins: number; ticket: MovieTicketRecord } | { ok: false; coins: number; needed: number } {
+  const store = loadUnifiedAdminStore();
+  const currentCoins = store.economy.coinsBalance;
+  const safeCost = Math.max(1, Math.min(999, Math.round(costCoins)));
+  const existing = store.economy.movieTicket;
+  if (existing) {
+    return { ok: true, coins: currentCoins, ticket: existing };
+  }
+  if (currentCoins < safeCost) {
+    return { ok: false, coins: currentCoins, needed: safeCost - currentCoins };
+  }
+  const ticket: MovieTicketRecord = {
+    serialCode: generateTicketSerialCode(store.cinema.ticketSerialPrefix),
+    issuedAt: new Date().toISOString(),
+    holderName: holderName.trim().slice(0, 48) || 'Holiday Guest',
+    grantedByAdmin: false,
+  };
+  const updated = patchUnifiedAdminStore((prev) => ({
+    ...prev,
+    economy: {
+      coinsBalance: Math.max(0, prev.economy.coinsBalance - safeCost),
+      movieTicket: ticket,
+    },
+  }));
+  return {
+    ok: true,
+    coins: updated.economy.coinsBalance,
+    ticket: updated.economy.movieTicket || ticket,
+  };
+}
+
+export function grantAdminMovieTicket(holderName: string): MovieTicketRecord {
+  const store = loadUnifiedAdminStore();
+  const existing = store.economy.movieTicket;
+  const ticket: MovieTicketRecord = {
+    serialCode: existing?.serialCode || generateTicketSerialCode(store.cinema.ticketSerialPrefix),
+    issuedAt: existing?.issuedAt || new Date().toISOString(),
+    holderName: holderName.trim().slice(0, 48) || existing?.holderName || 'Holiday Guest',
+    grantedByAdmin: true,
+  };
+  saveMovieTicket(ticket);
+  return ticket;
+}
+
+export function revokeMovieTicket(): void {
+  saveMovieTicket(null);
+}
+
+export function loadCinemaConfig(): CinemaTheaterConfig {
+  return { ...loadUnifiedAdminStore().cinema };
 }
 
 export function saveCinemaConfig(config: CinemaTheaterConfig): CinemaTheaterConfig {
   const sanitized = sanitizeCinemaConfig(config);
-  if (typeof window !== 'undefined') {
-    try {
-      window.localStorage.setItem(CINEMA_CONFIG_STORAGE_KEY, JSON.stringify(sanitized));
-    } catch {
-      // Ignore storage failures
-    }
-  }
-  return sanitized;
+  const store = patchUnifiedAdminStore((prev) => ({
+    ...prev,
+    cinema: sanitized,
+  }));
+  return { ...store.cinema };
 }
 
 export function resetCinemaConfig(): CinemaTheaterConfig {
@@ -1028,7 +1370,11 @@ export function resetCinemaConfig(): CinemaTheaterConfig {
       // Ignore storage failures
     }
   }
-  return { ...DEFAULT_CINEMA_CONFIG };
+  const store = patchUnifiedAdminStore((prev) => ({
+    ...prev,
+    cinema: { ...DEFAULT_CINEMA_CONFIG },
+  }));
+  return { ...store.cinema };
 }
 
 const LUCKY_CHEST_STORAGE_KEY = 'rainyfocus_lucky_chest_v1';
@@ -1084,55 +1430,17 @@ export function resetLuckyChestCooldown(): void {
 // December 23 Countdown Lock Persistence & Local-Time Resolution
 // =========================================================================
 
-const COUNTDOWN_CONFIG_STORAGE_KEY = 'rainyfocus_dec23_countdown_v1';
-
-function sanitizeCountdownMode(mode: unknown): CountdownLockMode {
-  if (mode === 'force_locked' || mode === 'force_unlocked' || mode === 'auto') {
-    return mode;
-  }
-  return 'auto';
-}
-
-function sanitizeCountdownConfig(
-  raw: Partial<ParkCountdownConfig> | null | undefined,
-): ParkCountdownConfig {
-  return {
-    mode: sanitizeCountdownMode(raw?.mode),
-    customTargetIso:
-      typeof raw?.customTargetIso === 'string' ? raw.customTargetIso.trim().slice(0, 32) : '',
-    headline:
-      typeof raw?.headline === 'string' && raw.headline.trim()
-        ? raw.headline.trim().slice(0, 80)
-        : DEFAULT_COUNTDOWN_CONFIG.headline,
-    subtext:
-      typeof raw?.subtext === 'string' && raw.subtext.trim()
-        ? raw.subtext.trim().slice(0, 180)
-        : DEFAULT_COUNTDOWN_CONFIG.subtext,
-  };
-}
-
 export function loadCountdownConfig(): ParkCountdownConfig {
-  if (typeof window === 'undefined') return { ...DEFAULT_COUNTDOWN_CONFIG };
-  try {
-    const raw = window.localStorage.getItem(COUNTDOWN_CONFIG_STORAGE_KEY);
-    if (!raw) return { ...DEFAULT_COUNTDOWN_CONFIG };
-    const parsed = JSON.parse(raw) as Partial<ParkCountdownConfig>;
-    return sanitizeCountdownConfig(parsed);
-  } catch {
-    return { ...DEFAULT_COUNTDOWN_CONFIG };
-  }
+  return { ...loadUnifiedAdminStore().countdown };
 }
 
 export function saveCountdownConfig(config: ParkCountdownConfig): ParkCountdownConfig {
   const sanitized = sanitizeCountdownConfig(config);
-  if (typeof window !== 'undefined') {
-    try {
-      window.localStorage.setItem(COUNTDOWN_CONFIG_STORAGE_KEY, JSON.stringify(sanitized));
-    } catch {
-      // Ignore storage failures
-    }
-  }
-  return sanitized;
+  const store = patchUnifiedAdminStore((prev) => ({
+    ...prev,
+    countdown: sanitized,
+  }));
+  return { ...store.countdown };
 }
 
 export function resetCountdownConfig(): ParkCountdownConfig {
@@ -1143,7 +1451,11 @@ export function resetCountdownConfig(): ParkCountdownConfig {
       // Ignore storage failures
     }
   }
-  return { ...DEFAULT_COUNTDOWN_CONFIG };
+  const store = patchUnifiedAdminStore((prev) => ({
+    ...prev,
+    countdown: { ...DEFAULT_COUNTDOWN_CONFIG },
+  }));
+  return { ...store.countdown };
 }
 
 function parseLocalTargetMs(rawIso: string): number | null {

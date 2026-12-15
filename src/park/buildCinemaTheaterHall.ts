@@ -1,6 +1,12 @@
 import * as THREE from 'three';
 import { drawRoundedRectPath, type ProceduralTextures } from './materials';
-import type { CinemaExperienceStage, CinemaReactionKind, ResolvedQualityTier } from './types';
+import type {
+  CinemaExperienceStage,
+  CinemaReactionKind,
+  ResolvedQualityTier,
+  TheaterCrowdLevel,
+  TheaterHallAmbience,
+} from './types';
 
 export const CINEMA_THEATER_WORLD_Z = -320;
 
@@ -73,6 +79,12 @@ export interface CinemaTheaterHandle {
   clampPlayerPosition: (worldPos: THREE.Vector3) => void;
   groundHeightAt: (worldX: number, worldZ: number) => number;
   setQualityTier: (tier: ResolvedQualityTier) => void;
+  setTheaterOptions: (opts: {
+    miniLoadingEnabled?: boolean;
+    miniLoadingDurationSec?: number;
+    crowdLevel?: TheaterCrowdLevel;
+    hallAmbience?: TheaterHallAmbience;
+  }) => void;
   refreshTextures: () => void;
   update: (elapsed: number, delta: number, reducedMotion: boolean) => void;
   dispose: () => void;
@@ -130,6 +142,10 @@ export function buildCinemaTheaterHall(
   let beamStrength = 0.16;
   let loadingTimer = 0;
   let gatePulseTimer = 0;
+  let miniLoadingEnabled = true;
+  let miniLoadingDurationSec = 1.45;
+  let crowdLevel: TheaterCrowdLevel = 'full';
+  let hallAmbience: TheaterHallAmbience = 'classic';
 
   // Shared PBR & Festive Theater Materials
   const snowPlazaMat = trackMat(
@@ -1856,12 +1872,64 @@ export function buildCinemaTheaterHall(
     worldPos.z = CINEMA_THEATER_WORLD_Z + lz;
   }
 
+  function syncAudienceVisibility() {
+    const tierCap = qualityTier === 'smooth' ? 10 : audienceGuests.length;
+    const crowdCap =
+      crowdLevel === 'private' ? 0 : crowdLevel === 'cozy' ? Math.min(8, tierCap) : tierCap;
+    for (let i = 0; i < audienceGuests.length; i++) {
+      audienceGuests[i].group.visible = i < crowdCap;
+    }
+  }
+
+  function applyHallAmbienceLights() {
+    const lightColorHex =
+      hallAmbience === 'candlelight'
+        ? 0xfb923c
+        : hallAmbience === 'starlight'
+          ? 0x7dd3fc
+          : 0xfde68a;
+    const sconceHex =
+      hallAmbience === 'candlelight'
+        ? 0xff7b54
+        : hallAmbience === 'starlight'
+          ? 0x93c5fd
+          : 0xfef08a;
+    for (let i = 0; i < hallHouseLights.length; i++) {
+      hallHouseLights[i].color.setHex(lightColorHex);
+    }
+    foyerLight.color.setHex(lightColorHex);
+    sconceGlowMat.color.setHex(sconceHex);
+    sconceGlowMat.emissive.setHex(lightColorHex);
+    aisleStripMat.color.setHex(
+      hallAmbience === 'starlight' ? 0x7dd3fc : hallAmbience === 'candlelight' ? 0xfb923c : 0xfbbf24,
+    );
+  }
+
+  function setTheaterOptions(opts: {
+    miniLoadingEnabled?: boolean;
+    miniLoadingDurationSec?: number;
+    crowdLevel?: TheaterCrowdLevel;
+    hallAmbience?: TheaterHallAmbience;
+  }) {
+    if (typeof opts.miniLoadingEnabled === 'boolean') {
+      miniLoadingEnabled = opts.miniLoadingEnabled;
+    }
+    if (typeof opts.miniLoadingDurationSec === 'number' && Number.isFinite(opts.miniLoadingDurationSec)) {
+      miniLoadingDurationSec = Math.max(0.4, Math.min(5.0, opts.miniLoadingDurationSec));
+    }
+    if (opts.crowdLevel) {
+      crowdLevel = opts.crowdLevel;
+      syncAudienceVisibility();
+    }
+    if (opts.hallAmbience) {
+      hallAmbience = opts.hallAmbience;
+      applyHallAmbienceLights();
+    }
+  }
+
   function setQualityTier(tier: ResolvedQualityTier) {
     qualityTier = tier;
-    const maxGuests = tier === 'smooth' ? 10 : audienceGuests.length;
-    for (let i = 0; i < audienceGuests.length; i++) {
-      audienceGuests[i].group.visible = i < maxGuests;
-    }
+    syncAudienceVisibility();
     projectorBeamMotes.visible = !isSoftwareGl && tier !== 'smooth';
   }
 
@@ -1930,10 +1998,11 @@ export function buildCinemaTheaterHall(
         : 2.2;
     screenAmbientLight.visible = screenAmbientLight.intensity > 0.02;
 
-    // Auto transition seated_loading -> watching after mini loading beat (1.45s)
+    // Auto transition seated_loading -> watching after configured mini loading beat
     if (currentStage === 'seated_loading') {
       loadingTimer += dt;
-      if (loadingTimer >= 1.45) {
+      const targetDur = miniLoadingEnabled ? miniLoadingDurationSec : 0.05;
+      if (loadingTimer >= targetDur) {
         currentStage = 'watching';
       }
     }
@@ -1994,7 +2063,9 @@ export function buildCinemaTheaterHall(
     }
     if (!reducedMotion) {
       const cheerBoost = audienceCheerTimer > 0 ? 1 + Math.sin(elapsed * 11) * 0.045 : 1;
-      const visibleCap = qualityTier === 'smooth' ? 10 : audienceGuests.length;
+      const tierCap = qualityTier === 'smooth' ? 10 : audienceGuests.length;
+      const visibleCap =
+        crowdLevel === 'private' ? 0 : crowdLevel === 'cozy' ? Math.min(8, tierCap) : tierCap;
       for (let i = 0; i < visibleCap; i++) {
         const g = audienceGuests[i];
         const t = elapsed * g.speed + g.phase;
@@ -2045,6 +2116,7 @@ export function buildCinemaTheaterHall(
     clampPlayerPosition,
     groundHeightAt,
     setQualityTier,
+    setTheaterOptions,
     refreshTextures,
     update,
     dispose,

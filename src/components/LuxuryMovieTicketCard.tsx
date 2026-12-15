@@ -80,6 +80,16 @@ export const LuxuryMovieTicketCard: React.FC<LuxuryMovieTicketCardProps> = ({
   const specialNote = config.specialNote || 'Complimentary Holiday Screening · Warm cocoa welcome';
   const editionBadge = config.editionBadge || '2027 HOLIDAY EDITION';
 
+  const serialPrefix = useMemo(() => {
+    const cleaned = (config.ticketSerialPrefix || 'XMAS-2027')
+      .toUpperCase()
+      .replace(/[^A-Z0-9-]/g, '')
+      .replace(/-+/g, '-')
+      .replace(/^-|-$/g, '')
+      .slice(0, 14);
+    return cleaned || 'XMAS-2027';
+  }, [config.ticketSerialPrefix]);
+
   const previewSerial = useMemo(() => {
     const seed = `${holderName}|${movieTitle}`.toUpperCase();
     let hash = 2166136261;
@@ -92,8 +102,8 @@ export const LuxuryMovieTicketCard: React.FC<LuxuryMovieTicketCardProps> = ({
     for (let i = 0; i < 4; i++) {
       code += chars[(hash >>> (i * 5)) % chars.length];
     }
-    return `XMAS-2027-${code}`;
-  }, [holderName, movieTitle]);
+    return `${serialPrefix}-${code}`;
+  }, [holderName, movieTitle, serialPrefix]);
 
   const serialCode = ticket?.serialCode || previewSerial;
 

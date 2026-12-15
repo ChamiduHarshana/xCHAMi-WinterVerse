@@ -42,6 +42,8 @@ import type {
   SkyAmbience,
   SleighRideStage,
   TeleportSpot,
+  TheaterCrowdLevel,
+  TheaterHallAmbience,
   TrainPalaceStage,
   TrainWindowLookMode,
   WalkInputState,
@@ -175,6 +177,10 @@ interface ParkVRCanvasProps {
   cinemaSeatLabel?: string;
   cinemaEditionBadge?: string;
   cinemaCoinCost?: number;
+  cinemaMiniLoadingEnabled?: boolean;
+  cinemaMiniLoadingDurationSec?: number;
+  cinemaCrowdLevel?: TheaterCrowdLevel;
+  cinemaHallAmbience?: TheaterHallAmbience;
   movieTicketOwned?: boolean;
   isAdminMode?: boolean;
   coinsBalance?: number;
@@ -189,6 +195,9 @@ interface ParkVRCanvasProps {
   cinemaSnackTrigger?: { id: number; kind: 'cocoa' | 'popcorn' } | null;
   coinShowerTrigger?: number;
   luckyChestReady?: boolean;
+  luckyChestEnabled?: boolean;
+  coinDropMultiplier?: number;
+  retryWebglTrigger?: number;
   onCoinCollected?: () => void;
   onLuckyChestOpened?: (bonusCoins: number) => void;
   onLuckyChestCooldownNotice?: (remainingSec: number) => void;
@@ -329,6 +338,10 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
   cinemaSeatLabel = 'Royal Box · Row A, Seat 07',
   cinemaEditionBadge = '2027 HOLIDAY EDITION',
   cinemaCoinCost = 5,
+  cinemaMiniLoadingEnabled = true,
+  cinemaMiniLoadingDurationSec = 1.5,
+  cinemaCrowdLevel = 'full',
+  cinemaHallAmbience = 'classic',
   movieTicketOwned = false,
   isAdminMode = false,
   coinsBalance = 0,
@@ -343,6 +356,9 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
   cinemaSnackTrigger = null,
   coinShowerTrigger = 0,
   luckyChestReady = true,
+  luckyChestEnabled = true,
+  coinDropMultiplier = 1,
+  retryWebglTrigger = 0,
   onCoinCollected,
   onLuckyChestOpened,
   onLuckyChestCooldownNotice,
@@ -359,6 +375,7 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
   const [retryCount, setRetryCount] = useState(0);
   const isWebglReadyRef = useRef(false);
   const fallbackCinemaTimerRef = useRef<number | null>(null);
+  const retryWebglTriggerRef = useRef(retryWebglTrigger);
 
   // Reactive refs so WebGL scene stays mounted smoothly across UI updates
   const personaRef = useRef(persona);
@@ -470,6 +487,14 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
   cinemaEditionBadgeRef.current = cinemaEditionBadge;
   const cinemaCoinCostRef = useRef(cinemaCoinCost);
   cinemaCoinCostRef.current = cinemaCoinCost;
+  const cinemaMiniLoadingEnabledRef = useRef(cinemaMiniLoadingEnabled);
+  cinemaMiniLoadingEnabledRef.current = cinemaMiniLoadingEnabled;
+  const cinemaMiniLoadingDurationRef = useRef(cinemaMiniLoadingDurationSec);
+  cinemaMiniLoadingDurationRef.current = cinemaMiniLoadingDurationSec;
+  const cinemaCrowdLevelRef = useRef(cinemaCrowdLevel);
+  cinemaCrowdLevelRef.current = cinemaCrowdLevel;
+  const cinemaHallAmbienceRef = useRef(cinemaHallAmbience);
+  cinemaHallAmbienceRef.current = cinemaHallAmbience;
   const movieTicketOwnedRef = useRef(movieTicketOwned);
   movieTicketOwnedRef.current = movieTicketOwned;
   const isAdminModeRef = useRef(isAdminMode);
@@ -478,6 +503,10 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
   cinemaStagePropRef.current = cinemaStageProp;
   const luckyChestReadyRef = useRef(luckyChestReady);
   luckyChestReadyRef.current = luckyChestReady;
+  const luckyChestEnabledRef = useRef(luckyChestEnabled);
+  luckyChestEnabledRef.current = luckyChestEnabled;
+  const coinDropMultiplierRef = useRef(coinDropMultiplier);
+  coinDropMultiplierRef.current = coinDropMultiplier;
 
   const handledCinemaEnterRef = useRef(0);
   const latestCinemaEnterRef = useRef(enterCinemaTheaterTrigger);
@@ -681,6 +710,14 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
     triggerCinemaSnack: (kind: 'cocoa' | 'popcorn') => void;
     triggerCoinShower: () => void;
     setLuckyChestReady: (ready: boolean) => void;
+    setLuckyChestEnabled: (enabled: boolean) => void;
+    setCoinDropMultiplier: (mult: number) => void;
+    setCinemaTheaterOptions: (opts: {
+      miniLoadingEnabled?: boolean;
+      miniLoadingDurationSec?: number;
+      crowdLevel?: TheaterCrowdLevel;
+      hallAmbience?: TheaterHallAmbience;
+    }) => void;
   } | null>(null);
 
   useEffect(() => {
@@ -1119,11 +1156,14 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
         if (fallbackCinemaTimerRef.current !== null) {
           window.clearTimeout(fallbackCinemaTimerRef.current);
         }
+        const delayMs = cinemaMiniLoadingEnabledRef.current
+          ? Math.round(cinemaMiniLoadingDurationRef.current * 1000)
+          : 50;
         callbacksRef.current.onCinemaStageChange?.('seated_loading');
         fallbackCinemaTimerRef.current = window.setTimeout(() => {
           fallbackCinemaTimerRef.current = null;
           callbacksRef.current.onCinemaStageChange?.('watching');
-        }, 1250);
+        }, delayMs);
       }
     }
   }, [sitAssignedSeatTrigger, webglFailed]);
@@ -1174,6 +1214,37 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
   useEffect(() => {
     controlActionRef.current?.setLuckyChestReady(luckyChestReady);
   }, [luckyChestReady]);
+
+  useEffect(() => {
+    controlActionRef.current?.setLuckyChestEnabled(luckyChestEnabled);
+  }, [luckyChestEnabled]);
+
+  useEffect(() => {
+    controlActionRef.current?.setCoinDropMultiplier(coinDropMultiplier);
+  }, [coinDropMultiplier]);
+
+  useEffect(() => {
+    controlActionRef.current?.setCinemaTheaterOptions({
+      miniLoadingEnabled: cinemaMiniLoadingEnabled,
+      miniLoadingDurationSec: cinemaMiniLoadingDurationSec,
+      crowdLevel: cinemaCrowdLevel,
+      hallAmbience: cinemaHallAmbience,
+    });
+  }, [
+    cinemaMiniLoadingEnabled,
+    cinemaMiniLoadingDurationSec,
+    cinemaCrowdLevel,
+    cinemaHallAmbience,
+  ]);
+
+  useEffect(() => {
+    if (retryWebglTrigger !== retryWebglTriggerRef.current) {
+      retryWebglTriggerRef.current = retryWebglTrigger;
+      setWebglFailed(false);
+      setContextLost(false);
+      setRetryCount((c) => c + 1);
+    }
+  }, [retryWebglTrigger]);
 
   useEffect(() => {
     return () => {
@@ -1449,6 +1520,8 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
       world.setFestiveLightingBoost(festiveLightingBoostRef.current);
       world.setGreeting(greetingRef.current);
       world.setLuckyChestReady(luckyChestReadyRef.current);
+      world.setLuckyChestEnabled(luckyChestEnabledRef.current);
+      world.setCoinDropMultiplier(coinDropMultiplierRef.current);
       if (
         greetingRef.current &&
         (greetingRef.current.sender.trim().length > 0 ||
@@ -1480,6 +1553,12 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
         cinemaSeatRef.current,
         cinemaEditionBadgeRef.current,
       );
+      world.cinemaTheater.setTheaterOptions({
+        miniLoadingEnabled: cinemaMiniLoadingEnabledRef.current,
+        miniLoadingDurationSec: cinemaMiniLoadingDurationRef.current,
+        crowdLevel: cinemaCrowdLevelRef.current,
+        hallAmbience: cinemaHallAmbienceRef.current,
+      });
       world.updateWishes(wishesRef.current);
       santa = buildSantaSleigh(scene, textures, world.colliders);
       santa.setScarfAccent(personaRef.current.hatScarfHex);
@@ -3298,6 +3377,18 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
           targetYaw = null;
           targetPitch = null;
           emitRadarNow();
+        } else if (target === 'cinema-booth') {
+          activeSanta.jumpToRideStage('idle');
+          prevRideStage = 'idle';
+          finaleIntensity = 0;
+          callbacksRef.current.onSleighRideStageChange?.('idle');
+          const gy = activeWorld.groundHeightAt(4.6, 14.0);
+          playerPos.set(4.6, gy + currentEyeHeight, 14.0);
+          yaw = Math.atan2(-(7.2 - 4.6), -(16.4 - 14.0));
+          pitch = 0.08;
+          targetYaw = null;
+          targetPitch = null;
+          emitRadarNow();
         } else if (target === 'grand-castle') {
           activeSanta.jumpToRideStage('idle');
           prevRideStage = 'idle';
@@ -3710,6 +3801,15 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
       },
       setLuckyChestReady: (ready: boolean) => {
         activeWorld.setLuckyChestReady(ready);
+      },
+      setLuckyChestEnabled: (enabled: boolean) => {
+        activeWorld.setLuckyChestEnabled(enabled);
+      },
+      setCoinDropMultiplier: (mult: number) => {
+        activeWorld.setCoinDropMultiplier(mult);
+      },
+      setCinemaTheaterOptions: (opts) => {
+        activeWorld.cinemaTheater.setTheaterOptions(opts);
       },
     };
 
@@ -5080,11 +5180,14 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
                       if (fallbackCinemaTimerRef.current !== null) {
                         window.clearTimeout(fallbackCinemaTimerRef.current);
                       }
+                      const delayMs = cinemaMiniLoadingEnabledRef.current
+                        ? Math.round(cinemaMiniLoadingDurationRef.current * 1000)
+                        : 50;
                       callbacksRef.current.onCinemaStageChange?.('seated_loading');
                       fallbackCinemaTimerRef.current = window.setTimeout(() => {
                         fallbackCinemaTimerRef.current = null;
                         callbacksRef.current.onCinemaStageChange?.('watching');
-                      }, 1250);
+                      }, delayMs);
                     }}
                     className="rf-cta-luminous inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#34d399] via-[#7dd3fc] to-[#fbbf24] px-5 py-2 text-xs sm:text-sm font-bold text-[#050814]"
                   >

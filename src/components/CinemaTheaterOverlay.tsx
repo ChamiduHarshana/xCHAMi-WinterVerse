@@ -345,7 +345,7 @@ export const CinemaTheaterOverlay: React.FC<CinemaTheaterOverlayProps> = ({
               Preparing Your Cinema Seat...
             </h2>
             <p className="text-xs text-[#cbd5e1]">
-              Dimming house lights &amp; warming up projector for{' '}
+              Dimming house lights ({cinemaConfig.theaterHallAmbience || 'classic'}) &amp; warming up projector for{' '}
               <span className="font-semibold text-[#fde68a]">{cinemaConfig.movieTitle}</span>
             </p>
             <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/10">
