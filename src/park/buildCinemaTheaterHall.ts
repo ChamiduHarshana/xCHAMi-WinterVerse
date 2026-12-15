@@ -1640,7 +1640,7 @@ export function buildCinemaTheaterHall(
   function setStage(stage: CinemaExperienceStage) {
     currentStage = stage;
     root.visible = stage !== 'inactive';
-    if (stage === 'outside_gate') {
+    if (stage === 'inactive' || stage === 'outside_gate') {
       gateUnlocked = false;
       doorProgress = 0;
       houseLightFactor = 1.0;

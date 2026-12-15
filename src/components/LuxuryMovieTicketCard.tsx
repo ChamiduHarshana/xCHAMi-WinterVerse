@@ -171,6 +171,27 @@ export const LuxuryMovieTicketCard: React.FC<LuxuryMovieTicketCardProps> = ({
   };
 
   const showPosterImg = Boolean(posterImage) && !posterLoadFailed;
+  const isUsedTicket = ticket?.status === 'used';
+  const usedMovieNote = useMemo(() => {
+    if (!isUsedTicket) return '';
+    const titlePart = ticket?.usedForMovieTitle
+      ? `Watched "${ticket.usedForMovieTitle}"`
+      : 'Single-use screening redeemed';
+    if (ticket?.usedAt) {
+      try {
+        const formatted = new Date(ticket.usedAt).toLocaleString(undefined, {
+          month: 'short',
+          day: 'numeric',
+          hour: 'numeric',
+          minute: '2-digit',
+        });
+        return `${titlePart} · ${formatted}`;
+      } catch {
+        return titlePart;
+      }
+    }
+    return titlePart;
+  }, [isUsedTicket, ticket?.usedAt, ticket?.usedForMovieTitle]);
 
   return (
     <div
@@ -209,6 +230,17 @@ export const LuxuryMovieTicketCard: React.FC<LuxuryMovieTicketCardProps> = ({
                     : 'Pass Preview'}
                 </span>
               </span>
+              {ticket && (
+                <span
+                  className={`inline-flex items-center rounded-full border px-2 py-0.5 font-mono-num text-[9.5px] font-bold uppercase tracking-wider ${
+                    isUsedTicket
+                      ? 'border-[#fb7185]/55 bg-[#fb7185]/18 text-[#fecdd3]'
+                      : 'border-[#34d399]/55 bg-[#34d399]/18 text-[#a7f3d0]'
+                  }`}
+                >
+                  {isUsedTicket ? 'Used · 1 Screening' : 'Unused · Valid'}
+                </span>
+              )}
               <span className="inline-flex items-center rounded-full border border-[#7dd3fc]/35 bg-[#7dd3fc]/10 px-2 py-0.5 font-mono-num text-[9.5px] font-semibold uppercase tracking-wider text-[#bae6fd]">
                 {editionBadge}
               </span>
@@ -303,7 +335,11 @@ export const LuxuryMovieTicketCard: React.FC<LuxuryMovieTicketCardProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-            {specialNote ? (
+            {isUsedTicket && usedMovieNote ? (
+              <p className="min-w-0 flex-1 text-[11px] font-medium text-[#fecdd3] truncate">
+                {usedMovieNote}
+              </p>
+            ) : specialNote ? (
               <p className="min-w-0 flex-1 text-[11px] italic text-[#cbd5e1] truncate">
                 &ldquo;{specialNote}&rdquo;
               </p>
@@ -378,9 +414,15 @@ export const LuxuryMovieTicketCard: React.FC<LuxuryMovieTicketCardProps> = ({
           </div>
 
           <div className="text-right sm:text-center space-y-1">
-            <div className="inline-flex items-center gap-1 rounded-full border border-[#34d399]/50 bg-[#34d399]/16 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#a7f3d0]">
+            <div
+              className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
+                isUsedTicket
+                  ? 'border-[#fb7185]/55 bg-[#fb7185]/18 text-[#fecdd3]'
+                  : 'border-[#34d399]/50 bg-[#34d399]/16 text-[#a7f3d0]'
+              }`}
+            >
               <Ticket className="h-3 w-3" aria-hidden="true" />
-              <span>{ticket ? 'ADMIT ONE' : 'PREVIEW'}</span>
+              <span>{ticket ? (isUsedTicket ? 'USED PASS' : 'ADMIT ONE') : 'PREVIEW'}</span>
             </div>
             <p className="font-mono-num text-[9.5px] font-semibold tracking-widest text-[#fde68a]/90">
               #{serialCode}

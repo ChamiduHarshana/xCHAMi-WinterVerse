@@ -182,6 +182,7 @@ interface ParkVRCanvasProps {
   cinemaCrowdLevel?: TheaterCrowdLevel;
   cinemaHallAmbience?: TheaterHallAmbience;
   movieTicketOwned?: boolean;
+  hasCinemaHallAccess?: boolean;
   isAdminMode?: boolean;
   coinsBalance?: number;
   cinemaStageProp?: CinemaExperienceStage;
@@ -343,6 +344,7 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
   cinemaCrowdLevel = 'full',
   cinemaHallAmbience = 'classic',
   movieTicketOwned = false,
+  hasCinemaHallAccess,
   isAdminMode = false,
   coinsBalance = 0,
   cinemaStageProp = 'inactive',
@@ -497,6 +499,8 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
   cinemaHallAmbienceRef.current = cinemaHallAmbience;
   const movieTicketOwnedRef = useRef(movieTicketOwned);
   movieTicketOwnedRef.current = movieTicketOwned;
+  const hasCinemaHallAccessRef = useRef(hasCinemaHallAccess ?? movieTicketOwned);
+  hasCinemaHallAccessRef.current = hasCinemaHallAccess ?? movieTicketOwned;
   const isAdminModeRef = useRef(isAdminMode);
   isAdminModeRef.current = isAdminMode;
   const cinemaStagePropRef = useRef(cinemaStageProp);
@@ -1138,7 +1142,7 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
       if (controlActionRef.current && isWebglReadyRef.current) {
         controlActionRef.current.triggerVerifyTicketGate();
       } else if (webglFailed) {
-        if (movieTicketOwnedRef.current || isAdminModeRef.current) {
+        if (movieTicketOwnedRef.current) {
           callbacksRef.current.onCinemaStageChange?.('foyer_open');
         } else {
           callbacksRef.current.onTicketGateDenied?.();
@@ -1153,6 +1157,11 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
       if (controlActionRef.current && isWebglReadyRef.current) {
         controlActionRef.current.triggerSitAssignedSeat();
       } else if (webglFailed) {
+        if (!hasCinemaHallAccessRef.current && !movieTicketOwnedRef.current) {
+          callbacksRef.current.onCinemaStageChange?.('outside_gate');
+          callbacksRef.current.onTicketGateDenied?.();
+          return;
+        }
         if (fallbackCinemaTimerRef.current !== null) {
           window.clearTimeout(fallbackCinemaTimerRef.current);
         }
@@ -3711,7 +3720,7 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
         sfx.unlock();
         if (!activeWorld.cinemaTheater.isActive()) return;
         if (activeWorld.cinemaTheater.getStage() !== 'outside_gate') return;
-        if (movieTicketOwnedRef.current || isAdminModeRef.current) {
+        if (movieTicketOwnedRef.current) {
           activeWorld.cinemaTheater.openGateAndDoors();
           prevCinemaStage = 'foyer_open';
           sfx.playTicketGateScan();
@@ -3729,6 +3738,14 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
           if (cStage === 'outside_gate') {
             controlActionRef.current?.triggerVerifyTicketGate();
           }
+          return;
+        }
+        if (!hasCinemaHallAccessRef.current && !movieTicketOwnedRef.current) {
+          activeWorld.cinemaTheater.setStage('outside_gate');
+          prevCinemaStage = 'outside_gate';
+          sfx.playTicketGateDenied();
+          callbacksRef.current.onCinemaStageChange?.('outside_gate');
+          callbacksRef.current.onTicketGateDenied?.();
           return;
         }
         activeWorld.cinemaTheater.setStage('seated_loading');
@@ -4986,7 +5003,9 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
     ) {
       handledCinemaEnterRef.current = latestCinemaEnterRef.current;
       controlActionRef.current.triggerEnterCinemaTheater();
-      if (restoreCinemaStage === 'foyer_open') {
+      const canRestoreInsideHall =
+        hasCinemaHallAccessRef.current || movieTicketOwnedRef.current;
+      if (restoreCinemaStage === 'foyer_open' && canRestoreInsideHall) {
         activeWorld.cinemaTheater.openGateAndDoors();
         prevCinemaStage = 'foyer_open';
         const standPose = activeWorld.cinemaTheater.getStandUpPose(_seatPos);
@@ -4996,7 +5015,10 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
         pitch = standPose.pitch;
         camera.rotation.set(pitch, yaw, 0, 'YXZ');
         callbacksRef.current.onCinemaStageChange?.('foyer_open');
-      } else if (restoreCinemaStage === 'seated_loading' || restoreCinemaStage === 'watching') {
+      } else if (
+        (restoreCinemaStage === 'seated_loading' || restoreCinemaStage === 'watching') &&
+        canRestoreInsideHall
+      ) {
         activeWorld.cinemaTheater.openGateAndDoors();
         activeWorld.cinemaTheater.setStage(restoreCinemaStage);
         prevCinemaStage = restoreCinemaStage;
@@ -5007,6 +5029,8 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
         pitch = seatPose.pitch;
         camera.rotation.set(pitch, yaw, 0, 'YXZ');
         callbacksRef.current.onCinemaStageChange?.(restoreCinemaStage);
+      } else if (restoreCinemaStage !== 'outside_gate') {
+        callbacksRef.current.onCinemaStageChange?.('outside_gate');
       }
     }
 
@@ -5138,7 +5162,7 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
                   <button
                     type="button"
                     onClick={() => {
-                      if (movieTicketOwned || isAdminMode) {
+                      if (movieTicketOwned) {
                         callbacksRef.current.onCinemaStageChange?.('foyer_open');
                       } else {
                         callbacksRef.current.onTicketGateDenied?.();
@@ -5148,7 +5172,7 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
                   >
                     <Ticket className="h-4 w-4" aria-hidden="true" />
                     <span>
-                      {movieTicketOwned || isAdminMode
+                      {movieTicketOwned
                         ? 'Scan Ticket & Open Theater Doors'
                         : 'Scan Movie Ticket at Gate'}
                     </span>
@@ -5177,6 +5201,11 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
                   <button
                     type="button"
                     onClick={() => {
+                      if (!hasCinemaHallAccessRef.current && !movieTicketOwnedRef.current) {
+                        callbacksRef.current.onCinemaStageChange?.('outside_gate');
+                        callbacksRef.current.onTicketGateDenied?.();
+                        return;
+                      }
                       if (fallbackCinemaTimerRef.current !== null) {
                         window.clearTimeout(fallbackCinemaTimerRef.current);
                       }

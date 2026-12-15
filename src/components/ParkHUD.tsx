@@ -1049,7 +1049,12 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
     }
     if (telemetry.nearCinemaBooth && onOpenCinemaBoothModal) {
       return {
-        label: movieTicket ? 'Cinema · View Ticket' : `Cinema Booth · ${coinsBalance}/${cinemaCoinCost}`,
+        label:
+          movieTicket?.status === 'unused'
+            ? 'Cinema · View Ticket'
+            : movieTicket?.status === 'used'
+              ? `Ticket Used · ${coinsBalance}/${cinemaCoinCost}`
+              : `Cinema Booth · ${coinsBalance}/${cinemaCoinCost}`,
         icon: Ticket,
         highlighted: true,
         tone: 'from-[#fbbf24] via-[#f59e0b] to-[#34d399] text-[#050814] shadow-[0_10px_28px_rgba(251,191,36,0.46)]',
@@ -1412,12 +1417,14 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
                   title={
                     coinStreak >= 2
                       ? `Coin Streak x${coinStreak}! Collect rapid coins for bonus coins`
-                      : movieTicket
-                        ? `Movie Ticket Unlocked · ${coinsBalance} Coins`
-                        : `Golden Coins: ${coinsBalance}/${cinemaCoinCost} for Movie Ticket`
+                      : movieTicket?.status === 'unused'
+                        ? `Unused Movie Ticket Ready · ${coinsBalance} Coins`
+                        : movieTicket?.status === 'used'
+                          ? `Previous Ticket Used · ${coinsBalance}/${cinemaCoinCost} Coins for New Ticket`
+                          : `Golden Coins: ${coinsBalance}/${cinemaCoinCost} for Movie Ticket`
                   }
                   className={`rf-control-btn inline-flex h-8 sm:h-9 items-center justify-center gap-1 rounded-full px-2 sm:px-2.5 text-[10.5px] sm:text-xs font-bold whitespace-nowrap ${
-                    movieTicket
+                    movieTicket?.status === 'unused'
                       ? 'border-[#34d399]/55 bg-[#34d399]/16 text-[#a7f3d0]'
                       : 'border-[#fbbf24]/50 bg-[#fbbf24]/15 text-[#fde68a]'
                   }`}

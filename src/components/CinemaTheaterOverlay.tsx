@@ -44,6 +44,7 @@ interface CinemaTheaterOverlayProps {
   cinemaStage: CinemaExperienceStage;
   cinemaConfig: CinemaTheaterConfig;
   movieTicket: MovieTicketRecord | null;
+  hasActiveHallAdmission?: boolean;
   coinsBalance: number;
   visitorName: string;
   isAdminMode?: boolean;
@@ -54,6 +55,7 @@ interface CinemaTheaterOverlayProps {
   activeSeatLabel?: string;
   onDismissGateDenied: () => void;
   onOpenTicketWallet: () => void;
+  onAdminGrantTicket?: () => void;
   onStandUp: () => void;
   onExitTheater: () => void;
   onPauseBackgroundSong: () => void;
@@ -75,6 +77,7 @@ export const CinemaTheaterOverlay: React.FC<CinemaTheaterOverlayProps> = ({
   cinemaStage,
   cinemaConfig,
   movieTicket,
+  hasActiveHallAdmission = false,
   coinsBalance,
   visitorName,
   isAdminMode = false,
@@ -85,6 +88,7 @@ export const CinemaTheaterOverlay: React.FC<CinemaTheaterOverlayProps> = ({
   activeSeatLabel,
   onDismissGateDenied,
   onOpenTicketWallet,
+  onAdminGrantTicket,
   onStandUp,
   onExitTheater,
   onPauseBackgroundSong,
@@ -129,6 +133,9 @@ export const CinemaTheaterOverlay: React.FC<CinemaTheaterOverlayProps> = ({
   const isWatching = cinemaStage === 'watching';
   const isLoadingSeat = cinemaStage === 'seated_loading';
   const displayedSeatLabel = activeSeatLabel || cinemaConfig.hallSeatLabel;
+  const hasUnusedTicket = Boolean(movieTicket && movieTicket.status === 'unused');
+  const hasUsedTicket = Boolean(movieTicket && movieTicket.status === 'used');
+  const hasHallAccess = hasUnusedTicket || hasActiveHallAdmission;
 
   // Sync theater <video> volume to configured volumePct
   useEffect(() => {
@@ -152,9 +159,9 @@ export const CinemaTheaterOverlay: React.FC<CinemaTheaterOverlayProps> = ({
     }
   }, [isWatching, cinemaConfig.videoSource]);
 
-  // Autoplay video or pause ./song.mp3 smoothly once seated screening begins
+  // Autoplay video or pause ./song.mp3 smoothly once seated screening begins with valid admission
   useEffect(() => {
-    if (!isWatching) {
+    if (!isWatching || !hasHallAccess) {
       onResumeBackgroundSong();
       return;
     }
@@ -182,6 +189,7 @@ export const CinemaTheaterOverlay: React.FC<CinemaTheaterOverlayProps> = ({
     }
   }, [
     isWatching,
+    hasHallAccess,
     resolvedSource.kind,
     youtubeFallbackNotice,
     onPauseBackgroundSong,
@@ -295,7 +303,7 @@ export const CinemaTheaterOverlay: React.FC<CinemaTheaterOverlayProps> = ({
 
   return (
     <>
-      {/* 1. Ticket Gate Denied Prompt (outside_gate without ticket) */}
+      {/* 1. Ticket Gate Denied Prompt (outside_gate without unused ticket) */}
       {gateDeniedOpen && cinemaStage === 'outside_gate' && (
         <div
           onClick={(e) => {
@@ -303,19 +311,35 @@ export const CinemaTheaterOverlay: React.FC<CinemaTheaterOverlayProps> = ({
           }}
           role="dialog"
           aria-modal="true"
-          aria-label="Movie Ticket Required at Gate"
+          aria-label={hasUsedTicket ? 'Movie Ticket Already Used' : 'Movie Ticket Required at Gate'}
           className="fixed inset-0 z-50 flex items-center justify-center bg-[#040711]/75 backdrop-blur-md p-3 sm:p-5"
         >
           <div className="rf-glass-panel rf-modal-enter w-full max-w-md rounded-[26px] border border-[#fbbf24]/45 p-5 sm:p-6 text-center text-[#f8fafc] space-y-3.5">
-            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border border-[#fbbf24]/45 bg-[#fbbf24]/15 text-[#fbbf24]">
+            <div
+              className={`mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border ${
+                hasUsedTicket
+                  ? 'border-[#fb7185]/45 bg-[#fb7185]/15 text-[#fecdd3]'
+                  : 'border-[#fbbf24]/45 bg-[#fbbf24]/15 text-[#fbbf24]'
+              }`}
+            >
               <Ticket className="h-6 w-6" aria-hidden="true" />
             </div>
             <h2 className="font-display text-xl sm:text-2xl font-bold">
-              Movie Ticket Required at Gate
+              {hasUsedTicket ? 'Movie Ticket Already Used' : 'Movie Ticket Required at Gate'}
             </h2>
             <p className="text-xs sm:text-sm leading-relaxed text-[#cbd5e1]">
-              The golden turnstile needs an admitted Movie Ticket ({cost} Golden Coins). You currently have{' '}
-              <span className="font-mono-num font-bold text-[#fde68a]">{coinsBalance} Coins</span>.
+              {hasUsedTicket && movieTicket ? (
+                <>
+                  Pass <span className="font-mono-num font-bold text-[#fecdd3]">#{movieTicket.serialCode}</span> was already used
+                  {movieTicket.usedForMovieTitle ? ` for "${movieTicket.usedForMovieTitle}"` : ''}. Each ticket admits one movie screening — redeem a fresh ticket ({cost} Golden Coins). You have{' '}
+                  <span className="font-mono-num font-bold text-[#fde68a]">{coinsBalance} Coins</span>.
+                </>
+              ) : (
+                <>
+                  The golden turnstile needs an unused Movie Ticket ({cost} Golden Coins). You currently have{' '}
+                  <span className="font-mono-num font-bold text-[#fde68a]">{coinsBalance} Coins</span>.
+                </>
+              )}
             </p>
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-2 pt-1">
               <button
@@ -327,7 +351,13 @@ export const CinemaTheaterOverlay: React.FC<CinemaTheaterOverlayProps> = ({
                 className="rf-cta-luminous inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full bg-gradient-to-r from-[#fbbf24] to-[#34d399] px-5 text-xs sm:text-sm font-bold text-[#050814]"
               >
                 <Coins className="h-4 w-4" aria-hidden="true" />
-                <span>{coinsBalance >= cost ? 'Redeem Ticket Now' : 'Open Coin Wallet'}</span>
+                <span>
+                  {coinsBalance >= cost
+                    ? hasUsedTicket
+                      ? 'Redeem New Ticket'
+                      : 'Redeem Ticket Now'
+                    : 'Open Coin Wallet'}
+                </span>
               </button>
               <button
                 type="button"
@@ -341,6 +371,21 @@ export const CinemaTheaterOverlay: React.FC<CinemaTheaterOverlayProps> = ({
                 <span>Exit to Collect Coins</span>
               </button>
             </div>
+            {isAdminMode && onAdminGrantTicket && (
+              <div className="pt-0.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    onAdminGrantTicket();
+                    onDismissGateDenied();
+                  }}
+                  className="rf-control-btn inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-full border-[#7dd3fc]/45 bg-[#7dd3fc]/14 px-4 text-xs font-semibold text-[#bae6fd]"
+                >
+                  <Sparkles className="h-3.5 w-3.5 text-[#7dd3fc]" aria-hidden="true" />
+                  <span>Admin: Grant Fresh Unused Ticket</span>
+                </button>
+              </div>
+            )}
             <button
               type="button"
               onClick={onDismissGateDenied}
@@ -352,8 +397,50 @@ export const CinemaTheaterOverlay: React.FC<CinemaTheaterOverlayProps> = ({
         </div>
       )}
 
+      {/* 1B. Hard Hall Entry & Playback Blocker if ever reached without valid ticket/session admission */}
+      {(isLoadingSeat || isWatching) && !hasHallAccess && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Movie Ticket Required for Hall Entry"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#040711]/88 backdrop-blur-md p-4"
+        >
+          <div className="rf-glass-panel rf-modal-enter w-full max-w-md rounded-[26px] border border-[#fb7185]/45 p-5 sm:p-6 text-center text-[#f8fafc] space-y-3.5">
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border border-[#fb7185]/45 bg-[#fb7185]/15 text-[#fecdd3]">
+              <Ticket className="h-6 w-6" aria-hidden="true" />
+            </div>
+            <h2 className="font-display text-xl sm:text-2xl font-bold">
+              {hasUsedTicket ? 'Movie Ticket Already Used' : 'Unused Movie Ticket Required'}
+            </h2>
+            <p className="text-xs sm:text-sm leading-relaxed text-[#cbd5e1]">
+              {hasUsedTicket && movieTicket
+                ? `Ticket #${movieTicket.serialCode} has already been consumed for a single screening. Mint a new unused ticket (${cost} Golden Coins) at the Ticket Booth to enter the hall.`
+                : `An unused Movie Ticket (${cost} Golden Coins) is required to enter the Movie Theater Hall and start playback.`}
+            </p>
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-2 pt-1">
+              <button
+                type="button"
+                onClick={onOpenTicketWallet}
+                className="rf-cta-luminous inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full bg-gradient-to-r from-[#fbbf24] to-[#34d399] px-5 text-xs sm:text-sm font-bold text-[#050814]"
+              >
+                <Coins className="h-4 w-4" aria-hidden="true" />
+                <span>Open Ticket Booth</span>
+              </button>
+              <button
+                type="button"
+                onClick={onExitTheater}
+                className="rf-control-btn inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full px-4 text-xs font-medium text-[#e0f2fe]"
+              >
+                <LogOut className="h-3.5 w-3.5 text-[#7dd3fc]" aria-hidden="true" />
+                <span>Exit Theater</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* 2. Seated Mini Loading Screen while Auditorium House Lights Dim */}
-      {isLoadingSeat && (
+      {isLoadingSeat && hasHallAccess && (
         <div
           role="status"
           aria-live="polite"
@@ -393,7 +480,7 @@ export const CinemaTheaterOverlay: React.FC<CinemaTheaterOverlayProps> = ({
       )}
 
       {/* 3. Big Cinema Screen Screening Overlay Framed Over the Live Dimmed 3D Auditorium */}
-      {isWatching && (
+      {isWatching && hasHallAccess && (
         <div
           role="dialog"
           aria-modal="false"

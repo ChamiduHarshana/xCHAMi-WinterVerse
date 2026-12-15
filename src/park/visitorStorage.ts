@@ -19,6 +19,7 @@ import {
   type GhostWaypoint,
   type GraphicsQualityMode,
   type MovieTicketRecord,
+  type MovieTicketStatus,
   type ParkAmbiencePreset,
   type ParkCountdownConfig,
   type PassportStampId,
@@ -1131,6 +1132,13 @@ function sanitizeMovieTicket(
 ): MovieTicketRecord | null {
   if (!raw || typeof raw !== 'object') return null;
   if (typeof raw.serialCode !== 'string' || !raw.serialCode.trim()) return null;
+  const status: MovieTicketStatus = raw.status === 'used' ? 'used' : 'unused';
+  const usedForMovieId: CinemaMovieSlotId | undefined =
+    raw.usedForMovieId === 'movie-1' ||
+    raw.usedForMovieId === 'movie-2' ||
+    raw.usedForMovieId === 'movie-3'
+      ? raw.usedForMovieId
+      : undefined;
   return {
     serialCode: raw.serialCode.trim().slice(0, 28),
     issuedAt:
@@ -1140,6 +1148,13 @@ function sanitizeMovieTicket(
         ? raw.holderName.trim().slice(0, 48)
         : 'Holiday Guest',
     grantedByAdmin: Boolean(raw.grantedByAdmin),
+    status,
+    usedAt: status === 'used' && typeof raw.usedAt === 'string' && raw.usedAt ? raw.usedAt : null,
+    usedForMovieId: status === 'used' ? usedForMovieId : undefined,
+    usedForMovieTitle:
+      status === 'used' && typeof raw.usedForMovieTitle === 'string' && raw.usedForMovieTitle.trim()
+        ? raw.usedForMovieTitle.trim().slice(0, 64)
+        : undefined,
   };
 }
 
@@ -1457,6 +1472,10 @@ export function generateTicketSerialCode(prefix = 'XMAS-2027'): string {
   return `${cleanPrefix}-${suffix}`;
 }
 
+export function isMovieTicketUnused(ticket: MovieTicketRecord | null | undefined): boolean {
+  return Boolean(ticket && ticket.status === 'unused');
+}
+
 export function loadMovieTicket(): MovieTicketRecord | null {
   return loadUnifiedAdminStore().economy.movieTicket;
 }
@@ -1473,6 +1492,28 @@ export function saveMovieTicket(ticket: MovieTicketRecord | null): MovieTicketRe
   return store.economy.movieTicket;
 }
 
+export function consumeMovieTicket(
+  movieSlotId?: CinemaMovieSlotId,
+  movieTitle?: string,
+): MovieTicketRecord | null {
+  const store = loadUnifiedAdminStore();
+  const existing = store.economy.movieTicket;
+  if (!existing || existing.status !== 'unused') {
+    return existing;
+  }
+  const consumed: MovieTicketRecord = {
+    ...existing,
+    status: 'used',
+    usedAt: new Date().toISOString(),
+    usedForMovieId: movieSlotId,
+    usedForMovieTitle:
+      typeof movieTitle === 'string' && movieTitle.trim()
+        ? movieTitle.trim().slice(0, 64)
+        : store.cinema.movieTitle,
+  };
+  return saveMovieTicket(consumed);
+}
+
 export function regenerateMovieTicketSerial(
   prefix?: string,
   fallbackHolder = 'Holiday Guest',
@@ -1484,6 +1525,10 @@ export function regenerateMovieTicketSerial(
     issuedAt: new Date().toISOString(),
     holderName: existing?.holderName || fallbackHolder.trim().slice(0, 48) || 'Holiday Guest',
     grantedByAdmin: existing?.grantedByAdmin ?? true,
+    status: 'unused',
+    usedAt: null,
+    usedForMovieId: undefined,
+    usedForMovieTitle: undefined,
   };
   saveMovieTicket(nextTicket);
   return nextTicket;
@@ -1497,7 +1542,7 @@ export function redeemMovieTicket(
   const currentCoins = store.economy.coinsBalance;
   const safeCost = Math.max(1, Math.min(999, Math.round(costCoins)));
   const existing = store.economy.movieTicket;
-  if (existing) {
+  if (existing && existing.status === 'unused') {
     return { ok: true, coins: currentCoins, ticket: existing };
   }
   if (currentCoins < safeCost) {
@@ -1508,6 +1553,10 @@ export function redeemMovieTicket(
     issuedAt: new Date().toISOString(),
     holderName: holderName.trim().slice(0, 48) || 'Holiday Guest',
     grantedByAdmin: false,
+    status: 'unused',
+    usedAt: null,
+    usedForMovieId: undefined,
+    usedForMovieTitle: undefined,
   };
   const updated = patchUnifiedAdminStore((prev) => ({
     ...prev,
@@ -1526,11 +1575,18 @@ export function redeemMovieTicket(
 export function grantAdminMovieTicket(holderName: string): MovieTicketRecord {
   const store = loadUnifiedAdminStore();
   const existing = store.economy.movieTicket;
+  const keepExistingSerial = existing && existing.status === 'unused';
   const ticket: MovieTicketRecord = {
-    serialCode: existing?.serialCode || generateTicketSerialCode(store.cinema.ticketSerialPrefix),
-    issuedAt: existing?.issuedAt || new Date().toISOString(),
+    serialCode: keepExistingSerial
+      ? existing.serialCode
+      : generateTicketSerialCode(store.cinema.ticketSerialPrefix),
+    issuedAt: keepExistingSerial ? existing.issuedAt : new Date().toISOString(),
     holderName: holderName.trim().slice(0, 48) || existing?.holderName || 'Holiday Guest',
     grantedByAdmin: true,
+    status: 'unused',
+    usedAt: null,
+    usedForMovieId: undefined,
+    usedForMovieTitle: undefined,
   };
   saveMovieTicket(ticket);
   return ticket;

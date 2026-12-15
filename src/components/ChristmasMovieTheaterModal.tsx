@@ -123,7 +123,8 @@ export const ChristmasMovieTheaterModal: React.FC<ChristmasMovieTheaterModalProp
 
   if (!isOpen) return null;
 
-  const hasAccess = Boolean(movieTicket) || isAdminMode;
+  void isAdminMode;
+  const hasAccess = Boolean(movieTicket && movieTicket.status === 'unused');
 
   const handleTogglePlay = () => {
     const vid = videoRef.current;

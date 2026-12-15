@@ -60,11 +60,13 @@ import {
   clearAllVrGiftClaims,
   clearTimeCapsule,
   clearVisitorRecords,
+  consumeMovieTicket,
   exportVisitorsAsSingleFile,
   getVisitorVrClaimKey,
   grantAdminMovieTicket,
   importAdminConfigJson,
   isCountdownLockActive,
+  isMovieTicketUnused,
   isTimeCapsuleUnlocked,
   loadActiveVisitor,
   loadCandyQuestMastered,
@@ -370,6 +372,8 @@ export default function App() {
   const [movieTicket, setMovieTicket] = useState<MovieTicketRecord | null>(
     () => initialAdminStore.economy.movieTicket,
   );
+  const admittedCinemaSerialRef = useRef<string | null>(null);
+  const [hasActiveHallAdmission, setHasActiveHallAdmission] = useState(false);
   const [cinemaConfig, setCinemaConfig] = useState<CinemaTheaterConfig>(
     () => initialAdminStore.cinema,
   );
@@ -826,6 +830,8 @@ export default function App() {
     setIsTicketWalletOpen(false);
     setIsSettingsModalOpen(false);
     setTicketGateDeniedOpen(false);
+    admittedCinemaSerialRef.current = null;
+    setHasActiveHallAdmission(false);
     setCinemaStage('inactive');
     setExitCinemaTheaterTrigger((c) => c + 1);
     song.resumeAfterExternalMedia();
@@ -1947,11 +1953,16 @@ export default function App() {
     syncAdminSavedTimestamp,
   ]);
 
+  const hasUnusedTicket = isMovieTicketUnused(movieTicket);
+  const hasCinemaHallAccess = hasUnusedTicket || hasActiveHallAdmission;
+
   const handleOpenMovieTheater = useCallback(() => {
     setIsTicketWalletOpen(false);
     setIsAdminPanelOpen(false);
     setIsSettingsModalOpen(false);
     setTicketGateDeniedOpen(false);
+    admittedCinemaSerialRef.current = null;
+    setHasActiveHallAdmission(false);
     cinemaReturnDestRef.current = viewStage === 'park' ? 'park' : 'home';
     song.unlockPlay();
     setParkMounted(true);
@@ -1965,6 +1976,8 @@ export default function App() {
   const handleExitCinemaTheater = useCallback(() => {
     song.resumeAfterExternalMedia();
     setTicketGateDeniedOpen(false);
+    admittedCinemaSerialRef.current = null;
+    setHasActiveHallAdmission(false);
     setExitCinemaTheaterTrigger((c) => c + 1);
     setCinemaStage('inactive');
     if (cinemaReturnDestRef.current === 'home') {
@@ -1976,19 +1989,65 @@ export default function App() {
 
   const handleCinemaStageChange = useCallback(
     (nextStage: CinemaExperienceStage) => {
-      setCinemaStage(nextStage);
-      if (nextStage === 'foyer_open') {
-        setTicketGateDeniedOpen(false);
-        showActivityToast('Gate unlocked! Walk inside & select your reserved VIP seat.', 3800);
+      if (nextStage === 'inactive') {
+        admittedCinemaSerialRef.current = null;
+        setHasActiveHallAdmission(false);
+        setCinemaStage('inactive');
+        return;
       }
+
+      if (
+        nextStage === 'foyer_open' ||
+        nextStage === 'seated_loading' ||
+        nextStage === 'watching'
+      ) {
+        if (!admittedCinemaSerialRef.current) {
+          if (!isMovieTicketUnused(movieTicket)) {
+            setCinemaStage('outside_gate');
+            setTicketGateDeniedOpen(true);
+            showActivityToast(
+              movieTicket?.status === 'used'
+                ? 'That Movie Ticket was already used! Mint a new ticket to enter.'
+                : 'A valid unused Movie Ticket is required at the Theater Gate.',
+              3800,
+            );
+            return;
+          }
+
+          const activeSlot = cinemaConfig.movies?.[cinemaConfig.activeMovieIndex ?? 0];
+          const consumed = consumeMovieTicket(activeSlot?.id, cinemaConfig.movieTitle);
+          setMovieTicket(consumed);
+          syncAdminSavedTimestamp();
+          admittedCinemaSerialRef.current =
+            consumed?.serialCode || movieTicket?.serialCode || 'ADMITTED';
+          setHasActiveHallAdmission(true);
+          setTicketGateDeniedOpen(false);
+          setCinemaStage(nextStage);
+          if (nextStage === 'foyer_open') {
+            showActivityToast(
+              `Ticket #${admittedCinemaSerialRef.current} redeemed for this screening! Walk inside to your VIP seat.`,
+              4000,
+            );
+          }
+          return;
+        }
+      }
+
+      setTicketGateDeniedOpen(false);
+      setCinemaStage(nextStage);
     },
-    [showActivityToast],
+    [movieTicket, cinemaConfig, showActivityToast, syncAdminSavedTimestamp],
   );
 
   const handleTicketGateDenied = useCallback(() => {
     setTicketGateDeniedOpen(true);
-    showActivityToast('Movie Ticket required at the Theater Gate.', 3200);
-  }, [showActivityToast]);
+    showActivityToast(
+      movieTicket?.status === 'used'
+        ? 'Movie Ticket already used — exchange Golden Coins for a new ticket.'
+        : 'Unused Movie Ticket required at the Theater Gate.',
+      3400,
+    );
+  }, [movieTicket, showActivityToast]);
 
   const handleSaveCinemaConfig = useCallback(
     (nextConfig: CinemaTheaterConfig) => {
@@ -2056,9 +2115,16 @@ export default function App() {
   const handleRevokeTicket = useCallback(() => {
     revokeMovieTicket();
     setMovieTicket(null);
+    admittedCinemaSerialRef.current = null;
+    setHasActiveHallAdmission(false);
+    if (cinemaStage !== 'inactive') {
+      song.resumeAfterExternalMedia();
+      setExitCinemaTheaterTrigger((c) => c + 1);
+      setCinemaStage('inactive');
+    }
     syncAdminSavedTimestamp();
     showActivityToast('Movie Ticket revoked.', 2600);
-  }, [showActivityToast, syncAdminSavedTimestamp]);
+  }, [cinemaStage, song, showActivityToast, syncAdminSavedTimestamp]);
 
   const handleRegenerateTicketSerial = useCallback(
     (prefixOverride?: string) => {
@@ -2134,6 +2200,8 @@ export default function App() {
       setCoinDropMultiplier(s.world.coinDropMultiplier);
       setCoinsBalance(s.economy.coinsBalance);
       setMovieTicket(s.economy.movieTicket);
+      admittedCinemaSerialRef.current = null;
+      setHasActiveHallAdmission(false);
       setAdminLastSavedAt(s.lastSavedAt);
       showActivityToast('Admin configuration JSON imported & applied!', 3200);
       return { ok: true };
@@ -2157,6 +2225,8 @@ export default function App() {
     setCoinDropMultiplier(s.world.coinDropMultiplier);
     setCoinsBalance(s.economy.coinsBalance);
     setMovieTicket(s.economy.movieTicket);
+    admittedCinemaSerialRef.current = null;
+    setHasActiveHallAdmission(false);
     setAdminLastSavedAt(s.lastSavedAt);
     showActivityToast('All Admin settings restored to factory defaults.', 3200);
   }, [showActivityToast]);
@@ -2349,7 +2419,8 @@ export default function App() {
               cinemaMiniLoadingDurationSec={cinemaConfig.miniLoadingDurationSec}
               cinemaCrowdLevel={cinemaConfig.theaterCrowdLevel}
               cinemaHallAmbience={cinemaConfig.theaterHallAmbience}
-              movieTicketOwned={Boolean(movieTicket)}
+              movieTicketOwned={hasUnusedTicket}
+              hasCinemaHallAccess={hasCinemaHallAccess}
               isAdminMode={isAdminMode}
               coinsBalance={coinsBalance}
               cinemaStageProp={cinemaStage}
@@ -2760,6 +2831,7 @@ export default function App() {
             cinemaStage={cinemaStage}
             cinemaConfig={cinemaConfig}
             movieTicket={movieTicket}
+            hasActiveHallAdmission={hasActiveHallAdmission}
             coinsBalance={coinsBalance}
             visitorName={visitorName}
             isAdminMode={isAdminMode}
@@ -2774,6 +2846,7 @@ export default function App() {
               setTicketWalletSource(viewStage === 'park' ? 'park-booth' : 'home');
               setIsTicketWalletOpen(true);
             }}
+            onAdminGrantTicket={isAdminMode ? handleGrantFreeTicket : undefined}
             onStandUp={() => {
               song.resumeAfterExternalMedia();
               setStandUpSeatTrigger((c) => c + 1);

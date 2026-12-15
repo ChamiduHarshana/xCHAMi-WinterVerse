@@ -162,13 +162,32 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </p>
             </div>
 
-            <div className="rounded-xl border border-[#34d399]/25 bg-[#34d399]/[0.06] px-3 py-2.5">
-              <p className="flex items-center gap-1 text-[10px] uppercase tracking-wider text-[#a7f3d0]">
-                <Ticket className="h-3 w-3 text-[#34d399]" aria-hidden="true" />
+            <div
+              className={`rounded-xl border px-3 py-2.5 ${
+                movieTicket?.status === 'used'
+                  ? 'border-[#fb7185]/30 bg-[#fb7185]/[0.07]'
+                  : 'border-[#34d399]/25 bg-[#34d399]/[0.06]'
+              }`}
+            >
+              <p
+                className={`flex items-center gap-1 text-[10px] uppercase tracking-wider ${
+                  movieTicket?.status === 'used' ? 'text-[#fecdd3]' : 'text-[#a7f3d0]'
+                }`}
+              >
+                <Ticket
+                  className={`h-3 w-3 ${
+                    movieTicket?.status === 'used' ? 'text-[#fb7185]' : 'text-[#34d399]'
+                  }`}
+                  aria-hidden="true"
+                />
                 <span>Movie Ticket</span>
               </p>
               <p className="mt-0.5 font-mono-num text-[11.5px] font-bold text-[#f8fafc] truncate">
-                {movieTicket ? `Admitted · #${movieTicket.serialCode}` : 'Not Redeemed Yet'}
+                {movieTicket
+                  ? movieTicket.status === 'used'
+                    ? `Used · #${movieTicket.serialCode}`
+                    : `Unused · #${movieTicket.serialCode}`
+                  : 'Not Redeemed Yet'}
               </p>
             </div>
           </div>
@@ -198,7 +217,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               className="rf-control-btn inline-flex min-h-[40px] items-center gap-1.5 rounded-full border-[#fbbf24]/50 bg-[#fbbf24]/14 px-4 text-xs font-semibold text-[#fde68a]"
             >
               <Ticket className="h-3.5 w-3.5 text-[#fbbf24]" aria-hidden="true" />
-              <span>{movieTicket ? 'View Movie Ticket Card' : 'Open Ticket Wallet'}</span>
+              <span>
+                {movieTicket?.status === 'unused'
+                  ? 'View Movie Ticket Card'
+                  : movieTicket?.status === 'used'
+                    ? 'Get New Movie Ticket'
+                    : 'Open Ticket Wallet'}
+              </span>
             </button>
 
             {onEditLogin && (

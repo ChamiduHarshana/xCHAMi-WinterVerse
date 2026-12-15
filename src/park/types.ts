@@ -708,11 +708,17 @@ export function createDefaultCinemaConfig(): CinemaTheaterConfig {
 
 export const DEFAULT_CINEMA_CONFIG: CinemaTheaterConfig = createDefaultCinemaConfig();
 
+export type MovieTicketStatus = 'unused' | 'used';
+
 export interface MovieTicketRecord {
   serialCode: string;
   issuedAt: string;
   holderName: string;
   grantedByAdmin?: boolean;
+  status: MovieTicketStatus;
+  usedAt?: string | null;
+  usedForMovieId?: CinemaMovieSlotId;
+  usedForMovieTitle?: string;
 }
 
 export type CountdownLockMode = 'auto' | 'force_locked' | 'force_unlocked';

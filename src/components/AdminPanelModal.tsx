@@ -1249,8 +1249,16 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                     3-Movie Ticket Card Studio &amp; Live Card Preview
                   </h3>
                 </div>
-                <span className="font-mono-num text-[11px] text-[#a7f3d0]">
-                  {movieTicket ? `Active: #${movieTicket.serialCode}` : 'No Ticket Issued Yet'}
+                <span
+                  className={`font-mono-num text-[11px] ${
+                    movieTicket?.status === 'used' ? 'text-[#fecdd3]' : 'text-[#a7f3d0]'
+                  }`}
+                >
+                  {movieTicket
+                    ? movieTicket.status === 'used'
+                      ? `Used: #${movieTicket.serialCode}`
+                      : `Unused: #${movieTicket.serialCode}`
+                    : 'No Ticket Issued Yet'}
                 </span>
               </div>
 
@@ -1562,7 +1570,9 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                       className="rf-control-btn inline-flex min-h-[36px] items-center gap-1.5 rounded-full border-[#34d399]/50 bg-[#34d399]/16 px-3.5 text-xs font-semibold text-[#a7f3d0]"
                     >
                       <Ticket className="h-3.5 w-3.5 text-[#34d399]" aria-hidden="true" />
-                      <span>Grant Ticket</span>
+                      <span>
+                        {movieTicket?.status === 'used' ? 'Grant Fresh Ticket' : 'Grant Ticket'}
+                      </span>
                     </button>
                     <button
                       type="button"

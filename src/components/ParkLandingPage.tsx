@@ -483,24 +483,26 @@ export const ParkLandingPage: React.FC<ParkLandingPageProps> = ({
                 >
                   <Coins className="h-3.5 w-3.5 text-[#fbbf24] shrink-0" aria-hidden="true" />
                   <span className="truncate">
-                    {movieTicket
+                    {movieTicket?.status === 'unused'
                       ? `View Ticket (${coinsBalance} Coins)`
-                      : coinsBalance >= cinemaConfig.ticketCoinCost
-                        ? `Redeem Ticket (${coinsBalance}/${cinemaConfig.ticketCoinCost})`
-                        : `Coins Wallet (${coinsBalance}/${cinemaConfig.ticketCoinCost})`}
+                      : movieTicket?.status === 'used'
+                        ? `Ticket Used (${coinsBalance} Coins)`
+                        : coinsBalance >= cinemaConfig.ticketCoinCost
+                          ? `Redeem Ticket (${coinsBalance}/${cinemaConfig.ticketCoinCost})`
+                          : `Coins Wallet (${coinsBalance}/${cinemaConfig.ticketCoinCost})`}
                   </span>
                 </button>
 
                 <button
                   type="button"
-                  onClick={movieTicket || isAdminMode ? onOpenMovieTheater : onOpenTicketWallet}
+                  onClick={movieTicket?.status === 'unused' ? onOpenMovieTheater : onOpenTicketWallet}
                   className={`inline-flex min-h-[44px] min-w-0 items-center justify-center gap-2 rounded-full px-3.5 py-2 text-xs font-bold whitespace-nowrap transition-transform ${
-                    movieTicket || isAdminMode
+                    movieTicket?.status === 'unused'
                       ? 'rf-cta-luminous bg-gradient-to-r from-[#fbbf24] via-[#f59e0b] to-[#34d399] text-[#050814] shadow-[0_10px_24px_rgba(251,191,36,0.3)]'
                       : 'rf-control-btn border-white/16 text-[#cbd5e1]'
                   }`}
                 >
-                  {movieTicket || isAdminMode ? (
+                  {movieTicket?.status === 'unused' ? (
                     <>
                       <Film className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                       <span className="truncate">Christmas Movie Theater</span>
@@ -508,7 +510,11 @@ export const ParkLandingPage: React.FC<ParkLandingPageProps> = ({
                   ) : (
                     <>
                       <Ticket className="h-3.5 w-3.5 text-[#fbbf24] shrink-0" aria-hidden="true" />
-                      <span className="truncate">Movie Theater · {cinemaConfig.ticketCoinCost} Coins</span>
+                      <span className="truncate">
+                        {movieTicket?.status === 'used'
+                          ? `Ticket Used · ${cinemaConfig.ticketCoinCost} Coins`
+                          : `Movie Theater · ${cinemaConfig.ticketCoinCost} Coins`}
+                      </span>
                     </>
                   )}
                 </button>

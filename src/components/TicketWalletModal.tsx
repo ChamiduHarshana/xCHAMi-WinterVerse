@@ -55,6 +55,9 @@ export const TicketWalletModal: React.FC<TicketWalletModalProps> = ({
   const progressPct = Math.min(100, Math.round((coinsBalance / cost) * 100));
   const movies = cinemaConfig.movies || [];
   const activeMovieIdx = cinemaConfig.activeMovieIndex ?? 0;
+  const hasUnusedTicket = Boolean(movieTicket && movieTicket.status === 'unused');
+  const hasUsedTicket = Boolean(movieTicket && movieTicket.status === 'used');
+  void isAdminMode;
 
   return (
     <div
@@ -75,17 +78,23 @@ export const TicketWalletModal: React.FC<TicketWalletModalProps> = ({
                 <Coins className="h-3.5 w-3.5 text-[#fbbf24]" aria-hidden="true" />
                 <span className="font-mono-num">{coinsBalance} Coins</span>
               </span>
-              {movieTicket && (
+              {hasUnusedTicket && (
                 <span className="inline-flex items-center gap-1 rounded-full border border-[#34d399]/50 bg-[#34d399]/16 px-2.5 py-0.5 text-[11px] font-semibold text-[#a7f3d0]">
                   <Ticket className="h-3 w-3" aria-hidden="true" />
-                  <span>Ticket Unlocked</span>
+                  <span>Unused Ticket Ready</span>
+                </span>
+              )}
+              {hasUsedTicket && (
+                <span className="inline-flex items-center gap-1 rounded-full border border-[#fb7185]/50 bg-[#fb7185]/16 px-2.5 py-0.5 text-[11px] font-semibold text-[#fecdd3]">
+                  <Ticket className="h-3 w-3" aria-hidden="true" />
+                  <span>Ticket Used · Redeem New</span>
                 </span>
               )}
             </div>
             <h2 className="font-display mt-2 text-2xl sm:text-3xl font-bold tracking-tight text-[#f8fafc]">
               {source === 'park-booth'
                 ? 'Cinema Ticket Booth'
-                : movieTicket
+                : hasUnusedTicket
                   ? 'Your Christmas Movie Pass'
                   : 'Golden Coin Wallet & Ticket Booth'}
             </h2>
@@ -168,8 +177,8 @@ export const TicketWalletModal: React.FC<TicketWalletModalProps> = ({
           </div>
         )}
 
-        {/* Body: Unlocked Ticket OR Coin Exchange */}
-        {movieTicket ? (
+        {/* Body: Valid Unused Ticket OR Used/Empty Coin Exchange */}
+        {hasUnusedTicket && movieTicket ? (
           <div className="space-y-4">
             <LuxuryMovieTicketCard
               config={cinemaConfig}
@@ -192,14 +201,19 @@ export const TicketWalletModal: React.FC<TicketWalletModalProps> = ({
                 className="rf-cta-luminous inline-flex min-h-[46px] items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#fbbf24] via-[#f59e0b] to-[#34d399] px-6 py-2.5 text-xs sm:text-sm font-bold text-[#050814] shadow-[0_10px_28px_rgba(251,191,36,0.36)]"
               >
                 <Film className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>
-                  {source === 'park-booth' ? 'Enter 3D Movie Theater' : 'Enter 3D Movie Theater'}
-                </span>
+                <span>Enter 3D Movie Theater</span>
               </button>
             </div>
           </div>
         ) : (
           <div className="space-y-4">
+            {hasUsedTicket && movieTicket && (
+              <div className="rounded-2xl border border-[#fb7185]/40 bg-[#fb7185]/10 px-3.5 py-2.5 text-xs text-[#fecdd3]">
+                Your previous pass <span className="font-mono-num font-bold">#{movieTicket.serialCode}</span> was already redeemed for 1 movie watch. Each ticket admits one screening — exchange{' '}
+                <span className="font-mono-num font-bold text-[#fde68a]">{cost} Golden Coins</span> below for a fresh unused pass.
+              </div>
+            )}
+
             {/* Ticket Cost & Progress Card */}
             <div className="rounded-2xl border border-white/14 bg-white/[0.04] p-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -209,10 +223,12 @@ export const TicketWalletModal: React.FC<TicketWalletModalProps> = ({
                   </div>
                   <div>
                     <p className="text-sm font-semibold text-[#f8fafc]">
-                      Official Movie Theater Ticket
+                      {hasUsedTicket
+                        ? 'New Single-Use Movie Ticket'
+                        : 'Official Movie Theater Ticket'}
                     </p>
                     <p className="text-xs text-[#94a3b8]">
-                      Cost: <span className="font-mono-num font-bold text-[#fde68a]">{cost} Golden Coins</span>
+                      Cost: <span className="font-mono-num font-bold text-[#fde68a]">{cost} Golden Coins</span> · 1 screening per pass
                     </p>
                   </div>
                 </div>
@@ -243,8 +259,8 @@ export const TicketWalletModal: React.FC<TicketWalletModalProps> = ({
               {canAfford ? (
                 <p className="text-xs sm:text-sm text-[#a7f3d0]">
                   You have enough Golden Coins! Exchange{' '}
-                  <span className="font-mono-num font-bold">{cost} Coins</span> to mint your{' '}
-                  <span className="font-semibold text-[#fde68a]">Luxury Movie Ticket</span> and unlock the Christmas Movie Theater.
+                  <span className="font-mono-num font-bold">{cost} Coins</span> to mint a fresh unused{' '}
+                  <span className="font-semibold text-[#fde68a]">Luxury Movie Ticket</span> and enter the Christmas Movie Theater.
                 </p>
               ) : (
                 <p className="text-xs sm:text-sm text-[#e0f2fe]">
@@ -252,16 +268,16 @@ export const TicketWalletModal: React.FC<TicketWalletModalProps> = ({
                   <span className="font-mono-num font-bold text-[#fbbf24]">
                     {coinsNeeded} more {coinsNeeded === 1 ? 'Golden Coin' : 'Golden Coins'}
                   </span>{' '}
-                  falling from the snowy sky inside the 3D Christmas Park to unlock your ticket!
+                  falling from the snowy sky inside the 3D Christmas Park to unlock a new ticket!
                 </p>
               )}
             </div>
 
-            {/* Ticket Preview Teaser */}
-            <div className="opacity-85">
+            {/* Used Pass Receipt or Preview Teaser */}
+            <div className="opacity-90">
               <LuxuryMovieTicketCard
                 config={cinemaConfig}
-                ticket={null}
+                ticket={hasUsedTicket ? movieTicket : null}
                 fallbackHolderName={visitorName}
                 compact
               />
@@ -269,17 +285,6 @@ export const TicketWalletModal: React.FC<TicketWalletModalProps> = ({
 
             {/* Action Buttons */}
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-end gap-2.5 pt-1">
-              {isAdminMode && (
-                <button
-                  type="button"
-                  onClick={onOpenTheater}
-                  className="rf-control-btn inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-full border-[#7dd3fc]/45 bg-[#7dd3fc]/14 px-4 py-2 text-xs font-semibold text-[#bae6fd]"
-                >
-                  <Film className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Admin: Preview 3D Theater</span>
-                </button>
-              )}
-
               {!canAfford && source === 'home' && onEnterParkToCollect && (
                 <button
                   type="button"
@@ -298,7 +303,11 @@ export const TicketWalletModal: React.FC<TicketWalletModalProps> = ({
                   className="rf-cta-luminous inline-flex min-h-[46px] items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#fbbf24] via-[#f59e0b] to-[#34d399] px-6 py-2.5 text-xs sm:text-sm font-bold text-[#050814] shadow-[0_10px_28px_rgba(251,191,36,0.38)]"
                 >
                   <Sparkles className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>Exchange {cost} Coins for Movie Ticket</span>
+                  <span>
+                    {hasUsedTicket
+                      ? `Exchange ${cost} Coins for New Ticket`
+                      : `Exchange ${cost} Coins for Movie Ticket`}
+                  </span>
                 </button>
               )}
 
