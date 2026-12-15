@@ -31,13 +31,28 @@ export class ParkErrorBoundary extends React.Component<
     };
   }
 
+  componentDidMount() {
+    if (typeof window !== 'undefined') {
+      (window as Window & { __RF_APP_MOUNTED__?: boolean }).__RF_APP_MOUNTED__ = true;
+    }
+  }
+
   componentDidCatch() {
     // Handled gracefully by boundary UI without crashing the page
+    if (typeof window !== 'undefined') {
+      (window as Window & { __RF_APP_MOUNTED__?: boolean }).__RF_APP_MOUNTED__ = true;
+    }
   }
 
   handleRecover = () => {
     this.setState({ hasError: false, errorMessage: '' });
     this.props.onRecover?.();
+  };
+
+  handleReloadPage = () => {
+    if (typeof window !== 'undefined') {
+      window.location.reload();
+    }
   };
 
   render() {
@@ -62,7 +77,7 @@ export class ParkErrorBoundary extends React.Component<
                 {this.state.errorMessage}
               </p>
             )}
-            <div className="mt-5 flex justify-center">
+            <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
               <button
                 type="button"
                 onClick={this.handleRecover}
@@ -70,6 +85,13 @@ export class ParkErrorBoundary extends React.Component<
               >
                 <RotateCcw className="h-4 w-4" aria-hidden="true" />
                 <span>Restore Christmas Park</span>
+              </button>
+              <button
+                type="button"
+                onClick={this.handleReloadPage}
+                className="inline-flex min-h-[42px] items-center gap-2 rounded-full border border-white/15 bg-white/[0.07] px-4 py-2 text-xs sm:text-sm font-medium text-[#e2e8f0] hover:bg-white/[0.12]"
+              >
+                <span>Reload Page</span>
               </button>
             </div>
           </div>

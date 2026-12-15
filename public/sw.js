@@ -1,5 +1,5 @@
-const CACHE_NAME = 'rainyfocus-xmas-park-v1';
-const PRECACHE_URLS = ['./', './manifest.json', './icon.svg', './pwa-192x192.png'];
+const CACHE_NAME = 'rainyfocus-xmas-park-v2';
+const PRECACHE_URLS = ['./manifest.json', './icon.svg', './pwa-192x192.png'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -26,18 +26,37 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET') return;
   if (request.headers.get('range')) return;
 
-  const url = new URL(request.url);
+  let url;
+  try {
+    url = new URL(request.url);
+  } catch {
+    return;
+  }
   if (url.origin !== self.location.origin) return;
 
   if (request.mode === 'navigate') {
     event.respondWith(
       fetch(request)
         .then((resp) => {
-          const copy = resp.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(request, copy)).catch(() => {});
+          if (resp && resp.ok && resp.type === 'basic') {
+            const copy = resp.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(request, copy)).catch(() => {});
+          }
           return resp;
         })
-        .catch(() => caches.match(request).then((cached) => cached || caches.match('./'))),
+        .catch(() =>
+          caches
+            .match(request)
+            .then((cached) => cached || caches.match('./'))
+            .then(
+              (fallback) =>
+                fallback ||
+                new Response('Offline — please reconnect and reload.', {
+                  status: 503,
+                  headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+                }),
+            ),
+        ),
     );
     return;
   }
@@ -45,12 +64,12 @@ self.addEventListener('fetch', (event) => {
   event.respondWith(
     fetch(request)
       .then((resp) => {
-        if (resp && resp.status === 200 && resp.type === 'basic') {
+        if (resp && resp.ok && resp.type === 'basic') {
           const copy = resp.clone();
           caches.open(CACHE_NAME).then((cache) => cache.put(request, copy)).catch(() => {});
         }
         return resp;
       })
-      .catch(() => caches.match(request)),
+      .catch(() => caches.match(request).then((cached) => cached || Response.error())),
   );
 });

@@ -607,7 +607,10 @@ export default function App() {
       if (event.message && /ResizeObserver|Script error/i.test(event.message)) return;
       showRecoveryNotice('Recovered from a minor browser hiccup — park controls ready.');
     };
-    const onUnhandledRejection = () => {
+    const onUnhandledRejection = (event: PromiseRejectionEvent) => {
+      const reason = event?.reason;
+      const text = reason instanceof Error ? reason.message : String(reason || '');
+      if (/AbortError|NotAllowedError/i.test(text)) return;
       showRecoveryNotice('Background action recovered smoothly.');
     };
     window.addEventListener('error', onWindowError);
