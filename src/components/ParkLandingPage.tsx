@@ -14,6 +14,7 @@ import {
   KeyRound,
   Keyboard,
   QrCode,
+  Settings,
   ShieldCheck,
   Smartphone,
   Sparkles,
@@ -57,6 +58,7 @@ interface ParkLandingPageProps {
   movieTicket: MovieTicketRecord | null;
   cinemaConfig: CinemaTheaterConfig;
   onOpenAdminPanel?: () => void;
+  onOpenSettings?: () => void;
   onSelectPersona: (persona: CharacterPersona) => void;
   onSelectQualityMode: (mode: GraphicsQualityMode) => void;
   onEnterPark: (mode: 'enter' | 'quick') => void;
@@ -97,6 +99,7 @@ export const ParkLandingPage: React.FC<ParkLandingPageProps> = ({
   movieTicket,
   cinemaConfig,
   onOpenAdminPanel,
+  onOpenSettings,
   onSelectPersona,
   onSelectQualityMode,
   onEnterPark,
@@ -297,6 +300,19 @@ export const ParkLandingPage: React.FC<ParkLandingPageProps> = ({
               >
                 <ShieldCheck className="h-3.5 w-3.5 text-[#ffd166]" aria-hidden="true" />
                 <span className="hidden sm:inline">Admin</span>
+              </button>
+            )}
+
+            {onOpenSettings && (
+              <button
+                type="button"
+                onClick={onOpenSettings}
+                title="Account & Volume Settings"
+                aria-label="Open Settings and Account"
+                className="rf-control-btn inline-flex min-h-[38px] sm:min-h-[40px] items-center gap-1.5 rounded-full px-2.5 sm:px-3 py-1.5 text-xs font-medium text-[#e0f2fe] whitespace-nowrap shrink-0"
+              >
+                <Settings className="h-3.5 w-3.5 text-[#7dd3fc]" aria-hidden="true" />
+                <span className="hidden sm:inline">Settings</span>
               </button>
             )}
 

@@ -39,10 +39,13 @@ import {
   Volume2,
   VolumeX,
   X,
+  Image as ImageIcon,
 } from 'lucide-react';
 import {
+  createDefaultCinemaConfig,
   DEFAULT_ADMIN_WORLD_OVERRIDES,
   DEFAULT_CINEMA_CONFIG,
+  DEFAULT_CINEMA_MOVIES,
   DEFAULT_COUNTDOWN_CONFIG,
   DEFAULT_CREATOR_GREETING,
   DEFAULT_VR_GIFT_CLUES,
@@ -51,6 +54,7 @@ import {
   SKY_MOOD_OPTIONS,
   type AdminSceneJumpTarget,
   type AdminWorldOverrides,
+  type CinemaMovieSlot,
   type CinemaTheaterConfig,
   type CountdownLockMode,
   type CreatorGreetingConfig,
@@ -76,10 +80,15 @@ import {
 import type { LocalSongState } from '../park/useLocalSong';
 import { resolveVideoSource } from '../park/videoSourceResolver';
 import {
+  applyMovieSlotPatch,
+  compressPosterImageFile,
+  DEFAULT_AUDIO_VOLUME_PCT,
   exportAdminConfigJson,
   getCountdownParts,
   loadUnifiedAdminStore,
+  sanitizePosterImage,
   sanitizeSerialPrefix,
+  withActiveCinemaMovie,
   type DailyMysteryState,
   type ParkVisitorRecord,
   type VrGiftClaimRecord,
@@ -300,11 +309,22 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   const [draftGreeting, setDraftGreeting] = useState<CreatorGreetingConfig>(creatorGreeting);
   const [draftVrGift, setDraftVrGift] = useState<VrGiftConfig>(vrGiftConfig);
   const [draftCinema, setDraftCinema] = useState<CinemaTheaterConfig>(cinemaConfig);
+  const draftCinemaRef = useRef<CinemaTheaterConfig>(draftCinema);
+  draftCinemaRef.current = draftCinema;
+  const [editingMovieIndex, setEditingMovieIndex] = useState<0 | 1 | 2>(
+    cinemaConfig.activeMovieIndex ?? 0,
+  );
+  const [posterUploadNotice, setPosterUploadNotice] = useState<{
+    ok: boolean;
+    msg: string;
+  } | null>(null);
+  const posterFileInputRef = useRef<HTMLInputElement | null>(null);
+
   const [draftCountdown, setDraftCountdown] = useState<ParkCountdownConfig>(countdownConfig);
   const [exactCoinInput, setExactCoinInput] = useState<string>(() => String(coinsBalance));
 
   const [saveFlashNotice, setSaveFlashNotice] = useState<string | null>(null);
-  const [lastNonZeroVol, setLastNonZeroVol] = useState(30);
+  const [lastNonZeroVol, setLastNonZeroVol] = useState(DEFAULT_AUDIO_VOLUME_PCT);
   const [readinessChecks, setReadinessChecks] = useState<ReadinessCheckItem[]>([]);
   const [checkingReadiness, setCheckingReadiness] = useState(false);
 
@@ -320,6 +340,8 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
       setDraftGreeting(creatorGreeting);
       setDraftVrGift(vrGiftConfig);
       setDraftCinema(cinemaConfig);
+      setEditingMovieIndex(cinemaConfig.activeMovieIndex ?? 0);
+      setPosterUploadNotice(null);
       setDraftCountdown(countdownConfig);
       setExactCoinInput(String(coinsBalance));
       setConfirmClearVisitors(false);
@@ -560,9 +582,15 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   }, []);
   const mysteryOpenedToday = mysteryState.lastOpenedDate === todayKey;
   const vrClaimCount = Object.keys(vrGiftClaims).length;
+  const editingSlot: CinemaMovieSlot = useMemo(() => {
+    return (
+      draftCinema.movies?.[editingMovieIndex] || DEFAULT_CINEMA_MOVIES[editingMovieIndex]
+    );
+  }, [draftCinema.movies, editingMovieIndex]);
+
   const resolvedDraftVideo = useMemo(
-    () => resolveVideoSource(draftCinema.videoSource),
-    [draftCinema.videoSource],
+    () => resolveVideoSource(editingSlot.videoSource),
+    [editingSlot.videoSource],
   );
 
   // Search filtering across all Admin sections
@@ -592,8 +620,41 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
       ticketSerialPrefix: sanitizeSerialPrefix(next.ticketSerialPrefix),
     };
     setDraftCinema(cleaned);
+    draftCinemaRef.current = cleaned;
     onSaveCinemaConfig(cleaned);
-    flashSavedBanner('Cinema & Ticket Studio Saved');
+    flashSavedBanner('Cinema & 3-Movie Studio Saved');
+  };
+
+  const updateDraftSlot = (patch: Partial<CinemaMovieSlot>, commitImmediately = false) => {
+    const updated = applyMovieSlotPatch(draftCinemaRef.current, editingMovieIndex, patch);
+    setDraftCinema(updated);
+    draftCinemaRef.current = updated;
+    if (commitImmediately) {
+      commitCinema(updated);
+    }
+  };
+
+  const handleSelectActiveMovieInAdmin = (idx: 0 | 1 | 2) => {
+    const updated = withActiveCinemaMovie(draftCinemaRef.current, idx);
+    commitCinema(updated);
+    flashSavedBanner(`Featured Movie set to Movie ${idx + 1}`);
+  };
+
+  const handleUploadPosterImage = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setPosterUploadNotice({ ok: true, msg: 'Optimizing image for safe browser storage...' });
+    const res = await compressPosterImageFile(file);
+    if (!res.ok) {
+      setPosterUploadNotice({ ok: false, msg: res.error });
+      return;
+    }
+    updateDraftSlot({ posterImage: res.dataUrl }, true);
+    setPosterUploadNotice({
+      ok: true,
+      msg: `Custom poster saved cleanly to Movie ${editingMovieIndex + 1}!`,
+    });
   };
 
   const commitCountdown = (next: ParkCountdownConfig) => {
@@ -619,7 +680,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
       setLastNonZeroVol(song.volumePct);
       song.setVolumePct(0);
     } else {
-      song.setVolumePct(lastNonZeroVol > 0 ? lastNonZeroVol : 30);
+      song.setVolumePct(lastNonZeroVol > 0 ? lastNonZeroVol : DEFAULT_AUDIO_VOLUME_PCT);
     }
   };
 
@@ -1175,17 +1236,17 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
               );
             })()}
 
-          {/* ================= TAB 2: CINEMA & MOVIE TICKET STUDIO ================= */}
+          {/* ================= TAB 2: CINEMA & 3-MOVIE TICKET STUDIO ================= */}
           {showSection(
             'cinema',
-            'movie ticket card studio live preview serial prefix regenerate venue title showtime seat badge edition special note',
+            'movie ticket card studio live preview serial prefix regenerate venue title showtime seat badge edition special note poster image 3 movies',
           ) && (
             <section className="rounded-2xl border border-[#fbbf24]/30 bg-white/[0.03] p-4 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <Ticket className="h-4 w-4 text-[#fbbf24]" aria-hidden="true" />
                   <h3 className="text-sm font-semibold text-[#f8fafc]">
-                    Movie Ticket Card Studio &amp; Live Card Preview
+                    3-Movie Ticket Card Studio &amp; Live Card Preview
                   </h3>
                 </div>
                 <span className="font-mono-num text-[11px] text-[#a7f3d0]">
@@ -1193,19 +1254,95 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                 </span>
               </div>
 
+              {/* 3-Movie Slot Selector + Active Screening Toggle */}
+              <div className="rounded-2xl border border-white/12 bg-[#050814]/70 p-3 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-[#fde68a]">
+                    Select Movie Slot to Customize (1–3)
+                  </span>
+                  {draftCinema.activeMovieIndex === editingMovieIndex ? (
+                    <span className="inline-flex items-center gap-1 rounded-full border border-[#34d399]/55 bg-[#34d399]/18 px-2.5 py-0.5 font-mono-num text-[10px] font-bold text-[#a7f3d0]">
+                      <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+                      <span>Currently Active Screening</span>
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => handleSelectActiveMovieInAdmin(editingMovieIndex)}
+                      className="rf-control-btn inline-flex min-h-[30px] items-center gap-1.5 rounded-full border-[#fbbf24]/60 bg-[#fbbf24]/18 px-3 text-[11px] font-bold text-[#fde68a]"
+                    >
+                      <Sparkles className="h-3 w-3 text-[#fbbf24]" aria-hidden="true" />
+                      <span>Set Movie {editingMovieIndex + 1} as Featured Screening</span>
+                    </button>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  {([0, 1, 2] as const).map((idx) => {
+                    const slot = draftCinema.movies?.[idx] || DEFAULT_CINEMA_MOVIES[idx];
+                    const isEditing = editingMovieIndex === idx;
+                    const isFeatured = draftCinema.activeMovieIndex === idx;
+                    return (
+                      <button
+                        key={slot.id}
+                        type="button"
+                        onClick={() => {
+                          setEditingMovieIndex(idx);
+                          setPosterUploadNotice(null);
+                        }}
+                        aria-pressed={isEditing}
+                        className={`flex items-center gap-2.5 rounded-xl border p-2 text-left transition-all ${
+                          isEditing
+                            ? 'border-[#7dd3fc]/70 bg-[#7dd3fc]/16 shadow-[0_4px_16px_rgba(125,211,252,0.16)]'
+                            : 'border-white/12 bg-white/[0.03] hover:bg-white/[0.06]'
+                        }`}
+                      >
+                        <div className="relative h-10 w-8 shrink-0 overflow-hidden rounded-lg border border-white/15 bg-[#040711] flex items-center justify-center">
+                          {slot.posterImage ? (
+                            <img
+                              src={slot.posterImage}
+                              alt=""
+                              referrerPolicy="no-referrer"
+                              className="h-full w-full object-cover"
+                            />
+                          ) : (
+                            <Film className="h-3.5 w-3.5 text-[#fbbf24]/75" aria-hidden="true" />
+                          )}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center justify-between gap-1">
+                            <span className="font-mono-num text-[10px] font-bold text-[#7dd3fc]">
+                              Movie {idx + 1}
+                            </span>
+                            {isFeatured && (
+                              <span className="rounded-full bg-[#34d399]/22 px-1.5 py-0.5 font-mono-num text-[8.5px] font-bold text-[#a7f3d0]">
+                                ACTIVE
+                              </span>
+                            )}
+                          </div>
+                          <p className="truncate text-xs font-semibold text-[#f8fafc]">
+                            {slot.movieTitle}
+                          </p>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
                 {/* Left: Ticket Fields */}
                 <form
                   onSubmit={(e) => {
                     e.preventDefault();
-                    commitCinema(draftCinema);
+                    commitCinema(draftCinemaRef.current);
                   }}
                   className="lg:col-span-7 space-y-3"
                 >
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                     <div>
                       <label className="mb-1 block text-[11px] font-medium text-[#cbd5e1]">
-                        Cinema / Venue Name
+                        Cinema / Venue Name (All Movies)
                       </label>
                       <input
                         type="text"
@@ -1214,52 +1351,46 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                         onChange={(e) =>
                           setDraftCinema((p) => ({ ...p, venueName: e.target.value }))
                         }
-                        onBlur={() => commitCinema(draftCinema)}
+                        onBlur={() => commitCinema(draftCinemaRef.current)}
                         className="rf-input min-h-[38px] w-full rounded-xl border border-white/15 bg-[#050814]/80 px-3 py-1.5 text-xs text-[#f8fafc]"
                       />
                     </div>
                     <div>
                       <label className="mb-1 block text-[11px] font-medium text-[#cbd5e1]">
-                        Movie / Screening Title
+                        Movie {editingMovieIndex + 1} Title
                       </label>
                       <input
                         type="text"
                         maxLength={80}
-                        value={draftCinema.movieTitle}
-                        onChange={(e) =>
-                          setDraftCinema((p) => ({ ...p, movieTitle: e.target.value }))
-                        }
-                        onBlur={() => commitCinema(draftCinema)}
+                        value={editingSlot.movieTitle}
+                        onChange={(e) => updateDraftSlot({ movieTitle: e.target.value })}
+                        onBlur={() => commitCinema(draftCinemaRef.current)}
                         className="rf-input min-h-[38px] w-full rounded-xl border border-white/15 bg-[#050814]/80 px-3 py-1.5 text-xs text-[#f8fafc]"
                       />
                     </div>
                     <div>
                       <label className="mb-1 block text-[11px] font-medium text-[#cbd5e1]">
-                        Showtime &amp; Date
+                        Showtime &amp; Date (Movie {editingMovieIndex + 1})
                       </label>
                       <input
                         type="text"
                         maxLength={48}
-                        value={draftCinema.showtimeDate}
-                        onChange={(e) =>
-                          setDraftCinema((p) => ({ ...p, showtimeDate: e.target.value }))
-                        }
-                        onBlur={() => commitCinema(draftCinema)}
+                        value={editingSlot.showtimeDate}
+                        onChange={(e) => updateDraftSlot({ showtimeDate: e.target.value })}
+                        onBlur={() => commitCinema(draftCinemaRef.current)}
                         className="rf-input min-h-[38px] w-full rounded-xl border border-white/15 bg-[#050814]/80 px-3 py-1.5 text-xs text-[#f8fafc]"
                       />
                     </div>
                     <div>
                       <label className="mb-1 block text-[11px] font-medium text-[#cbd5e1]">
-                        Hall / Seat Label
+                        Hall / Seat Label (Movie {editingMovieIndex + 1})
                       </label>
                       <input
                         type="text"
                         maxLength={48}
-                        value={draftCinema.hallSeatLabel}
-                        onChange={(e) =>
-                          setDraftCinema((p) => ({ ...p, hallSeatLabel: e.target.value }))
-                        }
-                        onBlur={() => commitCinema(draftCinema)}
+                        value={editingSlot.hallSeatLabel}
+                        onChange={(e) => updateDraftSlot({ hallSeatLabel: e.target.value })}
+                        onBlur={() => commitCinema(draftCinemaRef.current)}
                         className="rf-input min-h-[38px] w-full rounded-xl border border-white/15 bg-[#050814]/80 px-3 py-1.5 text-xs text-[#f8fafc]"
                       />
                     </div>
@@ -1273,11 +1404,9 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                       <input
                         type="text"
                         maxLength={32}
-                        value={draftCinema.editionBadge}
-                        onChange={(e) =>
-                          setDraftCinema((p) => ({ ...p, editionBadge: e.target.value }))
-                        }
-                        onBlur={() => commitCinema(draftCinema)}
+                        value={editingSlot.editionBadge}
+                        onChange={(e) => updateDraftSlot({ editionBadge: e.target.value })}
+                        onBlur={() => commitCinema(draftCinemaRef.current)}
                         className="rf-input font-mono-num min-h-[38px] w-full rounded-xl border border-white/15 bg-[#050814]/80 px-3 py-1.5 text-xs text-[#bae6fd]"
                       />
                     </div>
@@ -1295,7 +1424,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                             ticketSerialPrefix: e.target.value.toUpperCase(),
                           }))
                         }
-                        onBlur={() => commitCinema(draftCinema)}
+                        onBlur={() => commitCinema(draftCinemaRef.current)}
                         placeholder="XMAS-2027"
                         className="rf-input font-mono-num min-h-[38px] w-full rounded-xl border border-white/15 bg-[#050814]/80 px-3 py-1.5 text-xs uppercase text-[#fde68a]"
                       />
@@ -1315,7 +1444,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                             ticketCoinCost: Math.max(1, Math.min(99, Number(e.target.value) || 5)),
                           }))
                         }
-                        onBlur={() => commitCinema(draftCinema)}
+                        onBlur={() => commitCinema(draftCinemaRef.current)}
                         className="rf-input font-mono-num min-h-[38px] w-full rounded-xl border border-white/15 bg-[#050814]/80 px-3 py-1.5 text-xs text-[#fde68a]"
                       />
                     </div>
@@ -1323,18 +1452,83 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
 
                   <div>
                     <label className="mb-1 block text-[11px] font-medium text-[#cbd5e1]">
-                      Special Note / Subtitle
+                      Special Note / Subtitle (Movie {editingMovieIndex + 1})
                     </label>
                     <input
                       type="text"
                       maxLength={140}
-                      value={draftCinema.specialNote}
-                      onChange={(e) =>
-                        setDraftCinema((p) => ({ ...p, specialNote: e.target.value }))
-                      }
-                      onBlur={() => commitCinema(draftCinema)}
+                      value={editingSlot.specialNote}
+                      onChange={(e) => updateDraftSlot({ specialNote: e.target.value })}
+                      onBlur={() => commitCinema(draftCinemaRef.current)}
                       className="rf-input min-h-[38px] w-full rounded-xl border border-white/15 bg-[#050814]/80 px-3 py-1.5 text-xs text-[#f8fafc]"
                     />
+                  </div>
+
+                  {/* Custom Movie / Ticket Image Controls */}
+                  <div className="rounded-xl border border-white/12 bg-[#050814]/65 p-3 space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#fde68a]">
+                        <ImageIcon className="h-3.5 w-3.5 text-[#fbbf24]" aria-hidden="true" />
+                        <span>Movie {editingMovieIndex + 1} &amp; Ticket Custom Artwork</span>
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          ref={posterFileInputRef}
+                          type="file"
+                          accept="image/*"
+                          onChange={(e) => void handleUploadPosterImage(e)}
+                          className="hidden"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => posterFileInputRef.current?.click()}
+                          className="rf-control-btn inline-flex min-h-[30px] items-center gap-1 rounded-full border-[#7dd3fc]/50 bg-[#7dd3fc]/14 px-2.5 text-[11px] font-semibold text-[#bae6fd]"
+                        >
+                          <Upload className="h-3 w-3" aria-hidden="true" />
+                          <span>Upload Image</span>
+                        </button>
+                        {editingSlot.posterImage && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              updateDraftSlot({ posterImage: '' }, true);
+                              setPosterUploadNotice({
+                                ok: true,
+                                msg: `Cleared custom image on Movie ${editingMovieIndex + 1}.`,
+                              });
+                            }}
+                            className="rf-control-btn inline-flex min-h-[30px] items-center gap-1 rounded-full px-2.5 text-[11px] text-[#fecaca]"
+                          >
+                            <Trash2 className="h-3 w-3 text-[#ff5a5f]" aria-hidden="true" />
+                            <span>Clear</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    <input
+                      type="text"
+                      maxLength={480_000}
+                      value={editingSlot.posterImage}
+                      onChange={(e) => updateDraftSlot({ posterImage: e.target.value })}
+                      onBlur={() =>
+                        updateDraftSlot(
+                          { posterImage: sanitizePosterImage(draftCinemaRef.current.movies[editingMovieIndex]?.posterImage) },
+                          true,
+                        )
+                      }
+                      placeholder="./poster-1.jpg or https://... or upload image file"
+                      className="rf-input font-mono-num min-h-[36px] w-full rounded-xl border border-white/15 bg-[#040711] px-3 py-1.5 text-[11px] text-[#e0f2fe]"
+                    />
+                    {posterUploadNotice && (
+                      <p
+                        className={`text-[10.5px] font-medium ${
+                          posterUploadNotice.ok ? 'text-[#a7f3d0]' : 'text-[#fecaca]'
+                        }`}
+                      >
+                        {posterUploadNotice.msg}
+                      </p>
+                    )}
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2 pt-1">
@@ -1348,8 +1542,13 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                     <button
                       type="button"
                       onClick={() => {
-                        const cleanPrefix = sanitizeSerialPrefix(draftCinema.ticketSerialPrefix);
-                        commitCinema({ ...draftCinema, ticketSerialPrefix: cleanPrefix });
+                        const cleanPrefix = sanitizeSerialPrefix(
+                          draftCinemaRef.current.ticketSerialPrefix,
+                        );
+                        commitCinema({
+                          ...draftCinemaRef.current,
+                          ticketSerialPrefix: cleanPrefix,
+                        });
                         onRegenerateTicketSerial(cleanPrefix);
                       }}
                       className="rf-control-btn inline-flex min-h-[36px] items-center gap-1.5 rounded-full border-[#7dd3fc]/50 bg-[#7dd3fc]/14 px-3.5 text-xs font-semibold text-[#bae6fd]"
@@ -1381,7 +1580,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                 <div className="lg:col-span-5 space-y-2 rounded-2xl border border-white/10 bg-[#040711]/75 p-3">
                   <div className="flex items-center justify-between text-[10.5px] px-1">
                     <span className="font-mono-num uppercase tracking-wider text-[#fde68a]">
-                      Live Ticket Card Preview
+                      Live Preview · Movie {editingMovieIndex + 1}
                     </span>
                     <span className="font-mono-num text-[#94a3b8]">Keystroke-Live</span>
                   </div>
@@ -1390,6 +1589,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                       ...draftCinema,
                       ticketSerialPrefix: sanitizeSerialPrefix(draftCinema.ticketSerialPrefix),
                     }}
+                    slotOverride={editingSlot}
                     ticket={movieTicket}
                     fallbackHolderName={visitorName || 'Chamidu'}
                     compact
@@ -1408,7 +1608,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                 <div className="flex items-center gap-2">
                   <Film className="h-4 w-4 text-[#7dd3fc]" aria-hidden="true" />
                   <h3 className="text-sm font-semibold text-[#f8fafc]">
-                    3D Movie Theater, Smart Hybrid Video &amp; Hall Ambience
+                    Movie {editingMovieIndex + 1} Video Source &amp; 3D Hall Ambience
                   </h3>
                 </div>
                 <span
@@ -1424,34 +1624,40 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                 </span>
               </div>
 
-              {/* 1-Click Video Presets */}
+              {/* 1-Click Video Presets (Applies ONLY to currently selected Movie 1/2/3 slot) */}
               <div className="rounded-xl border border-white/10 bg-[#050814]/65 p-3 space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-[11px] font-semibold uppercase tracking-wider text-[#fde68a]">
-                    1-Click Smart Hybrid Presets (Auto-Save)
+                    1-Click Video Presets (Movie {editingMovieIndex + 1})
                   </span>
                   <button
                     type="button"
                     onClick={() => {
-                      commitCinema(draftCinema);
+                      const withSelectedActive = withActiveCinemaMovie(
+                        draftCinemaRef.current,
+                        editingMovieIndex,
+                      );
+                      commitCinema(withSelectedActive);
                       onOpenTheaterPreview();
                     }}
                     className="rf-control-btn inline-flex min-h-[32px] items-center gap-1.5 rounded-full border-[#7dd3fc]/60 bg-[#7dd3fc]/18 px-3 text-[11px] font-semibold text-[#bae6fd]"
                   >
                     <Play className="h-3 w-3 text-[#7dd3fc]" aria-hidden="true" />
-                    <span>Enter 3D Movie Theater</span>
+                    <span>Watch Movie {editingMovieIndex + 1} in 3D</span>
                   </button>
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5">
                   <button
                     type="button"
                     onClick={() =>
-                      commitCinema({
-                        ...draftCinema,
-                        videoSource: './cinema.mp4',
-                        editionBadge: 'LOCAL ./ PREMIERE',
-                        specialNote: 'Local ./cinema.mp4 screening · Sub-path safe',
-                      })
+                      updateDraftSlot(
+                        {
+                          videoSource: './cinema.mp4',
+                          editionBadge: 'LOCAL ./ PREMIERE',
+                          specialNote: 'Local ./cinema.mp4 screening · Sub-path safe',
+                        },
+                        true,
+                      )
                     }
                     className="rf-control-btn rounded-full border-[#34d399]/40 bg-[#34d399]/12 px-3 py-1.5 font-mono-num text-[11px] font-semibold text-[#a7f3d0]"
                   >
@@ -1461,13 +1667,15 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                   <button
                     type="button"
                     onClick={() =>
-                      commitCinema({
-                        ...draftCinema,
-                        videoSource: 'https://pub-christmaspark.r2.dev/starlight-2027.mp4',
-                        editionBadge: 'R2 HTTPS STREAM',
-                        specialNote:
-                          'Cloudflare R2 template — swap bucket URL with your .mp4 file',
-                      })
+                      updateDraftSlot(
+                        {
+                          videoSource: 'https://pub-christmaspark.r2.dev/starlight-2027.mp4',
+                          editionBadge: 'R2 HTTPS STREAM',
+                          specialNote:
+                            'Cloudflare R2 template — swap bucket URL with your .mp4 file',
+                        },
+                        true,
+                      )
                     }
                     className="rf-control-btn rounded-full border-[#7dd3fc]/40 bg-[#7dd3fc]/12 px-3 py-1.5 font-mono-num text-[11px] font-semibold text-[#bae6fd]"
                   >
@@ -1477,13 +1685,15 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                   <button
                     type="button"
                     onClick={() =>
-                      commitCinema({
-                        ...draftCinema,
-                        videoSource: 'https://youtu.be/aqz-KE-bpKQ',
-                        editionBadge: 'YOUTUBE PREMIERE',
-                        specialNote:
-                          'YouTube Screening · ./song.mp3 pauses automatically during play',
-                      })
+                      updateDraftSlot(
+                        {
+                          videoSource: 'https://youtu.be/aqz-KE-bpKQ',
+                          editionBadge: 'YOUTUBE PREMIERE',
+                          specialNote:
+                            'YouTube Screening · ./song.mp3 pauses automatically during play',
+                        },
+                        true,
+                      )
                     }
                     className="rf-control-btn rounded-full border-[#fbbf24]/45 bg-[#fbbf24]/12 px-3 py-1.5 font-mono-num text-[11px] font-semibold text-[#fde68a]"
                   >
@@ -1493,12 +1703,14 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                   <button
                     type="button"
                     onClick={() =>
-                      commitCinema({
-                        ...draftCinema,
-                        videoSource: '',
-                        editionBadge: DEFAULT_CINEMA_CONFIG.editionBadge,
-                        specialNote: DEFAULT_CINEMA_CONFIG.specialNote,
-                      })
+                      updateDraftSlot(
+                        {
+                          videoSource: '',
+                          editionBadge: DEFAULT_CINEMA_MOVIES[editingMovieIndex].editionBadge,
+                          specialNote: DEFAULT_CINEMA_MOVIES[editingMovieIndex].specialNote,
+                        },
+                        true,
+                      )
                     }
                     className="rf-control-btn rounded-full px-3 py-1.5 font-mono-num text-[11px] font-medium text-[#cbd5e1]"
                   >
@@ -1509,16 +1721,14 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
 
               <div>
                 <label className="mb-1 block text-[11px] font-medium text-[#cbd5e1]">
-                  Video Source URL / Relative Path
+                  Video Source URL / Relative Path (Movie {editingMovieIndex + 1})
                 </label>
                 <input
                   type="text"
                   maxLength={512}
-                  value={draftCinema.videoSource}
-                  onChange={(e) =>
-                    setDraftCinema((p) => ({ ...p, videoSource: e.target.value }))
-                  }
-                  onBlur={() => commitCinema(draftCinema)}
+                  value={editingSlot.videoSource}
+                  onChange={(e) => updateDraftSlot({ videoSource: e.target.value })}
+                  onBlur={() => commitCinema(draftCinemaRef.current)}
                   placeholder="./cinema.mp4 or https://pub-...r2.dev/movie.mp4 or https://youtu.be/..."
                   className="rf-input font-mono-num min-h-[40px] w-full rounded-xl border border-white/15 bg-[#050814]/80 px-3 py-2 text-xs text-[#e0f2fe]"
                 />
@@ -1652,7 +1862,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => commitCinema(draftCinema)}
+                  onClick={() => commitCinema(draftCinemaRef.current)}
                   className="rf-cta-luminous inline-flex min-h-[36px] items-center gap-1.5 rounded-full bg-gradient-to-r from-[#fbbf24] to-[#34d399] px-4 text-xs font-bold text-[#050814]"
                 >
                   <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
@@ -1661,7 +1871,11 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                 <button
                   type="button"
                   onClick={() => {
-                    setDraftCinema({ ...DEFAULT_CINEMA_CONFIG });
+                    const fresh = createDefaultCinemaConfig();
+                    setDraftCinema(fresh);
+                    draftCinemaRef.current = fresh;
+                    setEditingMovieIndex(0);
+                    setPosterUploadNotice(null);
                     onResetCinemaConfig();
                   }}
                   className="rf-control-btn inline-flex min-h-[36px] items-center gap-1.5 rounded-full px-3.5 text-xs font-medium text-[#cbd5e1]"
@@ -2988,7 +3202,10 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                       onClick={() => {
                         onResetAllAdminConfig();
                         setDraftCountdown({ ...DEFAULT_COUNTDOWN_CONFIG });
-                        setDraftCinema({ ...DEFAULT_CINEMA_CONFIG });
+                        const freshCinema = createDefaultCinemaConfig();
+                        setDraftCinema(freshCinema);
+                        draftCinemaRef.current = freshCinema;
+                        setEditingMovieIndex(0);
                         setDraftGreeting({ ...DEFAULT_CREATOR_GREETING });
                         setDraftVrGift({
                           ...DEFAULT_VR_GIFT_CONFIG,

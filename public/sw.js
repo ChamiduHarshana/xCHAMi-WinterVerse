@@ -1,4 +1,4 @@
-const CACHE_NAME = 'rainyfocus-xmas-park-v3';
+const CACHE_NAME = 'rainyfocus-xmas-park-v4';
 const PRECACHE_URLS = ['./manifest.json', './icon.svg', './pwa-192x192.png'];
 
 self.addEventListener('install', (event) => {
@@ -33,6 +33,15 @@ self.addEventListener('fetch', (event) => {
     return;
   }
   if (url.origin !== self.location.origin) return;
+  if (
+    url.pathname.includes('/node_modules/') ||
+    url.pathname.includes('/@') ||
+    url.pathname.startsWith('/src/') ||
+    url.searchParams.has('v') ||
+    url.searchParams.has('t')
+  ) {
+    return;
+  }
 
   if (request.mode === 'navigate') {
     event.respondWith(

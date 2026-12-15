@@ -1,6 +1,8 @@
 import {
+  createDefaultCinemaConfig,
   DEFAULT_ADMIN_WORLD_OVERRIDES,
   DEFAULT_CINEMA_CONFIG,
+  DEFAULT_CINEMA_MOVIES,
   DEFAULT_COUNTDOWN_CONFIG,
   DEFAULT_CREATOR_GREETING,
   DEFAULT_VR_GIFT_CLUES,
@@ -9,6 +11,8 @@ import {
   TIME_CAPSULE_UNLOCK_ISO,
   type AdminWorldOverrides,
   type CharacterPersona,
+  type CinemaMovieSlot,
+  type CinemaMovieSlotId,
   type CinemaTheaterConfig,
   type CountdownLockMode,
   type CreatorGreetingConfig,
@@ -770,6 +774,8 @@ const MOVIE_TICKET_STORAGE_KEY = 'rainyfocus_movie_ticket_v1';
 const CINEMA_CONFIG_STORAGE_KEY = 'rainyfocus_cinema_config_v1';
 const COUNTDOWN_CONFIG_STORAGE_KEY = 'rainyfocus_dec23_countdown_v1';
 const PARK_SETTINGS_STORAGE_KEY = 'rainyfocus_park_settings_v1';
+const AUDIO_VOLUME_STORAGE_KEY = 'xchami_winterverse_audio_volume_v1';
+export const DEFAULT_AUDIO_VOLUME_PCT = 50;
 export const UNIFIED_ADMIN_STORE_KEY = 'xchami_winterverse_admin_store_v1';
 
 let memoryUnifiedStore: UnifiedAdminStore | null = null;
@@ -858,6 +864,181 @@ function sanitizeHallAmbience(raw: unknown): TheaterHallAmbience {
   return DEFAULT_CINEMA_CONFIG.theaterHallAmbience;
 }
 
+export function sanitizePosterImage(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  if (trimmed.length > 480_000) return '';
+  if (/^data:image\/(png|jpeg|jpg|webp|gif|svg\+xml);base64,[a-zA-Z0-9+/=]+$/i.test(trimmed)) {
+    return trimmed;
+  }
+  if (/^\.{1,2}\/[^\s"'<>]+$/.test(trimmed)) {
+    return trimmed.slice(0, 512);
+  }
+  if (/^https?:\/\/[^\s"'<>]+$/i.test(trimmed)) {
+    return trimmed.slice(0, 512);
+  }
+  return '';
+}
+
+export async function compressPosterImageFile(
+  file: File,
+): Promise<{ ok: true; dataUrl: string } | { ok: false; error: string }> {
+  if (!file || !file.type.startsWith('image/')) {
+    return { ok: false, error: 'Select a valid image file (PNG, JPG, WebP, GIF, or SVG).' };
+  }
+  if (file.size > 12 * 1024 * 1024) {
+    return { ok: false, error: 'Image is larger than 12 MB. Choose a smaller file.' };
+  }
+
+  const readAsDataUrl = (): Promise<string> =>
+    new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result === 'string') resolve(reader.result);
+        else reject(new Error('Could not read image'));
+      };
+      reader.onerror = () => reject(new Error('Could not read image'));
+      reader.readAsDataURL(file);
+    });
+
+  try {
+    const rawDataUrl = await readAsDataUrl();
+    if (file.type === 'image/svg+xml' || (file.type === 'image/gif' && rawDataUrl.length <= 260_000)) {
+      const safe = sanitizePosterImage(rawDataUrl);
+      if (safe) return { ok: true, dataUrl: safe };
+    }
+
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error('Image decode failed'));
+      el.src = rawDataUrl;
+    });
+
+    const maxDim = 680;
+    const scale = Math.min(1, maxDim / Math.max(1, img.naturalWidth || maxDim, img.naturalHeight || maxDim));
+    const width = Math.max(1, Math.round((img.naturalWidth || 480) * scale));
+    const height = Math.max(1, Math.round((img.naturalHeight || 270) * scale));
+
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      const fallback = sanitizePosterImage(rawDataUrl);
+      return fallback
+        ? { ok: true, dataUrl: fallback }
+        : { ok: false, error: 'Image is too large to save in browser storage.' };
+    }
+
+    ctx.drawImage(img, 0, 0, width, height);
+    let out = canvas.toDataURL('image/webp', 0.82);
+    if (!out.startsWith('data:image/webp') || out.length > 260_000) {
+      out = canvas.toDataURL('image/jpeg', 0.78);
+    }
+    if (out.length > 360_000) {
+      out = canvas.toDataURL('image/jpeg', 0.62);
+    }
+    const safeOut = sanitizePosterImage(out);
+    if (!safeOut) {
+      return { ok: false, error: 'Compressed image still exceeds browser storage limits.' };
+    }
+    return { ok: true, dataUrl: safeOut };
+  } catch {
+    return { ok: false, error: 'Unable to load or process that image file.' };
+  }
+}
+
+function sanitizeMovieIndex(raw: unknown): 0 | 1 | 2 {
+  const num = Number(raw);
+  if (num === 1) return 1;
+  if (num === 2) return 2;
+  return 0;
+}
+
+function sanitizeMovieSlot(
+  raw: Partial<CinemaMovieSlot> | null | undefined,
+  fallback: CinemaMovieSlot,
+  slotId: CinemaMovieSlotId,
+): CinemaMovieSlot {
+  return {
+    id: slotId,
+    movieTitle:
+      typeof raw?.movieTitle === 'string' && raw.movieTitle.trim()
+        ? raw.movieTitle.trim().slice(0, 80)
+        : fallback.movieTitle,
+    showtimeDate:
+      typeof raw?.showtimeDate === 'string' && raw.showtimeDate.trim()
+        ? raw.showtimeDate.trim().slice(0, 48)
+        : fallback.showtimeDate,
+    hallSeatLabel:
+      typeof raw?.hallSeatLabel === 'string' && raw.hallSeatLabel.trim()
+        ? raw.hallSeatLabel.trim().slice(0, 48)
+        : fallback.hallSeatLabel,
+    specialNote:
+      typeof raw?.specialNote === 'string' && raw.specialNote.trim()
+        ? raw.specialNote.trim().slice(0, 140)
+        : fallback.specialNote,
+    editionBadge:
+      typeof raw?.editionBadge === 'string' && raw.editionBadge.trim()
+        ? raw.editionBadge.trim().slice(0, 32)
+        : fallback.editionBadge,
+    videoSource:
+      typeof raw?.videoSource === 'string' ? raw.videoSource.trim().slice(0, 512) : '',
+    posterImage: sanitizePosterImage(raw?.posterImage),
+  };
+}
+
+export function withActiveCinemaMovie(
+  config: CinemaTheaterConfig,
+  index: 0 | 1 | 2,
+): CinemaTheaterConfig {
+  const safeIndex = sanitizeMovieIndex(index);
+  const slot = config.movies?.[safeIndex] || DEFAULT_CINEMA_MOVIES[safeIndex];
+  return {
+    ...config,
+    activeMovieIndex: safeIndex,
+    movieTitle: slot.movieTitle,
+    showtimeDate: slot.showtimeDate,
+    hallSeatLabel: slot.hallSeatLabel,
+    specialNote: slot.specialNote,
+    editionBadge: slot.editionBadge,
+    videoSource: slot.videoSource,
+    posterImage: slot.posterImage,
+  };
+}
+
+export function applyMovieSlotPatch(
+  config: CinemaTheaterConfig,
+  slotIndex: 0 | 1 | 2,
+  patch: Partial<CinemaMovieSlot>,
+): CinemaTheaterConfig {
+  const safeIdx = sanitizeMovieIndex(slotIndex);
+  const currentMovies = config.movies || [
+    { ...DEFAULT_CINEMA_MOVIES[0] },
+    { ...DEFAULT_CINEMA_MOVIES[1] },
+    { ...DEFAULT_CINEMA_MOVIES[2] },
+  ];
+  const updatedSlot: CinemaMovieSlot = {
+    ...currentMovies[safeIdx],
+    ...patch,
+    id: DEFAULT_CINEMA_MOVIES[safeIdx].id,
+  };
+  const nextMovies: [CinemaMovieSlot, CinemaMovieSlot, CinemaMovieSlot] = [
+    safeIdx === 0 ? updatedSlot : currentMovies[0],
+    safeIdx === 1 ? updatedSlot : currentMovies[1],
+    safeIdx === 2 ? updatedSlot : currentMovies[2],
+  ];
+  const nextConfig: CinemaTheaterConfig = {
+    ...config,
+    movies: nextMovies,
+  };
+  return safeIdx === config.activeMovieIndex
+    ? withActiveCinemaMovie(nextConfig, safeIdx)
+    : nextConfig;
+}
+
 export function sanitizeCinemaConfig(
   raw: Partial<CinemaTheaterConfig> | null | undefined,
 ): CinemaTheaterConfig {
@@ -871,34 +1052,44 @@ export function sanitizeCinemaConfig(
     ? Math.round(Math.max(0.5, Math.min(5.0, loadingDurRaw)) * 10) / 10
     : DEFAULT_CINEMA_CONFIG.miniLoadingDurationSec;
 
+  const activeMovieIndex = sanitizeMovieIndex(raw?.activeMovieIndex);
+  const rawMovies = Array.isArray(raw?.movies) ? raw.movies : null;
+
+  const slot0Source: Partial<CinemaMovieSlot> = rawMovies?.[0]
+    ? rawMovies[0]
+    : {
+        movieTitle: raw?.movieTitle,
+        showtimeDate: raw?.showtimeDate,
+        hallSeatLabel: raw?.hallSeatLabel,
+        specialNote: raw?.specialNote,
+        editionBadge: raw?.editionBadge,
+        videoSource: raw?.videoSource,
+        posterImage: raw?.posterImage,
+      };
+
+  const movies: [CinemaMovieSlot, CinemaMovieSlot, CinemaMovieSlot] = [
+    sanitizeMovieSlot(slot0Source, DEFAULT_CINEMA_MOVIES[0], 'movie-1'),
+    sanitizeMovieSlot(rawMovies?.[1], DEFAULT_CINEMA_MOVIES[1], 'movie-2'),
+    sanitizeMovieSlot(rawMovies?.[2], DEFAULT_CINEMA_MOVIES[2], 'movie-3'),
+  ];
+
+  const activeSlot = movies[activeMovieIndex];
+
   return {
     venueName:
       typeof raw?.venueName === 'string' && raw.venueName.trim()
         ? raw.venueName.trim().slice(0, 64)
         : DEFAULT_CINEMA_CONFIG.venueName,
-    movieTitle:
-      typeof raw?.movieTitle === 'string' && raw.movieTitle.trim()
-        ? raw.movieTitle.trim().slice(0, 80)
-        : DEFAULT_CINEMA_CONFIG.movieTitle,
-    showtimeDate:
-      typeof raw?.showtimeDate === 'string' && raw.showtimeDate.trim()
-        ? raw.showtimeDate.trim().slice(0, 48)
-        : DEFAULT_CINEMA_CONFIG.showtimeDate,
-    hallSeatLabel:
-      typeof raw?.hallSeatLabel === 'string' && raw.hallSeatLabel.trim()
-        ? raw.hallSeatLabel.trim().slice(0, 48)
-        : DEFAULT_CINEMA_CONFIG.hallSeatLabel,
-    specialNote:
-      typeof raw?.specialNote === 'string' && raw.specialNote.trim()
-        ? raw.specialNote.trim().slice(0, 140)
-        : DEFAULT_CINEMA_CONFIG.specialNote,
-    editionBadge:
-      typeof raw?.editionBadge === 'string' && raw.editionBadge.trim()
-        ? raw.editionBadge.trim().slice(0, 32)
-        : DEFAULT_CINEMA_CONFIG.editionBadge,
+    movieTitle: activeSlot.movieTitle,
+    showtimeDate: activeSlot.showtimeDate,
+    hallSeatLabel: activeSlot.hallSeatLabel,
+    specialNote: activeSlot.specialNote,
+    editionBadge: activeSlot.editionBadge,
     ticketCoinCost,
-    videoSource:
-      typeof raw?.videoSource === 'string' ? raw.videoSource.trim().slice(0, 512) : '',
+    videoSource: activeSlot.videoSource,
+    posterImage: activeSlot.posterImage,
+    activeMovieIndex,
+    movies,
     ticketSerialPrefix: sanitizeSerialPrefix(raw?.ticketSerialPrefix),
     miniLoadingEnabled:
       typeof raw?.miniLoadingEnabled === 'boolean'
@@ -1013,7 +1204,7 @@ function buildDefaultUnifiedStore(): UnifiedAdminStore {
     version: 1,
     lastSavedAt: null,
     countdown: { ...DEFAULT_COUNTDOWN_CONFIG },
-    cinema: { ...DEFAULT_CINEMA_CONFIG },
+    cinema: createDefaultCinemaConfig(),
     creatorGreeting: { ...DEFAULT_CREATOR_GREETING },
     vrGift: { ...DEFAULT_VR_GIFT_CONFIG, clueHints: [...DEFAULT_VR_GIFT_CLUES] },
     world: { ...DEFAULT_ADMIN_WORLD_OVERRIDES },
@@ -1350,7 +1541,7 @@ export function revokeMovieTicket(): void {
 }
 
 export function loadCinemaConfig(): CinemaTheaterConfig {
-  return { ...loadUnifiedAdminStore().cinema };
+  return sanitizeCinemaConfig(loadUnifiedAdminStore().cinema);
 }
 
 export function saveCinemaConfig(config: CinemaTheaterConfig): CinemaTheaterConfig {
@@ -1359,7 +1550,15 @@ export function saveCinemaConfig(config: CinemaTheaterConfig): CinemaTheaterConf
     ...prev,
     cinema: sanitized,
   }));
-  return { ...store.cinema };
+  return sanitizeCinemaConfig(store.cinema);
+}
+
+export function setActiveCinemaMovie(index: 0 | 1 | 2): CinemaTheaterConfig {
+  const store = patchUnifiedAdminStore((prev) => ({
+    ...prev,
+    cinema: sanitizeCinemaConfig(withActiveCinemaMovie(prev.cinema, index)),
+  }));
+  return sanitizeCinemaConfig(store.cinema);
 }
 
 export function resetCinemaConfig(): CinemaTheaterConfig {
@@ -1372,9 +1571,34 @@ export function resetCinemaConfig(): CinemaTheaterConfig {
   }
   const store = patchUnifiedAdminStore((prev) => ({
     ...prev,
-    cinema: { ...DEFAULT_CINEMA_CONFIG },
+    cinema: createDefaultCinemaConfig(),
   }));
-  return { ...store.cinema };
+  return sanitizeCinemaConfig(store.cinema);
+}
+
+export function loadStoredAudioVolumePct(): number {
+  if (typeof window === 'undefined') return DEFAULT_AUDIO_VOLUME_PCT;
+  try {
+    const raw = window.localStorage.getItem(AUDIO_VOLUME_STORAGE_KEY);
+    if (raw === null) return DEFAULT_AUDIO_VOLUME_PCT;
+    const parsed = Number.parseInt(raw, 10);
+    if (!Number.isFinite(parsed)) return DEFAULT_AUDIO_VOLUME_PCT;
+    return Math.max(0, Math.min(100, parsed));
+  } catch {
+    return DEFAULT_AUDIO_VOLUME_PCT;
+  }
+}
+
+export function saveStoredAudioVolumePct(pct: number): number {
+  const safe = Math.max(0, Math.min(100, Math.round(Number.isFinite(pct) ? pct : DEFAULT_AUDIO_VOLUME_PCT)));
+  if (typeof window !== 'undefined') {
+    try {
+      window.localStorage.setItem(AUDIO_VOLUME_STORAGE_KEY, String(safe));
+    } catch {
+      // Ignore storage failures
+    }
+  }
+  return safe;
 }
 
 const LUCKY_CHEST_STORAGE_KEY = 'rainyfocus_lucky_chest_v1';

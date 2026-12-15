@@ -48,6 +48,7 @@ interface CinemaTheaterOverlayProps {
   visitorName: string;
   isAdminMode?: boolean;
   songIsPlaying: boolean;
+  songVolumePct?: number;
   gateDeniedOpen: boolean;
   activeSeatIndex?: number;
   activeSeatLabel?: string;
@@ -58,6 +59,7 @@ interface CinemaTheaterOverlayProps {
   onPauseBackgroundSong: () => void;
   onResumeBackgroundSong: () => void;
   onSwitchSeat?: () => void;
+  onSelectMovie?: (index: 0 | 1 | 2) => void;
   onSendReaction?: (emoji: CinemaReactionKind) => void;
   onEnjoySnack?: (kind: 'cocoa' | 'popcorn') => void;
 }
@@ -77,6 +79,7 @@ export const CinemaTheaterOverlay: React.FC<CinemaTheaterOverlayProps> = ({
   visitorName,
   isAdminMode = false,
   songIsPlaying,
+  songVolumePct = 50,
   gateDeniedOpen,
   activeSeatIndex = 0,
   activeSeatLabel,
@@ -87,6 +90,7 @@ export const CinemaTheaterOverlay: React.FC<CinemaTheaterOverlayProps> = ({
   onPauseBackgroundSong,
   onResumeBackgroundSong,
   onSwitchSeat,
+  onSelectMovie,
   onSendReaction,
   onEnjoySnack,
 }) => {
@@ -101,6 +105,7 @@ export const CinemaTheaterOverlay: React.FC<CinemaTheaterOverlayProps> = ({
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [showTicketDrawer, setShowTicketDrawer] = useState(false);
   const [youtubeFallbackNotice, setYoutubeFallbackNotice] = useState(false);
+  const [posterFailed, setPosterFailed] = useState(false);
   const [floatingReactions, setFloatingReactions] = useState<FloatingHudReaction[]>([]);
   const [activeSnackNote, setActiveSnackNote] = useState<string | null>(null);
   const reactionIdRef = useRef(0);
@@ -111,9 +116,26 @@ export const CinemaTheaterOverlay: React.FC<CinemaTheaterOverlayProps> = ({
     [cinemaConfig.videoSource],
   );
 
+  const activePosterImage = (
+    cinemaConfig.posterImage ||
+    cinemaConfig.movies?.[cinemaConfig.activeMovieIndex ?? 0]?.posterImage ||
+    ''
+  ).trim();
+
+  useEffect(() => {
+    setPosterFailed(false);
+  }, [activePosterImage]);
+
   const isWatching = cinemaStage === 'watching';
   const isLoadingSeat = cinemaStage === 'seated_loading';
   const displayedSeatLabel = activeSeatLabel || cinemaConfig.hallSeatLabel;
+
+  // Sync theater <video> volume to configured volumePct
+  useEffect(() => {
+    const vid = videoRef.current;
+    if (!vid) return;
+    vid.volume = Math.max(0, Math.min(1, songVolumePct / 100));
+  }, [songVolumePct, isWatching, cinemaConfig.videoSource]);
 
   // Reset playback state when leaving watching state or changing source
   useEffect(() => {
@@ -124,6 +146,9 @@ export const CinemaTheaterOverlay: React.FC<CinemaTheaterOverlayProps> = ({
       setCurrentSec(0);
       setYoutubeFallbackNotice(false);
       setShowTicketDrawer(false);
+    } else {
+      setVideoError(null);
+      setYoutubeFallbackNotice(false);
     }
   }, [isWatching, cinemaConfig.videoSource]);
 
@@ -335,9 +360,21 @@ export const CinemaTheaterOverlay: React.FC<CinemaTheaterOverlayProps> = ({
           className="fixed inset-0 z-40 flex items-center justify-center bg-[#02040b]/55 backdrop-blur-sm p-4"
         >
           <div className="rf-glass-panel rf-modal-enter w-full max-w-sm rounded-[26px] border border-[#fbbf24]/45 p-5 sm:p-6 text-center text-[#f8fafc] space-y-3 shadow-2xl">
-            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full border border-[#fbbf24]/50 bg-[#fbbf24]/15 text-[#fbbf24]">
-              <Film className="h-6 w-6 animate-spin" aria-hidden="true" />
-            </div>
+            {activePosterImage && !posterFailed ? (
+              <div className="mx-auto h-24 w-16 overflow-hidden rounded-xl border border-[#fbbf24]/50 shadow-lg">
+                <img
+                  src={activePosterImage}
+                  alt={cinemaConfig.movieTitle}
+                  referrerPolicy="no-referrer"
+                  onError={() => setPosterFailed(true)}
+                  className="h-full w-full object-cover"
+                />
+              </div>
+            ) : (
+              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full border border-[#fbbf24]/50 bg-[#fbbf24]/15 text-[#fbbf24]">
+                <Film className="h-6 w-6 animate-spin" aria-hidden="true" />
+              </div>
+            )}
             <p className="font-mono-num text-[10px] uppercase tracking-widest text-[#34d399]">
               {displayedSeatLabel}
             </p>
@@ -431,6 +468,7 @@ export const CinemaTheaterOverlay: React.FC<CinemaTheaterOverlayProps> = ({
                     <video
                       ref={videoRef}
                       src={resolvedSource.normalizedUrl}
+                      poster={activePosterImage && !posterFailed ? activePosterImage : undefined}
                       playsInline
                       preload="metadata"
                       muted={isMuted}
@@ -447,6 +485,7 @@ export const CinemaTheaterOverlay: React.FC<CinemaTheaterOverlayProps> = ({
                         onResumeBackgroundSong();
                       }}
                       onLoadedMetadata={(e) => {
+                        e.currentTarget.volume = Math.max(0, Math.min(1, songVolumePct / 100));
                         setDurationSec(e.currentTarget.duration || 0);
                       }}
                       onTimeUpdate={(e) => {
@@ -483,33 +522,57 @@ export const CinemaTheaterOverlay: React.FC<CinemaTheaterOverlayProps> = ({
                     allowFullScreen
                   />
                 ) : (
-                  <div className="flex h-full w-full flex-col items-center justify-center bg-gradient-to-b from-[#0b132b] via-[#060b18] to-[#03050c] p-4 sm:p-6 text-center">
-                    <div className="mb-2.5 flex h-12 w-12 items-center justify-center rounded-2xl border border-[#fbbf24]/45 bg-[#fbbf24]/12 text-[#fbbf24]">
-                      {videoError || resolvedSource.kind === 'invalid' ? (
-                        <AlertTriangle className="h-6 w-6 text-[#fbbf24]" aria-hidden="true" />
+                  <div className="relative flex h-full w-full flex-col items-center justify-center overflow-hidden bg-gradient-to-b from-[#0b132b] via-[#060b18] to-[#03050c] p-4 sm:p-6 text-center">
+                    {activePosterImage && !posterFailed && (
+                      <img
+                        src={activePosterImage}
+                        alt=""
+                        aria-hidden="true"
+                        referrerPolicy="no-referrer"
+                        onError={() => setPosterFailed(true)}
+                        className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-22 blur-[2px] scale-105"
+                      />
+                    )}
+                    <div className="relative z-10 flex flex-col items-center">
+                      {activePosterImage && !posterFailed ? (
+                        <div className="mb-2.5 h-20 w-14 sm:h-24 sm:w-16 overflow-hidden rounded-xl border border-[#fbbf24]/55 bg-[#050814] shadow-[0_8px_24px_rgba(0,0,0,0.65)]">
+                          <img
+                            src={activePosterImage}
+                            alt={`${cinemaConfig.movieTitle} poster`}
+                            referrerPolicy="no-referrer"
+                            onError={() => setPosterFailed(true)}
+                            className="h-full w-full object-cover"
+                          />
+                        </div>
                       ) : (
-                        <Film className="h-6 w-6 text-[#fbbf24]" aria-hidden="true" />
+                        <div className="mb-2.5 flex h-12 w-12 items-center justify-center rounded-2xl border border-[#fbbf24]/45 bg-[#fbbf24]/12 text-[#fbbf24]">
+                          {videoError || resolvedSource.kind === 'invalid' ? (
+                            <AlertTriangle className="h-6 w-6 text-[#fbbf24]" aria-hidden="true" />
+                          ) : (
+                            <Film className="h-6 w-6 text-[#fbbf24]" aria-hidden="true" />
+                          )}
+                        </div>
                       )}
-                    </div>
-                    <p className="font-mono-num text-[10px] uppercase tracking-widest text-[#7dd3fc]">
-                      {cinemaConfig.showtimeDate} · {cinemaConfig.hallSeatLabel}
-                    </p>
-                    <h3 className="font-display mt-1 text-lg sm:text-2xl font-bold text-[#f8fafc]">
-                      {cinemaConfig.movieTitle}
-                    </h3>
-                    <p className="mt-1.5 max-w-md text-[11px] sm:text-xs leading-relaxed text-[#cbd5e1]">
-                      {videoError ||
-                        resolvedSource.reason ||
-                        'Screen ready for a local ./video.mp4 path, HTTPS stream (Cloudflare R2), or YouTube link.'}
-                    </p>
-                    <span className="mt-2.5 inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.05] px-3 py-1 text-[10.5px] text-[#fde68a]">
-                      <Sparkles className="h-3 w-3 text-[#fbbf24]" aria-hidden="true" />
-                      <span>
-                        {isAdminMode
-                          ? 'Set Video Source in Admin → Cinema Studio'
-                          : 'Screening will begin shortly — enjoy the cozy cinema hall'}
+                      <p className="font-mono-num text-[10px] uppercase tracking-widest text-[#7dd3fc]">
+                        {cinemaConfig.showtimeDate} · {cinemaConfig.hallSeatLabel}
+                      </p>
+                      <h3 className="font-display mt-1 text-lg sm:text-2xl font-bold text-[#f8fafc]">
+                        {cinemaConfig.movieTitle}
+                      </h3>
+                      <p className="mt-1.5 max-w-md text-[11px] sm:text-xs leading-relaxed text-[#cbd5e1]">
+                        {videoError ||
+                          resolvedSource.reason ||
+                          'Screen ready for a local ./video.mp4 path, HTTPS stream (Cloudflare R2), or YouTube link.'}
+                      </p>
+                      <span className="mt-2.5 inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.06] px-3 py-1 text-[10.5px] text-[#fde68a]">
+                        <Sparkles className="h-3 w-3 text-[#fbbf24]" aria-hidden="true" />
+                        <span>
+                          {isAdminMode
+                            ? 'Set Video Source in Admin → Cinema Studio'
+                            : 'Screening will begin shortly — enjoy the cozy cinema hall'}
+                        </span>
                       </span>
-                    </span>
+                    </div>
                   </div>
                 )}
               </div>
@@ -659,6 +722,32 @@ export const CinemaTheaterOverlay: React.FC<CinemaTheaterOverlayProps> = ({
               </div>
 
               <span className="hidden sm:inline-block h-4 w-px bg-white/15" aria-hidden="true" />
+
+              {/* Movie 1/2/3 Quick Switcher */}
+              {onSelectMovie && (cinemaConfig.movies?.length || 0) >= 3 && (
+                <div className="flex items-center gap-1" role="group" aria-label="Switch scheduled movie">
+                  {([0, 1, 2] as const).map((idx) => {
+                    const active = (cinemaConfig.activeMovieIndex ?? 0) === idx;
+                    const slotTitle = cinemaConfig.movies[idx]?.movieTitle || `Movie ${idx + 1}`;
+                    return (
+                      <button
+                        key={idx}
+                        type="button"
+                        onClick={() => onSelectMovie(idx)}
+                        title={`Switch to Movie ${idx + 1}: ${slotTitle}`}
+                        aria-pressed={active}
+                        className={`rf-control-btn inline-flex h-8 sm:h-9 items-center rounded-full px-2.5 font-mono-num text-[10.5px] font-bold transition-colors ${
+                          active
+                            ? 'border-[#fbbf24]/70 bg-[#fbbf24]/22 text-[#fde68a]'
+                            : 'text-[#94a3b8] hover:text-[#e0f2fe]'
+                        }`}
+                      >
+                        M{idx + 1}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
 
               {/* Open Seat Switcher */}
               {onSwitchSeat && (

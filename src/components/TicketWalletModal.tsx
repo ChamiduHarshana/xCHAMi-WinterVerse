@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Coins, Film, Sparkles, Ticket, Trees, X } from 'lucide-react';
 import type { CinemaTheaterConfig, MovieTicketRecord } from '../park/types';
 import { LuxuryMovieTicketCard } from './LuxuryMovieTicketCard';
@@ -11,6 +11,7 @@ interface TicketWalletModalProps {
   cinemaConfig: CinemaTheaterConfig;
   visitorName: string;
   isAdminMode?: boolean;
+  onSelectMovie?: (index: 0 | 1 | 2) => void;
   onRedeemTicket: () => void;
   onOpenTheater: () => void;
   onEnterParkToCollect?: () => void;
@@ -25,11 +26,18 @@ export const TicketWalletModal: React.FC<TicketWalletModalProps> = ({
   cinemaConfig,
   visitorName,
   isAdminMode = false,
+  onSelectMovie,
   onRedeemTicket,
   onOpenTheater,
   onEnterParkToCollect,
   onClose,
 }) => {
+  const [failedPosterSlots, setFailedPosterSlots] = useState<Record<number, boolean>>({});
+
+  useEffect(() => {
+    setFailedPosterSlots({});
+  }, [cinemaConfig.movies]);
+
   useEffect(() => {
     if (!isOpen) return;
     const onKey = (e: KeyboardEvent) => {
@@ -45,6 +53,8 @@ export const TicketWalletModal: React.FC<TicketWalletModalProps> = ({
   const coinsNeeded = Math.max(0, cost - coinsBalance);
   const canAfford = coinsBalance >= cost;
   const progressPct = Math.min(100, Math.round((coinsBalance / cost) * 100));
+  const movies = cinemaConfig.movies || [];
+  const activeMovieIdx = cinemaConfig.activeMovieIndex ?? 0;
 
   return (
     <div
@@ -93,6 +103,70 @@ export const TicketWalletModal: React.FC<TicketWalletModalProps> = ({
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
+
+        {/* 3-Movie Featured Screening Selector */}
+        {movies.length > 0 && (
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between text-[11px] text-[#94a3b8]">
+              <span className="font-semibold uppercase tracking-wider text-[#fde68a]">
+                Select Featured Movie (3 Screenings)
+              </span>
+              <span className="font-mono-num text-[#7dd3fc]">
+                Movie {activeMovieIdx + 1}/3
+              </span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              {movies.slice(0, 3).map((slot, idx) => {
+                const slotIdx = idx as 0 | 1 | 2;
+                const isSelected = activeMovieIdx === slotIdx;
+                const hasPoster = Boolean(slot.posterImage) && !failedPosterSlots[slotIdx];
+                return (
+                  <button
+                    key={slot.id}
+                    type="button"
+                    onClick={() => onSelectMovie?.(slotIdx)}
+                    aria-pressed={isSelected}
+                    className={`flex items-center gap-2.5 rounded-2xl border p-2 text-left transition-all ${
+                      isSelected
+                        ? 'border-[#fbbf24]/75 bg-[#fbbf24]/16 shadow-[0_6px_18px_rgba(251,191,36,0.18)]'
+                        : 'border-white/12 bg-white/[0.03] hover:border-white/25 hover:bg-white/[0.07]'
+                    }`}
+                  >
+                    <div className="relative h-11 w-9 shrink-0 overflow-hidden rounded-lg border border-white/15 bg-gradient-to-br from-[#131d3b] to-[#261428]">
+                      {hasPoster ? (
+                        <img
+                          src={slot.posterImage}
+                          alt={`${slot.movieTitle} poster`}
+                          referrerPolicy="no-referrer"
+                          onError={() =>
+                            setFailedPosterSlots((prev) => ({ ...prev, [slotIdx]: true }))
+                          }
+                          className="h-full w-full object-cover"
+                        />
+                      ) : (
+                        <div className="flex h-full w-full items-center justify-center">
+                          <Film className="h-4 w-4 text-[#fbbf24]/80" aria-hidden="true" />
+                        </div>
+                      )}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="font-mono-num text-[9.5px] font-bold uppercase tracking-wider text-[#7dd3fc]">
+                        Movie {slotIdx + 1}
+                        {isSelected ? ' · Active' : ''}
+                      </p>
+                      <p className="truncate text-xs font-semibold text-[#f8fafc]">
+                        {slot.movieTitle}
+                      </p>
+                      <p className="truncate font-mono-num text-[10px] text-[#94a3b8]">
+                        {slot.showtimeDate}
+                      </p>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         {/* Body: Unlocked Ticket OR Coin Exchange */}
         {movieTicket ? (

@@ -615,6 +615,52 @@ export type TheaterCrowdLevel = 'full' | 'cozy' | 'private';
 
 export type TheaterHallAmbience = 'classic' | 'candlelight' | 'starlight';
 
+export type CinemaMovieSlotId = 'movie-1' | 'movie-2' | 'movie-3';
+
+export interface CinemaMovieSlot {
+  id: CinemaMovieSlotId;
+  movieTitle: string;
+  showtimeDate: string;
+  hallSeatLabel: string;
+  specialNote: string;
+  editionBadge: string;
+  videoSource: string;
+  posterImage: string;
+}
+
+export const DEFAULT_CINEMA_MOVIES: [CinemaMovieSlot, CinemaMovieSlot, CinemaMovieSlot] = [
+  {
+    id: 'movie-1',
+    movieTitle: 'A Starlight Winter Evening',
+    showtimeDate: 'Dec 24 · 8:30 PM',
+    hallSeatLabel: 'Royal Box · Row A, Seat 07',
+    specialNote: 'Complimentary Holiday Screening · Warm cocoa welcome',
+    editionBadge: '2027 HOLIDAY EDITION',
+    videoSource: '',
+    posterImage: '',
+  },
+  {
+    id: 'movie-2',
+    movieTitle: 'Midnight Aurora Express',
+    showtimeDate: 'Dec 25 · 7:15 PM',
+    hallSeatLabel: 'Aurora Balcony · Row B, Seat 12',
+    specialNote: 'Feature 02 · Scenic winter rail & northern lights showcase',
+    editionBadge: 'FEATURE 02 · AURORA',
+    videoSource: '',
+    posterImage: '',
+  },
+  {
+    id: 'movie-3',
+    movieTitle: 'Lanterns Over North Pole',
+    showtimeDate: 'Dec 26 · 9:00 PM',
+    hallSeatLabel: 'Starlight Lounge · Row C, Seat 04',
+    specialNote: 'Feature 03 · Cozy fireside chimes & festive finale',
+    editionBadge: 'FEATURE 03 · FINALE',
+    videoSource: '',
+    posterImage: '',
+  },
+];
+
 export interface CinemaTheaterConfig {
   venueName: string;
   movieTitle: string;
@@ -624,6 +670,9 @@ export interface CinemaTheaterConfig {
   editionBadge: string;
   ticketCoinCost: number;
   videoSource: string;
+  posterImage: string;
+  activeMovieIndex: 0 | 1 | 2;
+  movies: [CinemaMovieSlot, CinemaMovieSlot, CinemaMovieSlot];
   ticketSerialPrefix: string;
   miniLoadingEnabled: boolean;
   miniLoadingDurationSec: number;
@@ -631,21 +680,33 @@ export interface CinemaTheaterConfig {
   theaterHallAmbience: TheaterHallAmbience;
 }
 
-export const DEFAULT_CINEMA_CONFIG: CinemaTheaterConfig = {
-  venueName: 'North Pole Midnight Cinema',
-  movieTitle: 'A Starlight Winter Evening',
-  showtimeDate: 'Dec 24 · 8:30 PM',
-  hallSeatLabel: 'Royal Box · Row A, Seat 07',
-  specialNote: 'Complimentary Holiday Screening · Warm cocoa welcome',
-  editionBadge: '2027 HOLIDAY EDITION',
-  ticketCoinCost: 5,
-  videoSource: '',
-  ticketSerialPrefix: 'XMAS-2027',
-  miniLoadingEnabled: true,
-  miniLoadingDurationSec: 1.5,
-  theaterCrowdLevel: 'full',
-  theaterHallAmbience: 'classic',
-};
+export function createDefaultCinemaConfig(): CinemaTheaterConfig {
+  const movies: [CinemaMovieSlot, CinemaMovieSlot, CinemaMovieSlot] = [
+    { ...DEFAULT_CINEMA_MOVIES[0] },
+    { ...DEFAULT_CINEMA_MOVIES[1] },
+    { ...DEFAULT_CINEMA_MOVIES[2] },
+  ];
+  return {
+    venueName: 'North Pole Midnight Cinema',
+    movieTitle: movies[0].movieTitle,
+    showtimeDate: movies[0].showtimeDate,
+    hallSeatLabel: movies[0].hallSeatLabel,
+    specialNote: movies[0].specialNote,
+    editionBadge: movies[0].editionBadge,
+    ticketCoinCost: 5,
+    videoSource: movies[0].videoSource,
+    posterImage: movies[0].posterImage,
+    activeMovieIndex: 0,
+    movies,
+    ticketSerialPrefix: 'XMAS-2027',
+    miniLoadingEnabled: true,
+    miniLoadingDurationSec: 1.5,
+    theaterCrowdLevel: 'full',
+    theaterHallAmbience: 'classic',
+  };
+}
+
+export const DEFAULT_CINEMA_CONFIG: CinemaTheaterConfig = createDefaultCinemaConfig();
 
 export interface MovieTicketRecord {
   serialCode: string;

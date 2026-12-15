@@ -86,10 +86,21 @@ if (typeof window !== 'undefined') {
   }
 
   if ('serviceWorker' in navigator) {
-    window.addEventListener('load', () => {
-      navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(() => {
-        // Ignore service worker registration errors in restricted previews
+    if (import.meta.env.PROD) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(() => {
+          // Ignore service worker registration errors in restricted previews
+        });
       });
-    });
+    } else {
+      navigator.serviceWorker
+        .getRegistrations()
+        .then((regs) => {
+          regs.forEach((reg) => {
+            reg.unregister().catch(() => {});
+          });
+        })
+        .catch(() => {});
+    }
   }
 }

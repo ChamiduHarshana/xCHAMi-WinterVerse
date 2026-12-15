@@ -10,7 +10,11 @@ import {
   Star,
   Ticket,
 } from 'lucide-react';
-import type { CinemaTheaterConfig, MovieTicketRecord } from '../park/types';
+import type {
+  CinemaMovieSlot,
+  CinemaTheaterConfig,
+  MovieTicketRecord,
+} from '../park/types';
 
 interface LuxuryMovieTicketCardProps {
   config: CinemaTheaterConfig;
@@ -18,6 +22,7 @@ interface LuxuryMovieTicketCardProps {
   fallbackHolderName?: string;
   compact?: boolean;
   inviteWish?: string;
+  slotOverride?: CinemaMovieSlot;
 }
 
 function buildInviteUrl(senderName: string, wishText: string): string {
@@ -71,14 +76,30 @@ export const LuxuryMovieTicketCard: React.FC<LuxuryMovieTicketCardProps> = ({
   fallbackHolderName = 'Holiday Guest',
   compact = false,
   inviteWish,
+  slotOverride,
 }) => {
+  const activeSlot =
+    slotOverride || config.movies?.[config.activeMovieIndex ?? 0];
   const holderName = (ticket?.holderName || fallbackHolderName || 'Holiday Guest').trim();
   const venueName = config.venueName || 'North Pole Midnight Cinema';
-  const movieTitle = config.movieTitle || 'A Starlight Winter Evening';
-  const showtimeDate = config.showtimeDate || 'Dec 24 · 8:30 PM';
-  const hallSeatLabel = config.hallSeatLabel || 'Royal Box · Row A, Seat 07';
-  const specialNote = config.specialNote || 'Complimentary Holiday Screening · Warm cocoa welcome';
-  const editionBadge = config.editionBadge || '2027 HOLIDAY EDITION';
+  const movieTitle =
+    activeSlot?.movieTitle || config.movieTitle || 'A Starlight Winter Evening';
+  const showtimeDate =
+    activeSlot?.showtimeDate || config.showtimeDate || 'Dec 24 · 8:30 PM';
+  const hallSeatLabel =
+    activeSlot?.hallSeatLabel || config.hallSeatLabel || 'Royal Box · Row A, Seat 07';
+  const specialNote =
+    activeSlot?.specialNote ??
+    (config.specialNote || 'Complimentary Holiday Screening · Warm cocoa welcome');
+  const editionBadge =
+    activeSlot?.editionBadge || config.editionBadge || '2027 HOLIDAY EDITION';
+  const posterImage = (activeSlot?.posterImage ?? config.posterImage ?? '').trim();
+
+  const [posterLoadFailed, setPosterLoadFailed] = useState(false);
+
+  useEffect(() => {
+    setPosterLoadFailed(false);
+  }, [posterImage]);
 
   const serialPrefix = useMemo(() => {
     const cleaned = (config.ticketSerialPrefix || 'XMAS-2027')
@@ -149,6 +170,8 @@ export const LuxuryMovieTicketCard: React.FC<LuxuryMovieTicketCardProps> = ({
     }
   };
 
+  const showPosterImg = Boolean(posterImage) && !posterLoadFailed;
+
   return (
     <div
       className="relative overflow-hidden rounded-[24px] border border-[#fbbf24]/50 bg-gradient-to-br from-[#0b132b]/95 via-[#070d1f]/98 to-[#130c18]/95 text-[#f8fafc] shadow-[0_18px_50px_rgba(0,0,0,0.6),0_0_32px_rgba(251,191,36,0.16)]"
@@ -206,18 +229,44 @@ export const LuxuryMovieTicketCard: React.FC<LuxuryMovieTicketCardProps> = ({
             </button>
           </div>
 
-          <div>
-            <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#7dd3fc]">
-              <Film className="h-3.5 w-3.5 text-[#fbbf24] shrink-0" aria-hidden="true" />
-              <span className="truncate">{venueName}</span>
-            </p>
-            <h3
-              className={`font-display mt-1 font-bold tracking-tight text-[#f8fafc] leading-snug ${
-                compact ? 'text-lg sm:text-xl' : 'text-xl sm:text-2xl'
+          <div className="flex items-center gap-3">
+            {/* Custom Movie / Ticket Artwork Frame (Zero-Broken-Image Safe Fallback) */}
+            <div
+              className={`relative shrink-0 overflow-hidden rounded-xl border border-[#fbbf24]/40 bg-gradient-to-br from-[#131d3b] via-[#0c142a] to-[#261428] shadow-[0_6px_18px_rgba(0,0,0,0.45)] ${
+                compact ? 'h-16 w-12 sm:h-[70px] sm:w-[54px]' : 'h-20 w-14 sm:h-24 sm:w-[70px]'
               }`}
             >
-              {movieTitle}
-            </h3>
+              {showPosterImg ? (
+                <img
+                  src={posterImage}
+                  alt={`${movieTitle} artwork`}
+                  referrerPolicy="no-referrer"
+                  onError={() => setPosterLoadFailed(true)}
+                  className="h-full w-full object-cover"
+                />
+              ) : (
+                <div className="flex h-full w-full flex-col items-center justify-center gap-1 p-1 text-center">
+                  <Film className="h-5 w-5 text-[#fbbf24]/85" aria-hidden="true" />
+                  <span className="font-mono-num text-[8px] font-bold uppercase tracking-wider text-[#fde68a]/75">
+                    VR
+                  </span>
+                </div>
+              )}
+            </div>
+
+            <div className="min-w-0 flex-1">
+              <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#7dd3fc]">
+                <Film className="h-3.5 w-3.5 text-[#fbbf24] shrink-0" aria-hidden="true" />
+                <span className="truncate">{venueName}</span>
+              </p>
+              <h3
+                className={`font-display mt-1 font-bold tracking-tight text-[#f8fafc] leading-snug ${
+                  compact ? 'text-lg sm:text-xl' : 'text-xl sm:text-2xl'
+                }`}
+              >
+                {movieTitle}
+              </h3>
+            </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 rounded-2xl border border-white/12 bg-white/[0.03] p-3 text-xs">

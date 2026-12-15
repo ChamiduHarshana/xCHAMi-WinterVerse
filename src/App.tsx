@@ -6,6 +6,7 @@ import { ParkErrorBoundary } from './components/ParkErrorBoundary';
 import { ParkHUD } from './components/ParkHUD';
 import { ParkLandingPage } from './components/ParkLandingPage';
 import { ParkLoadingScreen } from './components/ParkLoadingScreen';
+import { SettingsModal } from './components/SettingsModal';
 import { TicketWalletModal } from './components/TicketWalletModal';
 import { TimeCapsuleModal } from './components/TimeCapsuleModal';
 import { VisitorLoginStep } from './components/VisitorLoginStep';
@@ -107,6 +108,7 @@ import {
   saveVisitorRecord,
   saveVrGiftConfig,
   saveWorldOverrides,
+  setActiveCinemaMovie,
   setExactGoldenCoins,
   unlockVrClueChainStage,
   type DailyMysteryState,
@@ -372,6 +374,7 @@ export default function App() {
     () => initialAdminStore.cinema,
   );
   const [isTicketWalletOpen, setIsTicketWalletOpen] = useState(false);
+  const [isSettingsModalOpen, setIsSettingsModalOpen] = useState(false);
   const [ticketWalletSource, setTicketWalletSource] = useState<'home' | 'park-booth'>('home');
   const [cinemaStage, setCinemaStage] = useState<CinemaExperienceStage>('inactive');
   const [ticketGateDeniedOpen, setTicketGateDeniedOpen] = useState(false);
@@ -821,6 +824,7 @@ export default function App() {
     setIsPostOfficeOpen(false);
     setIsTimeCapsuleOpen(false);
     setIsTicketWalletOpen(false);
+    setIsSettingsModalOpen(false);
     setTicketGateDeniedOpen(false);
     setCinemaStage('inactive');
     setExitCinemaTheaterTrigger((c) => c + 1);
@@ -1946,6 +1950,7 @@ export default function App() {
   const handleOpenMovieTheater = useCallback(() => {
     setIsTicketWalletOpen(false);
     setIsAdminPanelOpen(false);
+    setIsSettingsModalOpen(false);
     setTicketGateDeniedOpen(false);
     cinemaReturnDestRef.current = viewStage === 'park' ? 'park' : 'home';
     song.unlockPlay();
@@ -2001,6 +2006,16 @@ export default function App() {
     syncAdminSavedTimestamp();
     showActivityToast('Movie Theater settings restored to defaults.', 2600);
   }, [showActivityToast, syncAdminSavedTimestamp]);
+
+  const handleSelectActiveMovie = useCallback(
+    (index: 0 | 1 | 2) => {
+      const next = setActiveCinemaMovie(index);
+      setCinemaConfig(next);
+      syncAdminSavedTimestamp();
+      showActivityToast(`Featured Movie: ${next.movieTitle} (${index + 1}/3)`, 2600);
+    },
+    [showActivityToast, syncAdminSavedTimestamp],
+  );
 
   const handleAddTestCoins = useCallback(
     (amount: number) => {
@@ -2508,6 +2523,8 @@ export default function App() {
             onVerifyTicketGate={() => setVerifyTicketGateTrigger((c) => c + 1)}
             onSitAssignedSeat={() => setSitAssignedSeatTrigger((c) => c + 1)}
             onExitCinemaTheater={handleExitCinemaTheater}
+            isSettingsModalOpen={isSettingsModalOpen}
+            onOpenSettings={() => setIsSettingsModalOpen(true)}
           />
         )}
 
@@ -2535,6 +2552,7 @@ export default function App() {
             isAdminMode={isAdminMode}
             timeCapsuleSealed={timeCapsuleSealed}
             onOpenAdminPanel={() => setIsAdminPanelOpen(true)}
+            onOpenSettings={() => setIsSettingsModalOpen(true)}
             onSelectPersona={handleSelectPersona}
             onSelectQualityMode={handleSelectQualityMode}
             onEnterPark={handleEnterFromLanding}
@@ -2703,7 +2721,38 @@ export default function App() {
             setIsTicketWalletOpen(false);
             handleEnterFromLanding('enter');
           }}
+          onSelectMovie={handleSelectActiveMovie}
           onClose={() => setIsTicketWalletOpen(false)}
+        />
+
+        <SettingsModal
+          isOpen={isSettingsModalOpen}
+          visitorName={visitorName}
+          visitorPhone={visitorPhone}
+          persona={persona}
+          coinsBalance={coinsBalance}
+          movieTicket={movieTicket}
+          cinemaConfig={cinemaConfig}
+          song={song}
+          sfxEnabled={sfxEnabled}
+          onToggleSfx={handleToggleSfx}
+          onOpenTicketWallet={() => {
+            setIsSettingsModalOpen(false);
+            if (viewStage === 'park') {
+              handleOpenParkCinemaBooth();
+            } else {
+              handleOpenHomeTicketWallet();
+            }
+          }}
+          onEditLogin={
+            viewStage !== 'park'
+              ? () => {
+                  setIsSettingsModalOpen(false);
+                  setViewStage('login');
+                }
+              : undefined
+          }
+          onClose={() => setIsSettingsModalOpen(false)}
         />
 
         {viewStage === 'park' && (
@@ -2715,6 +2764,7 @@ export default function App() {
             visitorName={visitorName}
             isAdminMode={isAdminMode}
             songIsPlaying={song.isPlaying}
+            songVolumePct={song.volumePct}
             gateDeniedOpen={ticketGateDeniedOpen}
             activeSeatIndex={activeCinemaSeatIndex}
             activeSeatLabel={activeCinemaSeatLabel}
@@ -2734,6 +2784,7 @@ export default function App() {
             onSwitchSeat={handleSwitchCinemaSeat}
             onSendReaction={handleSendCinemaReaction}
             onEnjoySnack={handleEnjoyCinemaSnack}
+            onSelectMovie={handleSelectActiveMovie}
           />
         )}
       </main>

@@ -1,4 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  DEFAULT_AUDIO_VOLUME_PCT,
+  loadStoredAudioVolumePct,
+  saveStoredAudioVolumePct,
+} from './visitorStorage';
 
 const SONG_URL = './song.mp3';
 
@@ -19,7 +24,8 @@ export function useLocalSong(): LocalSongState {
   const ctxRef = useRef<AudioContext | null>(null);
   const filterRef = useRef<BiquadFilterNode | null>(null);
   const gainRef = useRef<GainNode | null>(null);
-  const volumeRef = useRef<number>(0.3);
+  const [initialVolPct] = useState<number>(() => loadStoredAudioVolumePct());
+  const volumeRef = useRef<number>(initialVolPct / 100);
   const chillModeRef = useRef<boolean>(false);
   const userStoppedRef = useRef<boolean>(false);
   const externalMediaHoldRef = useRef<boolean>(false);
@@ -28,7 +34,7 @@ export function useLocalSong(): LocalSongState {
   const isDisposingRef = useRef<boolean>(false);
 
   const [isPlaying, setIsPlaying] = useState(false);
-  const [volumePct, setVolumePctState] = useState(30);
+  const [volumePct, setVolumePctState] = useState<number>(initialVolPct ?? DEFAULT_AUDIO_VOLUME_PCT);
   const [chillMode, setChillMode] = useState(false);
 
   const applyFilter = useCallback((isChill: boolean) => {
@@ -261,7 +267,7 @@ export function useLocalSong(): LocalSongState {
 
   const setVolumePct = useCallback(
     (pct: number) => {
-      const clamped = Math.max(0, Math.min(100, Math.round(pct)));
+      const clamped = saveStoredAudioVolumePct(pct);
       const vol = clamped / 100;
       volumeRef.current = vol;
       setVolumePctState(clamped);

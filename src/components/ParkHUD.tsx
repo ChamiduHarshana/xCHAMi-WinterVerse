@@ -42,6 +42,7 @@ import {
   PlaneLanding,
   RotateCcw,
   Send,
+  Settings,
   Share2,
   ShieldAlert,
   ShieldCheck,
@@ -239,6 +240,8 @@ interface ParkHUDProps {
   onVerifyTicketGate?: () => void;
   onSitAssignedSeat?: () => void;
   onExitCinemaTheater?: () => void;
+  isSettingsModalOpen?: boolean;
+  onOpenSettings?: () => void;
 }
 
 const LANTERN_SWATCHES = [
@@ -405,6 +408,8 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
   onVerifyTicketGate,
   onSitAssignedSeat,
   onExitCinemaTheater,
+  isSettingsModalOpen = false,
+  onOpenSettings,
 }) => {
   const [pureView, setPureView] = useState(false);
   const [showCompassTape, setShowCompassTape] = useState(
@@ -677,7 +682,8 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
     isReturnChoiceOpen ||
     isWorkshopBlueprintOpen ||
     isPassportModalOpen ||
-    isCinemaBoothModalOpen;
+    isCinemaBoothModalOpen ||
+    isSettingsModalOpen;
 
   const buildShareUrl = (
     rec: string,
@@ -1466,6 +1472,23 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
                 </button>
               )}
 
+              {onOpenSettings && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMoreMenuOpen(false);
+                    setRadarOpen(false);
+                    onOpenSettings();
+                  }}
+                  aria-label="Open Settings and Account"
+                  title="Settings · Account & Volume"
+                  className="rf-control-btn inline-flex h-8.5 w-8.5 sm:h-9 sm:w-auto sm:px-2.5 items-center justify-center gap-1.5 rounded-full text-xs font-medium text-[#e0f2fe] whitespace-nowrap"
+                >
+                  <Settings className="h-3.5 w-3.5 text-[#7dd3fc]" aria-hidden="true" />
+                  <span className="hidden lg:inline">Settings</span>
+                </button>
+              )}
+
               <button
                 type="button"
                 onClick={() => {
@@ -1602,6 +1625,21 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
                   )}
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
+                  {onOpenSettings && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMoreMenuOpen(false);
+                        onOpenSettings();
+                      }}
+                      title="Account & Volume Settings"
+                      aria-label="Open Settings and Account"
+                      className="rf-control-btn inline-flex h-9 items-center gap-1 rounded-full px-2.5 text-xs font-medium text-[#e0f2fe]"
+                    >
+                      <Settings className="h-3.5 w-3.5 text-[#7dd3fc]" aria-hidden="true" />
+                      <span>Settings</span>
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => {
