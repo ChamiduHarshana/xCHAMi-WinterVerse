@@ -78,6 +78,7 @@ import { resolveVideoSource } from '../park/videoSourceResolver';
 import {
   exportAdminConfigJson,
   getCountdownParts,
+  loadUnifiedAdminStore,
   sanitizeSerialPrefix,
   type DailyMysteryState,
   type ParkVisitorRecord,
@@ -680,12 +681,14 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   const handleApplyJsonImport = () => {
     const res = onImportAdminConfig(importJsonText);
     if (res.ok) {
+      const latest = loadUnifiedAdminStore();
+      setDraftCountdown(latest.countdown);
+      setDraftCinema(latest.cinema);
+      setDraftGreeting(latest.creatorGreeting);
+      setDraftVrGift(latest.vrGift);
+      setExactCoinInput(String(latest.economy.coinsBalance));
       setImportFeedback({ ok: true, msg: 'Imported & synced all settings!' });
       setImportJsonText('');
-      // Re-sync drafts after parent state updates on next tick
-      window.setTimeout(() => {
-        wasOpenRef.current = false;
-      }, 0);
     } else {
       setImportFeedback({ ok: false, msg: res.error || 'Invalid JSON backup.' });
     }

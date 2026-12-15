@@ -46,8 +46,13 @@ jobs:
           test -f ./dist/song.mp3
           test -f ./dist/manifest.json
           test -f ./dist/sw.js
+          ls ./dist/assets/*.js >/dev/null
           if grep -q 'src/main\.tsx' ./dist/index.html; then
             echo "Error: built dist/index.html still references src/main.tsx"
+            exit 1
+          fi
+          if grep -qE '(src|href)="/' ./dist/index.html; then
+            echo "Error: built dist/index.html contains non-relative root / URLs"
             exit 1
           fi
 
