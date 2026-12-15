@@ -405,8 +405,8 @@ export const ParkPreviewArtwork: React.FC = () => {
         </svg>
 
         {/* Measured Contrast Scrim Caption */}
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#050814]/95 via-[#050814]/65 to-transparent px-4 sm:px-5 pt-10 pb-3.5">
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#050814]/95 via-[#050814]/65 to-transparent px-3.5 sm:px-5 pt-8 pb-3 sm:pb-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 text-[11px] sm:text-xs">
             <span className="font-medium text-[#f8fafc]">
               Centerpiece Tree Plaza &amp; South Promenade
             </span>

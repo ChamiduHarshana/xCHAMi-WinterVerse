@@ -4,9 +4,13 @@ import { usePWAInstall } from '../park/usePWAInstall';
 
 interface PWAInstallButtonProps {
   variant?: 'pill' | 'menu';
+  className?: string;
 }
 
-export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant = 'pill' }) => {
+export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
+  variant = 'pill',
+  className = '',
+}) => {
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
   const [showIOSGuide, setShowIOSGuide] = useState(false);
 
@@ -32,7 +36,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant = 'p
         <button
           type="button"
           onClick={handleClick}
-          className="rf-control-btn flex min-h-[42px] items-center justify-between rounded-[14px] px-3 py-2 text-xs text-[#e0f2fe] w-full"
+          className={`rf-control-btn flex min-h-[42px] items-center justify-between rounded-[14px] px-3 py-2 text-xs text-[#e0f2fe] w-full ${className}`}
         >
           <span className="inline-flex items-center gap-2">
             <Smartphone className="h-3.5 w-3.5 text-[#7dd3fc]" aria-hidden="true" />
@@ -45,10 +49,10 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant = 'p
           type="button"
           onClick={handleClick}
           title={isIOS ? 'Add Christmas Park VR to iPhone/iPad Home Screen' : 'Install Christmas Park VR App'}
-          className="rf-control-btn inline-flex min-h-[38px] items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium text-[#e0f2fe] whitespace-nowrap shrink-0"
+          className={`rf-control-btn inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-medium text-[#e0f2fe] whitespace-nowrap shrink-0 ${className}`}
         >
-          <Download className="h-3.5 w-3.5 text-[#fbbf24]" aria-hidden="true" />
-          <span className="hidden sm:inline">{isIOS ? 'Add App' : 'Install App'}</span>
+          <Download className="h-3.5 w-3.5 text-[#fbbf24] shrink-0" aria-hidden="true" />
+          <span className="truncate">{isIOS ? 'Add App' : 'Install App'}</span>
         </button>
       )}
 
