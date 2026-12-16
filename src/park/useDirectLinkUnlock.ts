@@ -14,6 +14,8 @@ export type DirectLinkVerificationPhase = 'idle' | 'awaiting_return' | 'verifyin
 
 export interface UseDirectLinkUnlockOptions {
   directLinkAdUrl: string;
+  directLinkAdUrl2?: string;
+  directLinkAdUrl3?: string;
   activeOnLanding?: boolean;
   onStepCredited?: (adsCompleted: number, unlocked: boolean, message: string) => void;
 }
@@ -22,6 +24,8 @@ const VERIFICATION_DURATION_MS = 5000;
 
 export function useDirectLinkUnlock({
   directLinkAdUrl,
+  directLinkAdUrl2 = '',
+  directLinkAdUrl3 = '',
   activeOnLanding = true,
   onStepCredited,
 }: UseDirectLinkUnlockOptions) {
@@ -53,10 +57,19 @@ export function useDirectLinkUnlock({
   const leftWhilePendingRef = useRef(false);
   const completingRef = useRef(false);
 
-  const safeDirectLinkUrl = useMemo(
-    () => sanitizeDirectLinkAdUrl(directLinkAdUrl),
-    [directLinkAdUrl],
+  const safeDirectLinkUrls = useMemo<[string, string, string]>(
+    () => [
+      sanitizeDirectLinkAdUrl(directLinkAdUrl),
+      sanitizeDirectLinkAdUrl(directLinkAdUrl2),
+      sanitizeDirectLinkAdUrl(directLinkAdUrl3),
+    ],
+    [directLinkAdUrl, directLinkAdUrl2, directLinkAdUrl3],
   );
+
+  const activeStepIndex = Math.min(2, Math.max(0, progress.adsCompleted));
+  const safeDirectLinkUrl =
+    safeDirectLinkUrls[activeStepIndex] || safeDirectLinkUrls.find(Boolean) || '';
+  const homeAdDirectLinkUrl = safeDirectLinkUrls.find(Boolean) || '';
 
   useEffect(() => {
     if (safeDirectLinkUrl) {
@@ -298,6 +311,8 @@ export function useDirectLinkUnlock({
   return {
     progress: progress || DEFAULT_DIRECT_LINK_PROGRESS,
     safeDirectLinkUrl,
+    safeDirectLinkUrls,
+    homeAdDirectLinkUrl,
     verificationPhase,
     countdownSec,
     countdownProgress,

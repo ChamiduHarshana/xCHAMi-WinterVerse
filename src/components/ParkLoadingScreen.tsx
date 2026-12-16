@@ -73,7 +73,7 @@ export const ParkLoadingScreen: React.FC<ParkLoadingScreenProps> = ({
     useWinterversePreferences();
 
   const resolvedDurationMs =
-    durationMs ?? (mode === 'boot' ? 10000 : isReturnVisit ? 1400 : 3200);
+    durationMs ?? (mode === 'boot' ? 5000 : isReturnVisit ? 1400 : 3200);
 
   const [progress, setProgress] = useState(0);
   const [fadingOut, setFadingOut] = useState(false);
@@ -91,7 +91,7 @@ export const ParkLoadingScreen: React.FC<ParkLoadingScreenProps> = ({
   const doneTriggeredRef = useRef(false);
   const finishTimerRef = useRef<number | null>(null);
 
-  // Coordinated ~10s (boot) or park-entry progress timer with visibilitychange pause/resume
+  // Coordinated ~5s (boot) or park-entry progress timer with visibilitychange pause/resume
   useEffect(() => {
     doneTriggeredRef.current = false;
     let activeElapsedMs = 0;
@@ -123,7 +123,7 @@ export const ParkLoadingScreen: React.FC<ParkLoadingScreenProps> = ({
       if (isDocHidden || doneTriggeredRef.current) return;
       activeElapsedMs += dt;
 
-      if (activeElapsedMs >= (mode === 'boot' ? 3500 : 1200)) {
+      if (activeElapsedMs >= (mode === 'boot' ? 2200 : 1200)) {
         setShowSkipBtn(true);
       }
 

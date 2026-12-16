@@ -1362,6 +1362,67 @@ export function buildCinemaTheaterHall(
   cocoaSteam2.position.set(0.11, 0.96, 0.05);
   cocoaSteam2.scale.set(0.18, 0.18, 1);
 
+  // Cozy Frosted Mini Lantern beside Cocoa & Popcorn on Side Table
+  const miniLanternGroup = new THREE.Group();
+  miniLanternGroup.position.set(0.01, 0.62, -0.14);
+  const miniLanternBase = new THREE.Mesh(
+    trackGeo(new THREE.CylinderGeometry(0.046, 0.052, 0.025, 10)),
+    goldMetalMat,
+  );
+  const miniLanternGlassMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0xfef3c7,
+      emissive: 0xfbbf24,
+      emissiveIntensity: 1.05,
+      roughness: 0.2,
+    }),
+  );
+  const miniLanternGlass = new THREE.Mesh(
+    trackGeo(new THREE.CylinderGeometry(0.036, 0.036, 0.09, 10)),
+    miniLanternGlassMat,
+  );
+  miniLanternGlass.position.y = 0.058;
+  const miniLanternCap = new THREE.Mesh(
+    trackGeo(new THREE.ConeGeometry(0.05, 0.036, 10)),
+    goldMetalMat,
+  );
+  miniLanternCap.position.y = 0.12;
+  const miniLanternHalo = new THREE.Sprite(
+    trackMat(
+      new THREE.SpriteMaterial({
+        map: textures.glowHaloSprite,
+        color: 0xfef08a,
+        transparent: true,
+        opacity: 0.42,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      }),
+    ),
+  );
+  miniLanternHalo.position.set(0, 0.06, 0);
+  miniLanternHalo.scale.set(0.55, 0.55, 1);
+  miniLanternGroup.add(miniLanternBase, miniLanternGlass, miniLanternCap, miniLanternHalo);
+
+  // Cozy Velvet Throw Pillow on Active Seat
+  const seatPillowMesh = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(0.32, 0.24, 0.1)),
+    trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xbe123c,
+        emissive: 0x4c0519,
+        emissiveIntensity: 0.22,
+        roughness: 0.72,
+      }),
+    ),
+  );
+  seatPillowMesh.position.set(
+    activeInitialSeat.x - 0.2,
+    activeInitialSeat.floorY + 0.64,
+    activeInitialSeat.z - 0.12,
+  );
+  seatPillowMesh.rotation.set(-0.24, 0.22, 0.14);
+  root.add(seatPillowMesh);
+
   const snackHitMesh = new THREE.Mesh(
     trackGeo(new THREE.CylinderGeometry(0.28, 0.28, 0.5, 10)),
     hitboxMat,
@@ -1380,6 +1441,7 @@ export function buildCinemaTheaterHall(
     cocoaMugGroup,
     cocoaSteam1,
     cocoaSteam2,
+    miniLanternGroup,
     snackHitMesh,
   );
 
@@ -2225,6 +2287,11 @@ export function buildCinemaTheaterHall(
     seatSignPlane.position.set(seat.x, seat.floorY + 1.65, seat.z + 0.36);
     const traySide = seat.x < 0 ? -0.78 : 0.78;
     snackTrayGroup.position.set(seat.x + traySide, seat.floorY, seat.z - 0.18);
+    seatPillowMesh.position.set(
+      seat.x + (seat.x < 0 ? 0.2 : -0.2),
+      seat.floorY + 0.64,
+      seat.z - 0.12,
+    );
 
     for (let i = 0; i < OPEN_SEATS.length; i++) {
       const meshes = openSeatMeshes[i];
@@ -2575,10 +2642,23 @@ export function buildCinemaTheaterHall(
       }
     }
 
-    screenAmbientLight.intensity =
-      currentStage === 'watching'
-        ? 3.8 + (reducedMotion ? 0 : Math.sin(elapsed * 3.0) * 0.35)
-        : 2.2;
+    // Dynamic screen-reactive ambient bounce glow + cozy seat lantern pulse
+    if (currentStage === 'watching' && !reducedMotion) {
+      const waveA = 0.5 + 0.5 * Math.sin(elapsed * 0.72);
+      const waveB = 0.5 + 0.5 * Math.cos(elapsed * 1.15);
+      screenAmbientLight.color.setRGB(
+        0.54 + waveA * 0.36,
+        0.66 + waveB * 0.22,
+        0.88 - waveA * 0.2,
+      );
+      screenAmbientLight.intensity =
+        4.1 + Math.sin(elapsed * 2.6) * 0.45 + Math.cos(elapsed * 4.1) * 0.2;
+      miniLanternGlassMat.emissiveIntensity = 0.85 + Math.sin(elapsed * 3.8) * 0.14;
+    } else {
+      screenAmbientLight.color.setHex(0x93c5fd);
+      screenAmbientLight.intensity = currentStage === 'watching' ? 3.8 : 2.2;
+      miniLanternGlassMat.emissiveIntensity = 1.05;
+    }
     screenAmbientLight.visible = screenAmbientLight.intensity > 0.02;
 
     // Auto transition seated_loading -> watching after configured mini loading beat

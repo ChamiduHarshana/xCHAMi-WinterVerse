@@ -341,17 +341,31 @@ export function buildSantaSleigh(
     colliders.push(groundCollider);
   }
 
-  // Shimmering Golden Stardust Trail behind Santa's Sleigh
+  // Shimmering Golden + Cyan Stardust Ribbon Trail behind Santa's Sleigh
   const trailCount = 72;
   const trailPos = new Float32Array(trailCount * 3);
+  const trailColors = new Float32Array(trailCount * 3);
+  const goldTrailCol = new THREE.Color(0xffd166);
+  const cyanTrailCol = new THREE.Color(0x67e8f9);
+  for (let i = 0; i < trailCount; i++) {
+    const fade = 1 - (i / trailCount) * 0.52;
+    const mix = 0.5 + 0.5 * Math.sin(i * 0.42);
+    const r = THREE.MathUtils.lerp(goldTrailCol.r, cyanTrailCol.r, mix) * fade;
+    const g = THREE.MathUtils.lerp(goldTrailCol.g, cyanTrailCol.g, mix) * fade;
+    const b = THREE.MathUtils.lerp(goldTrailCol.b, cyanTrailCol.b, mix) * fade;
+    trailColors[i * 3] = r;
+    trailColors[i * 3 + 1] = g;
+    trailColors[i * 3 + 2] = b;
+  }
   const trailGeo = new THREE.BufferGeometry();
   trailGeo.setAttribute('position', new THREE.BufferAttribute(trailPos, 3));
+  trailGeo.setAttribute('color', new THREE.BufferAttribute(trailColors, 3));
   const trailMat = new THREE.PointsMaterial({
-    size: 0.45,
-    color: 0xfef08a,
+    size: 0.52,
+    vertexColors: true,
     map: textures.snowflakeSprite,
     transparent: true,
-    opacity: 0.85,
+    opacity: 0.9,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
   });
@@ -949,26 +963,37 @@ export function buildSantaSleigh(
       }
     }
 
-    // Shift stardust trail samples when airborne; softly settle when landed
+    // Shift glowing golden+cyan stardust ribbon samples with gentle wind flutter
     trailWriteTimer += delta;
-    if (trailWriteTimer >= (reducedMotion ? 0.14 : 0.045)) {
+    if (trailWriteTimer >= (reducedMotion ? 0.14 : 0.04)) {
       trailWriteTimer = 0;
       const attr = trailGeo.attributes.position as THREE.BufferAttribute;
       const arr = attr.array as Float32Array;
+      const tourActive = rideStage !== 'idle';
+      const spreadScale = tourActive ? 0.46 : 0.34;
       for (let i = trailCount - 1; i > 0; i--) {
-        arr[i * 3] = arr[(i - 1) * 3];
-        arr[i * 3 + 1] = arr[(i - 1) * 3 + 1] - 0.018;
+        const wave = reducedMotion ? 0 : Math.sin(elapsed * 3.1 + i * 0.34) * 0.016;
+        arr[i * 3] = arr[(i - 1) * 3] + wave;
+        arr[i * 3 + 1] = arr[(i - 1) * 3 + 1] - (tourActive ? 0.012 : 0.018);
         arr[i * 3 + 2] = arr[(i - 1) * 3 + 2];
       }
-      arr[0] = _pos.x + (Math.random() - 0.5) * 0.35;
+      arr[0] = _pos.x + (Math.random() - 0.5) * spreadScale;
       arr[1] = _pos.y + 0.55 + (Math.random() - 0.5) * 0.25;
-      arr[2] = _pos.z + (Math.random() - 0.5) * 0.35;
+      arr[2] = _pos.z + (Math.random() - 0.5) * spreadScale;
       attr.needsUpdate = true;
     }
-    trailMat.size = magicSwoopTimer > 0 ? 0.68 : 0.45;
+    const isTouringNow = rideStage !== 'idle';
+    const targetTrailSize = magicSwoopTimer > 0 ? 0.78 : isTouringNow ? 0.62 : 0.5;
+    trailMat.size = THREE.MathUtils.damp(trailMat.size, targetTrailSize, 4.5, dt);
     trailMat.opacity = THREE.MathUtils.damp(
       trailMat.opacity,
-      magicSwoopTimer > 0 ? 1.0 : rideStage === 'idle' && phase === 'landed' ? 0.28 : 0.88,
+      magicSwoopTimer > 0
+        ? 1.0
+        : rideStage === 'idle' && phase === 'landed'
+          ? 0.3
+          : isTouringNow
+            ? 0.96
+            : 0.88,
       3.5,
       dt,
     );

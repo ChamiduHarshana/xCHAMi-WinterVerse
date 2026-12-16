@@ -47,7 +47,7 @@ export function buildInteractiveExtras(
   interactiveObjects: THREE.Object3D[],
   maxAnisotropy: number,
   spawnSparkleBurst: (pos: THREE.Vector3, colorHex: number) => void,
-  onSnowballTargetHit: (targetLabel: string, points: number, hitPos: THREE.Vector3) => void,
+  onSnowballTargetHit: (targetLabel: string, hitPos: THREE.Vector3) => void,
 ): InteractiveExtrasHandle {
   const geometries: THREE.BufferGeometry[] = [];
   const materials: THREE.Material[] = [];
@@ -307,7 +307,6 @@ export function buildInteractiveExtras(
     pivot: THREE.Group;
     hitMesh: THREE.Mesh;
     label: string;
-    points: number;
     baseX: number;
     baseY: number;
     phase: number;
@@ -315,10 +314,10 @@ export function buildInteractiveExtras(
     worldPos: THREE.Vector3;
   }
   const targets: SnowballTargetSlot[] = [];
-  const targetConfigs: { x: number; y: number; label: string; points: number; phase: number }[] = [
-    { x: -1.4, y: 2.05, label: 'Left Holiday Bell', points: 10, phase: 0.2 },
-    { x: 0, y: 2.32, label: 'Golden Star Bullseye', points: 25, phase: 1.4 },
-    { x: 1.4, y: 2.05, label: 'Right Holiday Bell', points: 10, phase: 2.6 },
+  const targetConfigs: { x: number; y: number; label: string; phase: number }[] = [
+    { x: -1.4, y: 2.05, label: 'Left Holiday Bell', phase: 0.2 },
+    { x: 0, y: 2.32, label: 'Golden Star Bell', phase: 1.4 },
+    { x: 1.4, y: 2.05, label: 'Right Holiday Bell', phase: 2.6 },
   ];
 
   targetConfigs.forEach((cfg) => {
@@ -348,7 +347,6 @@ export function buildInteractiveExtras(
       pivot,
       hitMesh,
       label: cfg.label,
-      points: cfg.points,
       baseX: cfg.x,
       baseY: cfg.y,
       phase: cfg.phase,
@@ -729,19 +727,20 @@ export function buildInteractiveExtras(
       sb.pos.addScaledVector(sb.vel, dt);
       sb.mesh.position.copy(sb.pos);
 
-      // Check festive targets
+      // Check hanging bells for dual ice-blue + golden shimmer bursts
       let hit = false;
       for (let t = 0; t < targets.length; t++) {
         const tgt = targets[t];
         if (sb.pos.distanceToSquared(tgt.worldPos) <= 0.42) {
-          tgt.hitSpin = 1.45;
-          spawnSparkleBurst(tgt.worldPos, 0xfbbf24);
-          onSnowballTargetHit(tgt.label, tgt.points, tgt.worldPos);
+          tgt.hitSpin = 1.65;
+          spawnSparkleBurst(tgt.worldPos, 0xffd166);
+          spawnSparkleBurst(sb.pos, 0x67e8f9);
+          onSnowballTargetHit(tgt.label, tgt.worldPos);
           hit = true;
           break;
         }
       }
-      // Check snowmen bonus hits
+      // Check snowmen for crisp ice-blue sparkle puff
       if (!hit) {
         for (let s = 0; s < SNOWMAN_TARGETS.length; s++) {
           const [sx, sz] = SNOWMAN_TARGETS[s];
@@ -749,7 +748,8 @@ export function buildInteractiveExtras(
           const dz = sb.pos.z - sz;
           if (dx * dx + dz * dz <= 0.56 && sb.pos.y >= 0.25 && sb.pos.y <= 1.85) {
             spawnSparkleBurst(sb.pos, 0x7dd3fc);
-            onSnowballTargetHit('Park Snowman', 5, sb.pos);
+            spawnSparkleBurst(sb.pos, 0xffd166);
+            onSnowballTargetHit('Park Snowman', sb.pos);
             hit = true;
             break;
           }

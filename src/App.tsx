@@ -26,9 +26,11 @@ import {
   SKY_MOOD_OPTIONS,
   TELEPORT_SPOTS,
   TOTAL_CANDY_CANES,
+  WEATHER_MODE_OPTIONS,
   type ActivityToast,
   type AdminSceneJumpTarget,
   type AdminWorldOverrides,
+  type CameraHeightMode,
   type CharacterPersona,
   type CinemaExperienceStage,
   type CinemaReactionKind,
@@ -46,10 +48,12 @@ import {
   type ParkGreeting,
   type ParkRadarSnapshot,
   type ParkTelemetry,
+  type ParkWeatherMode,
   type ParkWish,
   type PassportStampId,
   type PassportState,
   type ResolvedQualityTier,
+  type ScreenVignetteTint,
   type SkyAmbience,
   type SleighRideStage,
   type TeleportSpot,
@@ -64,6 +68,7 @@ import {
   applyFetchedGlobalConfig,
   fetchGlobalConfigWithFallback,
 } from './park/globalConfigSync';
+import { parseWatchPartyHash } from './park/watchPartyHash';
 import { useDirectLinkUnlock } from './park/useDirectLinkUnlock';
 import { useLocalSong } from './park/useLocalSong';
 import { useMicBreath } from './park/useMicBreath';
@@ -143,6 +148,51 @@ type ViewStage = 'countdown' | 'login' | 'landing' | 'loading' | 'park';
 
 const TOTAL_GIFTS = 5;
 const WISHES_STORAGE_KEY = 'rainyfocus_park_wishes_v1';
+const WEATHER_STORAGE_KEY = 'xchami_winterverse_weather_v1';
+const CAMERA_HEIGHT_STORAGE_KEY = 'xchami_winterverse_cam_height_v1';
+const VIGNETTE_STORAGE_KEY = 'xchami_winterverse_vignette_v1';
+
+function loadStoredWeatherMode(): ParkWeatherMode {
+  if (typeof window === 'undefined') return 'light_snow';
+  try {
+    const raw = window.localStorage.getItem(WEATHER_STORAGE_KEY);
+    if (raw === 'light_snow' || raw === 'blizzard' || raw === 'calm_night') return raw;
+  } catch {
+    // Ignore storage read errors
+  }
+  return 'light_snow';
+}
+
+function loadStoredCameraHeightMode(): CameraHeightMode {
+  if (typeof window === 'undefined') return 'walk';
+  try {
+    const raw = window.localStorage.getItem(CAMERA_HEIGHT_STORAGE_KEY);
+    if (raw === 'walk' || raw === 'float') return raw;
+  } catch {
+    // Ignore storage read errors
+  }
+  return 'walk';
+}
+
+function loadStoredVignetteTint(): ScreenVignetteTint {
+  if (typeof window === 'undefined') return 'auto';
+  try {
+    const raw = window.localStorage.getItem(VIGNETTE_STORAGE_KEY);
+    if (
+      raw === 'auto' ||
+      raw === 'gel' ||
+      raw === 'frost' ||
+      raw === 'amber' ||
+      raw === 'aurora' ||
+      raw === 'off'
+    ) {
+      return raw;
+    }
+  } catch {
+    // Ignore storage read errors
+  }
+  return 'auto';
+}
 
 function sanitizeHexAccent(raw: string | null): string | undefined {
   if (!raw) return undefined;
@@ -287,6 +337,14 @@ export default function App() {
   const [ambiencePreset, setAmbiencePreset] = useState<ParkAmbiencePreset>(
     initialAdminStore.world.ambiencePreset,
   );
+  const [weatherMode, setWeatherMode] = useState<ParkWeatherMode>(() => loadStoredWeatherMode());
+  const [cameraHeightMode, setCameraHeightMode] = useState<CameraHeightMode>(() =>
+    loadStoredCameraHeightMode(),
+  );
+  const [vignetteTint, setVignetteTint] = useState<ScreenVignetteTint>(() =>
+    loadStoredVignetteTint(),
+  );
+  const [hasTossedSnowball, setHasTossedSnowball] = useState(false);
   const [qualityMode, setQualityMode] = useState<GraphicsQualityMode>(
     initialAdminStore.world.qualityMode,
   );
@@ -528,8 +586,6 @@ export default function App() {
     mysteryGiftOpenedToday: false,
     mysteryPerkActive: false,
     nearSnowballGame: false,
-    snowballScore: 0,
-    snowballBestScore: 0,
     nearWishWall: false,
     nearReindeerFeed: false,
     treatsFedCount: 0,
@@ -617,6 +673,8 @@ export default function App() {
 
   const directLink = useDirectLinkUnlock({
     directLinkAdUrl: directLinkConfig.directLinkAdUrl,
+    directLinkAdUrl2: directLinkConfig.directLinkAdUrl2,
+    directLinkAdUrl3: directLinkConfig.directLinkAdUrl3,
     activeOnLanding: !isBootLoading && viewStage === 'landing',
     onStepCredited: (_ads, unlocked, message) => {
       showActivityToast(
@@ -1063,8 +1121,8 @@ export default function App() {
       setDirectLinkConfig(saved);
       syncAdminSavedTimestamp();
       showActivityToast(
-        saved.directLinkAdUrl
-          ? 'Direct Link Ad URL & 3-Step Gate saved!'
+        saved.directLinkAdUrl || saved.directLinkAdUrl2 || saved.directLinkAdUrl3
+          ? 'Direct Link URLs (1–3) & 3-Step Gate saved!'
           : 'Direct Link Gate settings saved.',
         2800,
       );
@@ -1698,12 +1756,10 @@ export default function App() {
     [showActivityToast],
   );
 
-  const handleSnowballScored = useCallback(
-    (targetLabel: string, points: number, totalScore: number, bestScore: number) => {
-      showActivityToast(
-        `${targetLabel}! +${points} pts · Score ${totalScore} (Best ${bestScore})`,
-        2600,
-      );
+  const handleSnowballBurst = useCallback(
+    (targetLabel: string) => {
+      setHasTossedSnowball(true);
+      showActivityToast(`${targetLabel} sparkled with winter magic!`, 2400);
     },
     [showActivityToast],
   );
@@ -1781,6 +1837,37 @@ export default function App() {
     showActivityToast('Swirling snow flurry inside the crystal dome!', 2200);
   }, [showActivityToast]);
 
+  const handleToggleCameraHeightMode = useCallback(() => {
+    setCameraHeightMode((prev) => {
+      const next: CameraHeightMode = prev === 'walk' ? 'float' : 'walk';
+      try {
+        window.localStorage.setItem(CAMERA_HEIGHT_STORAGE_KEY, next);
+      } catch {
+        // Ignore storage write errors
+      }
+      showActivityToast(
+        next === 'float'
+          ? 'Float View active — gliding above the expanded 3D Park!'
+          : 'Walk View restored — strolling on snow!',
+        2400,
+      );
+      return next;
+    });
+  }, [showActivityToast]);
+
+  const handleSelectVignetteTint = useCallback(
+    (next: ScreenVignetteTint) => {
+      setVignetteTint(next);
+      try {
+        window.localStorage.setItem(VIGNETTE_STORAGE_KEY, next);
+      } catch {
+        // Ignore storage write errors
+      }
+      showActivityToast(`Edge vignette tint: ${next.toUpperCase()}`, 2000);
+    },
+    [showActivityToast],
+  );
+
   const handleAdvanceOnboarding = useCallback(() => {
     setOnboardingStep((prev) => {
       if (prev >= 2) {
@@ -1839,6 +1926,22 @@ export default function App() {
             ? 'Festive Ambience: bright lights & brisk snowfall'
             : 'Quiet Ambience: calm moonlight & soft snow';
       showActivityToast(label, 2500);
+    },
+    [showActivityToast],
+  );
+
+  const handleSelectWeatherMode = useCallback(
+    (mode: ParkWeatherMode) => {
+      setWeatherMode(mode);
+      if (typeof window !== 'undefined') {
+        try {
+          window.localStorage.setItem(WEATHER_STORAGE_KEY, mode);
+        } catch {
+          // Ignore storage write errors
+        }
+      }
+      const opt = WEATHER_MODE_OPTIONS.find((item) => item.id === mode);
+      showActivityToast(`Weather Intensity: ${opt?.label || mode}`, 2400);
     },
     [showActivityToast],
   );
@@ -2208,7 +2311,7 @@ export default function App() {
   useEffect(() => {
     if (!isExploring || viewStage !== 'park') return;
     if (telemetry.onIceRink) grantStamp('ice-rink');
-    if (telemetry.nearSnowballGame || (telemetry.snowballScore ?? 0) > 0) grantStamp('snowball-toss');
+    if (telemetry.nearSnowballGame || hasTossedSnowball) grantStamp('snowball-toss');
     if (telemetry.nearWishWall || isWishModalOpen) grantStamp('wish-wall');
     if (telemetry.nearPostOffice || isPostOfficeOpen) grantStamp('post-office');
     if (telemetry.nearClockTower || telemetry.clockCelebrating) grantStamp('clock-tower');
@@ -2220,7 +2323,7 @@ export default function App() {
     viewStage,
     telemetry.onIceRink,
     telemetry.nearSnowballGame,
-    telemetry.snowballScore,
+    hasTossedSnowball,
     telemetry.nearWishWall,
     telemetry.nearPostOffice,
     telemetry.nearClockTower,
@@ -2559,6 +2662,28 @@ export default function App() {
     },
     [viewStage, song, movieTicket, cinemaConfig.movies],
   );
+
+  // Sync #watchparty=... hash link (movie slot & seat preset) on mount and hashchange
+  useEffect(() => {
+    const syncWatchParty = () => {
+      const wp = parseWatchPartyHash();
+      if (!wp) return;
+      const synced = setActiveCinemaMovie(wp.movieIndex);
+      setCinemaConfig(synced);
+      if (!pendingDeepLinkRef.current) {
+        pendingDeepLinkRef.current = { view: 'movie-hall' };
+      }
+      const seatDisplay =
+        wp.seatLabel || (typeof wp.seatIndex === 'number' ? `#${wp.seatIndex + 1}` : 'VIP');
+      showActivityToast(
+        `Watch Party synced: Movie #${wp.movieIndex + 1} · Seat ${seatDisplay}`,
+        3400,
+      );
+    };
+    syncWatchParty();
+    window.addEventListener('hashchange', syncWatchParty);
+    return () => window.removeEventListener('hashchange', syncWatchParty);
+  }, [showActivityToast]);
 
   // Apply shareable deep-link target once unlocked to the landing page
   useEffect(() => {
@@ -2964,12 +3089,13 @@ export default function App() {
               }
               retroWireframe={retroWireframe}
               quietMode={quietMode}
-              skyAdEnabled={directLinkConfig.skyAdEnabled}
-              skyAdDirectLinkUrl={directLinkConfig.skyAdDirectLinkUrl}
-              skyAdBannerHtml={directLinkConfig.skyAdBannerHtml}
-              pointerLocked={pointerLocked}
+              postalBoardEnabled={directLinkConfig.postalBoardEnabled}
+              postalBoardImageUrl={directLinkConfig.postalBoardImageUrl}
+              postalBoardDirectLinkUrl={directLinkConfig.postalBoardDirectLinkUrl}
+              cameraHeightMode={cameraHeightMode}
               skyAmbience={skyAmbience}
               ambiencePreset={ambiencePreset}
+              weatherMode={weatherMode}
               qualityMode={qualityMode}
               sfxEnabled={sfxEnabled && !quietMode}
               sfxVolume={song.volumePct / 100}
@@ -3036,10 +3162,16 @@ export default function App() {
               onSkyStarCollected={handleSkyStarCollected}
               onTreeStarCrowned={handleTreeStarCrowned}
               onMysteryGiftOpened={handleMysteryGiftOpened}
-              onSnowballScored={handleSnowballScored}
+              onSnowballBurst={handleSnowballBurst}
               onReindeerFed={handleReindeerFed}
               onWishWallSelected={handleWishWallSelected}
               onPostOfficeSelected={() => setIsPostOfficeOpen(true)}
+              onPostalBoardSelected={({ hasUrl }) =>
+                showActivityToast(
+                  t(hasUrl ? 'postalBoardOpenedToast' : 'postalBoardStandbyToast'),
+                  2800,
+                )
+              }
               onNiceScanned={handleNiceScanned}
               onCandyCollected={handleCandyCollected}
               onSteppingStoneChimed={handleSteppingStoneChimed}
@@ -3134,6 +3266,7 @@ export default function App() {
             radarData={radarData}
             skyAmbience={skyAmbience}
             ambiencePreset={ambiencePreset}
+            weatherMode={weatherMode}
             qualityMode={qualityMode}
             resolvedQuality={resolvedQuality}
             fps={fps}
@@ -3168,6 +3301,7 @@ export default function App() {
             onToggleSkyAmbience={handleToggleSkyAmbience}
             onSelectSkyAmbience={handleSelectSkyAmbience}
             onSelectAmbiencePreset={handleSelectAmbiencePreset}
+            onSelectWeatherMode={handleSelectWeatherMode}
             onSelectQualityMode={handleSelectQualityMode}
             onTeleport={handleTeleport}
             onOpenSecretDoor={() => setOpenDoorTrigger((c) => c + 1)}
@@ -3274,6 +3408,10 @@ export default function App() {
             onOpenVoiceNote={() => setIsVoiceNoteOpen(true)}
             onCopySceneBookmark={handleCopySceneBookmark}
             onRefreshApp={handleRefreshExperience}
+            cameraHeightMode={cameraHeightMode}
+            onToggleCameraHeightMode={handleToggleCameraHeightMode}
+            vignetteTint={vignetteTint}
+            onSelectVignetteTint={handleSelectVignetteTint}
           />
         )}
 
@@ -3281,7 +3419,7 @@ export default function App() {
           <ParkLoadingScreen
             key={`boot-${bootCycleKey}`}
             mode="boot"
-            durationMs={10000}
+            durationMs={5000}
             sceneReady={true}
             personaName={persona.displayName}
             visitorName={visitorName}
@@ -3333,6 +3471,8 @@ export default function App() {
             directLinkConfig={directLinkConfig}
             directLinkProgress={directLink.progress}
             safeDirectLinkUrl={directLink.safeDirectLinkUrl}
+            safeDirectLinkUrls={directLink.safeDirectLinkUrls}
+            homeAdDirectLinkUrl={directLink.homeAdDirectLinkUrl}
             directLinkVerificationPhase={directLink.verificationPhase}
             directLinkCountdownSec={directLink.countdownSec}
             directLinkCountdownProgress={directLink.countdownProgress}

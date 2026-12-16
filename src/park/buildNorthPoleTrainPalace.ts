@@ -697,6 +697,81 @@ export function buildNorthPoleTrainPalace(
   cabinSmokePoints.frustumCulled = false;
   trackAndForestGroup.add(cabinSmokePoints);
 
+  // Festive Illuminated Train Tunnels / Archways straddling rideCurve (#6)
+  const tunnelPillarGeo = new THREE.BoxGeometry(0.95, 4.3, 1.35);
+  const tunnelArchGeo = new THREE.TorusGeometry(2.75, 0.42, 8, 20, Math.PI);
+  const tunnelVaultGeo = new THREE.CylinderGeometry(2.92, 2.92, 11.5, 16, 1, true, 0, Math.PI);
+  tunnelVaultGeo.rotateZ(Math.PI / 2);
+  tunnelVaultGeo.rotateY(Math.PI / 2);
+  const tunnelRibGeo = new THREE.TorusGeometry(2.86, 0.22, 6, 16, Math.PI);
+  const tunnelGarlandGeo = new THREE.TorusGeometry(2.62, 0.14, 6, 18, Math.PI);
+  const tunnelOrbGeo = new THREE.SphereGeometry(0.16, 8, 6);
+  const tunnelVaultMat = new THREE.MeshStandardMaterial({
+    map: textures.castleStoneAlbedo,
+    color: 0x334155,
+    roughness: 0.88,
+    side: THREE.DoubleSide,
+  });
+  const tunnelGarlandMat = new THREE.MeshStandardMaterial({
+    color: 0x0f513d,
+    roughness: 0.8,
+  });
+  geometries.push(
+    tunnelPillarGeo,
+    tunnelArchGeo,
+    tunnelVaultGeo,
+    tunnelRibGeo,
+    tunnelGarlandGeo,
+    tunnelOrbGeo,
+  );
+  materials.push(tunnelVaultMat, tunnelGarlandMat);
+
+  for (const tunnelU of [0.24, 0.72]) {
+    rideCurve.getPointAt(tunnelU, _tmpVecA);
+    rideCurve.getTangentAt(tunnelU, _tmpTan).normalize();
+
+    const tGroup = new THREE.Group();
+    tGroup.position.copy(_tmpVecA);
+    tGroup.lookAt(_tmpVecA.x + _tmpTan.x, _tmpVecA.y + _tmpTan.y, _tmpVecA.z + _tmpTan.z);
+
+    // Arched roof stone tunnel barrel
+    const vault = new THREE.Mesh(tunnelVaultGeo, tunnelVaultMat);
+    vault.position.set(0, 2.2, 0);
+    tGroup.add(vault);
+
+    // Entry/exit stone pillars, snow-dusted top arch & hanging warm lanterns (5.5m wide clear span)
+    for (const zOff of [-5.6, 0, 5.6]) {
+      const pL = new THREE.Mesh(tunnelPillarGeo, cabinChimneyMat);
+      pL.position.set(-2.75, 2.15, zOff);
+      const pR = new THREE.Mesh(tunnelPillarGeo, cabinChimneyMat);
+      pR.position.set(2.75, 2.15, zOff);
+      tGroup.add(pL, pR);
+
+      const arch = new THREE.Mesh(
+        Math.abs(zOff) > 1 ? tunnelArchGeo : tunnelRibGeo,
+        Math.abs(zOff) > 1 ? fSnowMat : cabinDeckMat,
+      );
+      arch.position.set(0, 3.15, zOff);
+      tGroup.add(arch);
+
+      if (Math.abs(zOff) > 1) {
+        const garland = new THREE.Mesh(tunnelGarlandGeo, tunnelGarlandMat);
+        garland.position.set(0, 3.1, zOff + (zOff > 0 ? 0.3 : -0.3));
+        tGroup.add(garland);
+      }
+
+      const orbL = new THREE.Mesh(tunnelOrbGeo, postOrbMat);
+      orbL.position.set(-2.28, 3.55, zOff);
+      const orbR = new THREE.Mesh(tunnelOrbGeo, postOrbMat);
+      orbR.position.set(2.28, 3.55, zOff);
+      const orbTop = new THREE.Mesh(tunnelOrbGeo, postOrbMat);
+      orbTop.position.set(0, 5.45, zOff);
+      tGroup.add(orbL, orbR, orbTop);
+    }
+
+    trackAndForestGroup.add(tGroup);
+  }
+
   // =========================================================================
   // 3. Movie Hall Approach Station Banner & Railway Track End Bumper
   // =========================================================================
@@ -1540,6 +1615,11 @@ export function buildNorthPoleTrainPalace(
       dt,
     );
     coachInteriorLight.visible = coachInteriorLight.intensity > 0.05;
+
+    // Gentle warm window flicker inside the 14 wooden forest cabins (#16)
+    cabinWinMat.emissiveIntensity = reducedMotion
+      ? 1.75
+      : 1.66 + Math.sin(elapsed * 7.8) * 0.14 + Math.cos(elapsed * 12.6) * 0.09;
 
     // Animate chimney smoke wisps rising from all 14 wooden forest cabins
     const showCabinSmoke =

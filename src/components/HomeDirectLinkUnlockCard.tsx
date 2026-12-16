@@ -19,6 +19,7 @@ interface HomeDirectLinkUnlockCardProps {
   progress: DirectLinkUnlockProgress;
   requireUnlockForPark: boolean;
   safeDirectLinkUrl: string;
+  safeDirectLinkUrls?: [string, string, string];
   verificationPhase: DirectLinkVerificationPhase;
   countdownSec: number;
   countdownProgress: number;
@@ -36,6 +37,7 @@ export const HomeDirectLinkUnlockCard: React.FC<HomeDirectLinkUnlockCardProps> =
   progress,
   requireUnlockForPark,
   safeDirectLinkUrl,
+  safeDirectLinkUrls,
   verificationPhase,
   countdownSec,
   countdownProgress,
@@ -276,7 +278,10 @@ export const HomeDirectLinkUnlockCard: React.FC<HomeDirectLinkUnlockCardProps> =
                   >
                     <ExternalLink className="h-4 w-4 shrink-0" aria-hidden="true" />
                     <span>
-                      {t('directLinkBtn')} ({adsDone + 1}/3)
+                      {safeDirectLinkUrls &&
+                      safeDirectLinkUrls.filter(Boolean).length > 1
+                        ? `Direct Link ${adsDone + 1} (${adsDone + 1}/3)`
+                        : `${t('directLinkBtn')} (${adsDone + 1}/3)`}
                     </span>
                   </a>
                 ) : (

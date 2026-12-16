@@ -7,7 +7,6 @@ import { createResilientWebGLRenderer } from './webglHelpers';
 import { buildChristmasParkWorld } from './buildParkWorld';
 import { buildSantaSleigh } from './buildSantaSleigh';
 import { buildFireworksSystem } from './buildFireworks';
-import { SkyAdFrameOverlay } from '../components/SkyAdFrameOverlay';
 import type { CarillonTriggerResult } from './buildHolidayDelights';
 import type { SleighDropHitResult } from './buildSleighDropChallenge';
 import { generateQrMatrix } from './qrCode';
@@ -15,13 +14,13 @@ import { SoundEffectsEngine } from './soundEffects';
 import {
   isMysteryOpenedToday,
   loadLuckyChestRemainingMs,
-  loadSnowballBestScore,
   markDailyMysteryOpened,
-  saveSnowballBestScore,
+  sanitizeDirectLinkAdUrl,
 } from './visitorStorage';
 import type {
   AcousticZoneType,
   AdminSceneJumpTarget,
+  CameraHeightMode,
   CharacterPersona,
   CinemaExperienceStage,
   CinemaMovieSlot,
@@ -36,6 +35,7 @@ import type {
   ParkGreeting,
   ParkRadarSnapshot,
   ParkTelemetry,
+  ParkWeatherMode,
   ParkWish,
   RadarGiftMarker,
   RadarLetterMarker,
@@ -63,6 +63,7 @@ interface ParkVRCanvasProps {
   isPaused?: boolean;
   skyAmbience: SkyAmbience;
   ambiencePreset: ParkAmbiencePreset;
+  weatherMode?: ParkWeatherMode;
   qualityMode?: GraphicsQualityMode;
   sfxEnabled: boolean;
   sfxVolume?: number;
@@ -129,7 +130,7 @@ interface ParkVRCanvasProps {
   onSkyStarCollected?: () => void;
   onTreeStarCrowned?: () => void;
   onMysteryGiftOpened?: (firstTimeToday: boolean) => void;
-  onSnowballScored?: (targetLabel: string, points: number, totalScore: number, bestScore: number) => void;
+  onSnowballBurst?: (targetLabel: string) => void;
   onReindeerFed?: (count: number) => void;
   onWishWallSelected?: () => void;
   onPostOfficeSelected?: () => void;
@@ -219,10 +220,11 @@ interface ParkVRCanvasProps {
   onTicketGateDenied?: () => void;
   retroWireframe?: boolean;
   quietMode?: boolean;
-  skyAdEnabled?: boolean;
-  skyAdDirectLinkUrl?: string;
-  skyAdBannerHtml?: string;
-  pointerLocked?: boolean;
+  postalBoardEnabled?: boolean;
+  postalBoardImageUrl?: string;
+  postalBoardDirectLinkUrl?: string;
+  onPostalBoardSelected?: (info: { hasUrl: boolean; url: string }) => void;
+  cameraHeightMode?: CameraHeightMode;
 }
 
 function isObjectVisibleInHierarchy(obj: THREE.Object3D): boolean {
@@ -240,12 +242,14 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
   isPaused = false,
   retroWireframe = false,
   quietMode = false,
-  skyAdEnabled = true,
-  skyAdDirectLinkUrl = '',
-  skyAdBannerHtml = '',
-  pointerLocked = false,
+  postalBoardEnabled = true,
+  postalBoardImageUrl = '',
+  postalBoardDirectLinkUrl = '',
+  onPostalBoardSelected,
+  cameraHeightMode = 'walk',
   skyAmbience,
   ambiencePreset,
+  weatherMode = 'light_snow',
   qualityMode = 'auto',
   sfxEnabled,
   sfxVolume = 0.5,
@@ -312,7 +316,7 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
   onSkyStarCollected,
   onTreeStarCrowned,
   onMysteryGiftOpened,
-  onSnowballScored,
+  onSnowballBurst,
   onReindeerFed,
   onWishWallSelected,
   onPostOfficeSelected,
@@ -416,6 +420,10 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
   skyAmbienceRef.current = skyAmbience;
   const ambiencePresetRef = useRef(ambiencePreset);
   ambiencePresetRef.current = ambiencePreset;
+  const weatherModeRef = useRef<ParkWeatherMode>(weatherMode);
+  weatherModeRef.current = weatherMode;
+  const cameraHeightModeRef = useRef<CameraHeightMode>(cameraHeightMode);
+  cameraHeightModeRef.current = cameraHeightMode;
   const qualityModeRef = useRef<GraphicsQualityMode>(qualityMode);
   qualityModeRef.current = qualityMode;
   const sfxEnabledRef = useRef(sfxEnabled);
@@ -557,9 +565,12 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
   retroWireframeRef.current = retroWireframe;
   const quietModeRef = useRef(quietMode);
   quietModeRef.current = quietMode;
-  const skyAdFrameRef = useRef<HTMLDivElement | null>(null);
-  const skyAdEnabledRef = useRef(skyAdEnabled);
-  skyAdEnabledRef.current = skyAdEnabled;
+  const postalBoardEnabledRef = useRef(postalBoardEnabled);
+  postalBoardEnabledRef.current = postalBoardEnabled;
+  const postalBoardImageUrlRef = useRef(postalBoardImageUrl);
+  postalBoardImageUrlRef.current = postalBoardImageUrl;
+  const postalBoardDirectLinkUrlRef = useRef(postalBoardDirectLinkUrl);
+  postalBoardDirectLinkUrlRef.current = postalBoardDirectLinkUrl;
 
   const callbacksRef = useRef({
     onSceneReady,
@@ -585,10 +596,11 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
     onSkyStarCollected,
     onTreeStarCrowned,
     onMysteryGiftOpened,
-    onSnowballScored,
+    onSnowballBurst,
     onReindeerFed,
     onWishWallSelected,
     onPostOfficeSelected,
+    onPostalBoardSelected,
     onNiceScanned,
     onCandyCollected,
     onSteppingStoneChimed,
@@ -639,10 +651,11 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
     onSkyStarCollected,
     onTreeStarCrowned,
     onMysteryGiftOpened,
-    onSnowballScored,
+    onSnowballBurst,
     onReindeerFed,
     onWishWallSelected,
     onPostOfficeSelected,
+    onPostalBoardSelected,
     onNiceScanned,
     onCandyCollected,
     onSteppingStoneChimed,
@@ -707,6 +720,7 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
     setVisitorName: (name: string) => void;
     setSkyAmbience: (mode: SkyAmbience) => void;
     setAmbiencePreset: (preset: ParkAmbiencePreset) => void;
+    setWeatherMode: (mode: ParkWeatherMode) => void;
     setQualityMode: (mode: GraphicsQualityMode) => void;
     setSfxEnabled: (enabled: boolean) => void;
     setSfxVolume: (vol01: number) => void;
@@ -763,6 +777,7 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
       crowdLevel?: TheaterCrowdLevel;
       hallAmbience?: TheaterHallAmbience;
     }) => void;
+    setPostalBoardConfig: (enabled: boolean, imageUrl: string, directLinkUrl: string) => void;
   } | null>(null);
 
   useEffect(() => {
@@ -1003,6 +1018,10 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
   useEffect(() => {
     controlActionRef.current?.setAmbiencePreset(ambiencePreset);
   }, [ambiencePreset]);
+
+  useEffect(() => {
+    controlActionRef.current?.setWeatherMode(weatherMode);
+  }, [weatherMode]);
 
   useEffect(() => {
     controlActionRef.current?.setQualityMode(qualityMode);
@@ -1310,6 +1329,14 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
   ]);
 
   useEffect(() => {
+    controlActionRef.current?.setPostalBoardConfig(
+      postalBoardEnabled,
+      postalBoardImageUrl,
+      postalBoardDirectLinkUrl,
+    );
+  }, [postalBoardEnabled, postalBoardImageUrl, postalBoardDirectLinkUrl]);
+
+  useEffect(() => {
     if (retryWebglTrigger !== retryWebglTriggerRef.current) {
       retryWebglTriggerRef.current = retryWebglTrigger;
       setWebglFailed(false);
@@ -1528,8 +1555,7 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
     // 5. World, Santa Sleigh, Fireworks & Sound Effects (guarded)
     let mysteryOpenedToday = isMysteryOpenedToday();
     let mysteryPerkActive = mysteryOpenedToday;
-    let snowballScore = 0;
-    let snowballBestScore = loadSnowballBestScore();
+    let snowballHitCounter = 0;
     let treatsFedCount = 0;
     let niceCertified = false;
     let telescopeActive = false;
@@ -1540,16 +1566,10 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
         scene,
         textures,
         isSoftwareGl,
-        (targetLabel, points) => {
-          snowballScore += points;
-          snowballBestScore = saveSnowballBestScore(snowballScore);
-          sfx.playTargetHit(Math.max(1, Math.round(snowballScore / 15)));
-          callbacksRef.current.onSnowballScored?.(
-            targetLabel,
-            points,
-            snowballScore,
-            snowballBestScore,
-          );
+        (targetLabel) => {
+          snowballHitCounter += 1;
+          sfx.playTargetHit(1 + (snowballHitCounter % 4));
+          callbacksRef.current.onSnowballBurst?.(targetLabel);
         },
         () => {
           niceCertified = true;
@@ -1635,6 +1655,11 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
         hallAmbience: cinemaHallAmbienceRef.current,
       });
       world.updateWishes(wishesRef.current);
+      world.setPostalBoardConfig(
+        postalBoardEnabledRef.current,
+        postalBoardImageUrlRef.current,
+        postalBoardDirectLinkUrlRef.current,
+      );
       santa = buildSantaSleigh(scene, textures, world.colliders);
       santa.setScarfAccent(personaRef.current.hatScarfHex);
       fireworks = buildFireworksSystem(scene, textures.snowflakeSprite);
@@ -1680,6 +1705,7 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
     const activeSanta = santa;
     const activeFireworks = fireworks;
     activeWorld.setQualityTier(currentQualityTier);
+    activeWorld.setWeatherMode(weatherModeRef.current);
     callbacksRef.current.onQualityResolved?.(currentQualityTier, 60);
 
     // 6. First-Person POV & Smooth Inertia State
@@ -1695,6 +1721,7 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
     let walkBobPhase = 0;
     let currentEyeHeight = personaRef.current.eyeHeight;
     let stepSoundAccumulator = 0.25;
+    let footprintAccumDist = 0;
 
     let targetExposure =
       ambiencePresetRef.current === 'festive'
@@ -1809,7 +1836,7 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
 
     // Raycaster for Interactive Tree Bells, Golden Gifts, Santa Drops & Tap Sparkles
     const raycaster = new THREE.Raycaster();
-    raycaster.far = 36;
+    raycaster.far = 42;
     const constellationRaycaster = new THREE.Raycaster();
     constellationRaycaster.far = 140;
     const pointerNdc = new THREE.Vector2();
@@ -1894,6 +1921,7 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
           | 'wish-wall'
           | 'reindeer-feed'
           | 'post-office'
+          | 'postal-board'
           | 'nice-scanner'
           | 'stepping-stone'
           | 'candy-cane'
@@ -1953,6 +1981,30 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
       } else if (meta.interactiveType === 'post-office') {
         sfx.playSparkleTap(false);
         callbacksRef.current.onPostOfficeSelected?.();
+      } else if (meta.interactiveType === 'postal-board') {
+        sfx.playSparkleTap(true);
+        activeWorld.triggerSparkleAt(validHit.point, 0x7dd3fc);
+        if (document.pointerLockElement === canvasEl) {
+          try {
+            document.exitPointerLock?.();
+          } catch {
+            // Ignore exitPointerLock error
+          }
+        }
+        const safeUrl = sanitizeDirectLinkAdUrl(postalBoardDirectLinkUrlRef.current);
+        if (safeUrl) {
+          const anchor = document.createElement('a');
+          anchor.href = safeUrl;
+          anchor.target = '_blank';
+          anchor.rel = 'noopener noreferrer';
+          anchor.style.display = 'none';
+          document.body.appendChild(anchor);
+          anchor.click();
+          anchor.remove();
+          callbacksRef.current.onPostalBoardSelected?.({ hasUrl: true, url: safeUrl });
+        } else {
+          callbacksRef.current.onPostalBoardSelected?.({ hasUrl: false, url: '' });
+        }
       } else if (meta.interactiveType === 'nice-scanner') {
         const res = activeWorld.triggerNiceScan();
         if (res) {
@@ -2361,10 +2413,6 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
     const _teleEyePos = new THREE.Vector3();
     const _globeCamPos = new THREE.Vector3();
     const _globeCenter = new THREE.Vector3(0, 3.2, -11);
-    const _skyAdWorldPos = new THREE.Vector3();
-    const _skyAdProjected = new THREE.Vector3();
-    let skyAdSmoothX: number | null = null;
-    let skyAdSmoothY: number | null = null;
     const _fwdYawPitch = { yaw: 0, pitch: 0 };
     const _audioZonesBuf: ParkAudioZoneLevels = {
       fireProximity: 0,
@@ -2437,7 +2485,7 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
     let ghostSampleTimer = 0;
     let ghostLastSaveCount = 0;
 
-    // Zero-GC Adaptive FPS Monitor state
+    // Zero-GC Adaptive FPS Monitor state (steps DPR + particle density gently)
     let fpsFrames = 0;
     let fpsElapsed = 0;
     let emaFps = isSoftwareGl ? 30 : 60;
@@ -2445,6 +2493,7 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
     let highFpsTimer = 0;
     let tierCooldown = 0;
     let warmupTimer = 0;
+    let adaptiveParticleScale = 1.0;
 
     const applyQualityTier = (tier: ResolvedQualityTier) => {
       if (tier === currentQualityTier) return;
@@ -3422,11 +3471,16 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
         activeWorld.setAmbiencePreset(preset);
         targetExposure = preset === 'festive' ? 1.18 : preset === 'quiet' ? 1.02 : 1.14;
       },
+      setWeatherMode: (mode: ParkWeatherMode) => {
+        activeWorld.setWeatherMode(mode);
+      },
       setQualityMode: (mode: GraphicsQualityMode) => {
         activeQualityMode = mode;
         lowFpsTimer = 0;
         highFpsTimer = 0;
         if (mode !== 'auto') {
+          adaptiveParticleScale = 1.0;
+          activeWorld.setParticleDensityScale(1.0);
           applyQualityTier(mode);
         } else {
           callbacksRef.current.onQualityResolved?.(currentQualityTier, Math.round(emaFps));
@@ -4078,6 +4132,9 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
       setCinemaTheaterOptions: (opts) => {
         activeWorld.cinemaTheater.setTheaterOptions(opts);
       },
+      setPostalBoardConfig: (enabled, imageUrl, directLinkUrl) => {
+        activeWorld.setPostalBoardConfig(enabled, imageUrl, directLinkUrl);
+      },
     };
 
     // Resize handling (mobile orientation, visualViewport & embedded iframe ResizeObserver)
@@ -4192,7 +4249,7 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
             }
           }
           if (!isSoftwareGl && activeQualityMode === 'auto' && warmupTimer > 2.5) {
-            if (emaFps < 45) {
+            if (emaFps < 46) {
               lowFpsTimer += delta;
               highFpsTimer = 0;
             } else if (emaFps >= 57) {
@@ -4204,24 +4261,33 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
             }
             if (tierCooldown <= 0 && lowFpsTimer >= 1.5) {
               lowFpsTimer = 0;
-              tierCooldown = 6.0;
-              if (currentQualityTier === 'ultra') applyQualityTier('high');
-              else if (currentQualityTier === 'high') applyQualityTier('smooth');
+              tierCooldown = 5.5;
+              if (adaptiveParticleScale > 0.78) {
+                adaptiveParticleScale = 0.72;
+                activeWorld.setParticleDensityScale(adaptiveParticleScale);
+              } else if (currentQualityTier === 'ultra') {
+                applyQualityTier('high');
+              } else if (currentQualityTier === 'high') {
+                applyQualityTier('smooth');
+              } else if (adaptiveParticleScale > 0.52) {
+                adaptiveParticleScale = 0.48;
+                activeWorld.setParticleDensityScale(adaptiveParticleScale);
+              }
             } else if (tierCooldown <= 0 && highFpsTimer >= 6.5) {
               highFpsTimer = 0;
-              tierCooldown = 10.0;
-              if (currentQualityTier === 'smooth') applyQualityTier('high');
-              else if (currentQualityTier === 'high' && !isCoarsePointer) applyQualityTier('ultra');
+              tierCooldown = 9.5;
+              if (currentQualityTier === 'smooth') {
+                applyQualityTier('high');
+              } else if (adaptiveParticleScale < 0.95) {
+                adaptiveParticleScale = Math.min(1.0, adaptiveParticleScale + 0.28);
+                activeWorld.setParticleDensityScale(adaptiveParticleScale);
+              } else if (currentQualityTier === 'high' && !isCoarsePointer) {
+                applyQualityTier('ultra');
+              }
             }
           }
         }
 
-        currentEyeHeight = THREE.MathUtils.damp(
-          currentEyeHeight,
-          personaRef.current.eyeHeight,
-          6,
-          delta,
-        );
         renderer.toneMappingExposure = THREE.MathUtils.damp(
           renderer.toneMappingExposure,
           targetExposure,
@@ -4242,12 +4308,34 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
           trainStageBeforeWalk === 'park_return_stop';
         const inSnowGlobeNow =
           snowGlobeActiveRef.current && rideStageBeforeWalk === 'idle' && !inCinemaNow;
+        const insideRoomBeforeWalk =
+          rideStageBeforeWalk === 'idle' &&
+          !inCinemaNow &&
+          !inTrainViewBeforeWalk &&
+          activeWorld.isPlayerInsideRoom(playerPos);
         const onIceNow =
           rideStageBeforeWalk === 'idle' &&
           !inCinemaNow &&
           !inSnowGlobeNow &&
           !inTrainViewBeforeWalk &&
           activeWorld.isOnIceRink(playerPos.x, playerPos.z);
+
+        const desiredEyeHeight =
+          personaRef.current.eyeHeight +
+          (cameraHeightModeRef.current === 'float' &&
+          !insideRoomBeforeWalk &&
+          !inCinemaNow &&
+          !inTrainViewBeforeWalk &&
+          !inSnowGlobeNow &&
+          rideStageBeforeWalk === 'idle'
+            ? 4.8
+            : 0);
+        currentEyeHeight = THREE.MathUtils.damp(
+          currentEyeHeight,
+          desiredEyeHeight,
+          4.5,
+          delta,
+        );
         let isMoving = false;
         let currentSpeed = 0;
         if (
@@ -4305,6 +4393,18 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
               if (skateSparkleDist >= 0.22) {
                 skateSparkleDist = 0;
                 activeWorld.emitFootSparkle(playerPos.x, 0.05, playerPos.z, 0xbae6fd);
+              }
+            } else if (
+              !onIceNow &&
+              isMoving &&
+              cameraHeightModeRef.current === 'walk' &&
+              !inCinemaNow &&
+              !insideRoomBeforeWalk
+            ) {
+              footprintAccumDist += Math.hypot(stepDx, stepDz);
+              if (footprintAccumDist >= 0.68) {
+                footprintAccumDist = 0;
+                activeWorld.spawnFootprint(playerPos.x, playerPos.z, Math.atan2(-stepDx, -stepDz));
               }
             }
           } else {
@@ -4633,11 +4733,11 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
             ? 0.0038
             : inCinemaActiveNow
               ? 0.0045
-              : resolvedSkyMoodNow === 'storm'
-                ? 0.0172
-                : resolvedSkyMoodNow === 'dusk'
-                  ? 0.0118
-                  : 0.0132;
+              : (resolvedSkyMoodNow === 'storm'
+                  ? 0.0172
+                  : resolvedSkyMoodNow === 'dusk'
+                    ? 0.0118
+                    : 0.0132) * activeWorld.getWeatherFogMultiplier();
           if (inTrainViewNow) {
             desiredFog = 0.0044;
           } else if (rideStageNow !== 'idle' && camera.position.y > 4.0) {
@@ -5087,8 +5187,6 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
             mysteryGiftOpenedToday: mysteryOpenedToday,
             mysteryPerkActive,
             nearSnowballGame: nearSnowballNow,
-            snowballScore,
-            snowballBestScore,
             nearWishWall: nearWishWallNow,
             nearReindeerFeed: nearReindeerNow,
             treatsFedCount,
@@ -5164,6 +5262,7 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
               !inCinemaActiveNow &&
               activeWorld.isPlayerNearLuckyChest(playerPos),
             luckyChestReady: luckyChestReadyRef.current,
+            cameraHeightMode: cameraHeightModeRef.current,
           });
           if (exploringRef.current && callbacksRef.current.onRadarUpdate) {
             activeWorld.fillRadarData(radarGiftsBuf, radarLettersBuf, radarDropBuf);
@@ -5186,70 +5285,6 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
         }
 
         renderer.render(scene, camera);
-
-        const skyAdEl = skyAdFrameRef.current;
-        if (
-          skyAdEl &&
-          skyAdEnabledRef.current &&
-          !quietModeRef.current &&
-          !pausedRef.current &&
-          exploringRef.current &&
-          activeWorld.cinemaTheater.getStage() === 'inactive'
-        ) {
-          const viewW = Math.max(1, container.clientWidth || window.innerWidth);
-          const viewH = Math.max(1, container.clientHeight || window.innerHeight);
-          const isSmall = viewW < 640;
-          const isShortViewport = viewH < 500;
-          const frameW = skyAdEl.offsetWidth || (isSmall ? 198 : 244);
-          const frameH = skyAdEl.offsetHeight || (isSmall ? 124 : 138);
-
-          _skyAdWorldPos.set(9.5, 18.6 + Math.sin(elapsed * 0.55) * 0.35, -18.0);
-          _skyAdProjected.copy(_skyAdWorldPos).project(camera);
-
-          if (_skyAdProjected.z > 1) {
-            _skyAdProjected.x = -_skyAdProjected.x;
-            _skyAdProjected.y = 0.78;
-          }
-
-          const rawX = (_skyAdProjected.x * 0.5 + 0.5) * viewW;
-          const rawY = (-_skyAdProjected.y * 0.5 + 0.5) * viewH;
-
-          const padX = isSmall ? 10 : 18;
-          const minCenterX = padX + frameW * 0.5;
-          const maxCenterX = Math.max(minCenterX, viewW - padX - frameW * 0.5);
-          let clampedX = THREE.MathUtils.clamp(rawX, minCenterX, maxCenterX);
-
-          if (isShortViewport) {
-            const halfW = frameW * 0.5;
-            const centerSafeMargin = 32;
-            const screenMidX = viewW * 0.5;
-            if (Math.abs(clampedX - screenMidX) < halfW + centerSafeMargin) {
-              clampedX = clampedX >= screenMidX ? maxCenterX : minCenterX;
-            }
-          }
-
-          const topSafe = isShortViewport ? 56 : isSmall ? 94 : 104;
-          const bottomSafe = isShortViewport ? 110 : isSmall ? 190 : 165;
-          const minCenterY = topSafe + frameH * 0.5;
-          const skyCapY = isShortViewport
-            ? viewH - bottomSafe - frameH * 0.5
-            : Math.min(viewH * 0.43 - frameH * 0.5, viewH - bottomSafe - frameH * 0.5);
-          const maxCenterY = Math.max(minCenterY, skyCapY);
-          const clampedY = THREE.MathUtils.clamp(rawY, minCenterY, maxCenterY);
-
-          const lerpAmt = Math.min(1, 1 - Math.exp(-12 * delta));
-          if (skyAdSmoothX === null || skyAdSmoothY === null) {
-            skyAdSmoothX = clampedX;
-            skyAdSmoothY = clampedY;
-          } else {
-            skyAdSmoothX += (clampedX - skyAdSmoothX) * lerpAmt;
-            skyAdSmoothY += (clampedY - skyAdSmoothY) * lerpAmt;
-          }
-
-          const tx = Math.round((skyAdSmoothX - frameW * 0.5) * 10) / 10;
-          const ty = Math.round((skyAdSmoothY - frameH * 0.5) * 10) / 10;
-          skyAdEl.style.transform = `translate3d(${tx}px, ${ty}px, 0)`;
-        }
 
         renderFailureCount = 0;
       } catch (renderErr) {
@@ -5484,22 +5519,6 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
   return (
     <div className="relative w-full h-full bg-[#060b16] touch-none select-none overflow-hidden">
       <div ref={mountRef} className="absolute inset-0 w-full h-full z-0 touch-none" />
-
-      <SkyAdFrameOverlay
-        frameRef={skyAdFrameRef}
-        visible={
-          Boolean(skyAdEnabled) &&
-          !isPaused &&
-          isExploring &&
-          !quietMode &&
-          cinemaStageProp === 'inactive' &&
-          !contextLost &&
-          !webglFailed
-        }
-        safeDirectLinkUrl={skyAdDirectLinkUrl}
-        bannerHtml={skyAdBannerHtml}
-        pointerLocked={pointerLocked}
-      />
 
       {(contextLost || webglFailed) && (
         <div

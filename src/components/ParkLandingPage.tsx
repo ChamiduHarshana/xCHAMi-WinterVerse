@@ -73,6 +73,8 @@ interface ParkLandingPageProps {
   directLinkConfig: DirectLinkUnlockConfig;
   directLinkProgress: DirectLinkUnlockProgress;
   safeDirectLinkUrl: string;
+  safeDirectLinkUrls?: [string, string, string];
+  homeAdDirectLinkUrl?: string;
   directLinkVerificationPhase: DirectLinkVerificationPhase;
   directLinkCountdownSec: number;
   directLinkCountdownProgress: number;
@@ -130,6 +132,8 @@ export const ParkLandingPage: React.FC<ParkLandingPageProps> = ({
   directLinkConfig,
   directLinkProgress,
   safeDirectLinkUrl,
+  safeDirectLinkUrls,
+  homeAdDirectLinkUrl,
   directLinkVerificationPhase,
   directLinkCountdownSec,
   directLinkCountdownProgress,
@@ -928,6 +932,7 @@ export const ParkLandingPage: React.FC<ParkLandingPageProps> = ({
             progress={directLinkProgress}
             requireUnlockForPark={directLinkConfig.requireUnlockForPark}
             safeDirectLinkUrl={safeDirectLinkUrl}
+            safeDirectLinkUrls={safeDirectLinkUrls}
             verificationPhase={directLinkVerificationPhase}
             countdownSec={directLinkCountdownSec}
             countdownProgress={directLinkCountdownProgress}
@@ -1152,7 +1157,7 @@ export const ParkLandingPage: React.FC<ParkLandingPageProps> = ({
         <HomeAdSlotCard
           homeAdEnabled={directLinkConfig.homeAdEnabled}
           homeAdBannerHtml={directLinkConfig.homeAdBannerHtml}
-          safeDirectLinkUrl={safeDirectLinkUrl}
+          safeDirectLinkUrl={homeAdDirectLinkUrl || safeDirectLinkUrl}
           onDirectLinkClick={onDirectLinkClick}
         />
 

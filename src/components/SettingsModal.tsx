@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import {
   ACCENT_COLOR_PRESETS,
+  GEL_GLASS_THEMES,
   useWinterversePreferences,
 } from '../context/WinterversePreferencesContext';
 import type {
@@ -73,6 +74,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     t,
     accentId,
     setAccentId,
+    glassThemeId,
+    setGlassThemeId,
     showTelemetryPill,
     toggleTelemetryPill,
     quietMode,
@@ -421,6 +424,46 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               >
                 සිංහල
               </button>
+            </div>
+          </div>
+
+          {/* One-Click Gel Glass Preset Themes */}
+          <div className="rf-spatial-card space-y-2 rounded-2xl px-3.5 py-2.5">
+            <span className="block text-xs text-[#e0f2fe]">{t('glassThemeLabel')}</span>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {GEL_GLASS_THEMES.map((theme) => {
+                const chosen = theme.id === glassThemeId;
+                return (
+                  <button
+                    key={theme.id}
+                    type="button"
+                    onClick={() => setGlassThemeId(theme.id)}
+                    aria-pressed={chosen}
+                    className={`rf-gel-chip flex min-h-[46px] items-center gap-2.5 rounded-xl px-3 py-2 text-left transition-all ${
+                      chosen
+                        ? 'border-white/60 bg-white/[0.14] text-white shadow-[0_0_16px_var(--rf-accent-glow)]'
+                        : 'border-white/10 text-slate-300'
+                    }`}
+                  >
+                    <span
+                      className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-white/55 shadow-inner"
+                      style={{
+                        backgroundImage: `linear-gradient(135deg, ${theme.swatchTop} 10%, ${theme.swatchBot} 95%)`,
+                      }}
+                    >
+                      {chosen && <Check className="h-3 w-3 text-slate-950 stroke-[3]" />}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-[11.5px] font-semibold">
+                        {language === 'si' ? theme.labelSi : theme.label}
+                      </p>
+                      <p className="truncate text-[9.5px] text-[#94a3b8]">
+                        {language === 'si' ? theme.moodNoteSi : theme.moodNote}
+                      </p>
+                    </div>
+                  </button>
+                );
+              })}
             </div>
           </div>
 

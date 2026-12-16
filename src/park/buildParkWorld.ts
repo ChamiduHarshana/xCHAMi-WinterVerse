@@ -23,6 +23,7 @@ import {
   type SleighDropHitResult,
 } from './buildSleighDropChallenge';
 import { buildGoldenCoins } from './buildGoldenCoins';
+import { buildParkExpansion } from './buildParkExpansion';
 import {
   buildCinemaTheaterHall,
   CINEMA_THEATER_WORLD_Z,
@@ -35,6 +36,7 @@ import {
   type GhostWaypoint,
   type ParkAmbiencePreset,
   type ParkGreeting,
+  type ParkWeatherMode,
   type ParkWish,
   type RadarGiftMarker,
   type RadarLetterMarker,
@@ -60,6 +62,9 @@ export interface ParkWorldHandle {
   ringNearestBell: (pos: THREE.Vector3) => { bellIndex: number; pos: THREE.Vector3 } | null;
   setSkyAmbience: (mode: SkyAmbience) => void;
   setAmbiencePreset: (preset: ParkAmbiencePreset) => void;
+  setWeatherMode: (mode: ParkWeatherMode) => void;
+  setParticleDensityScale: (scale: number) => void;
+  getWeatherFogMultiplier: () => number;
   setSnowIntensityMultiplier: (multiplier: number) => void;
   setFestiveLightingBoost: (boost: boolean) => void;
   setQualityTier: (tier: ResolvedQualityTier) => void;
@@ -136,6 +141,8 @@ export interface ParkWorldHandle {
   setSleighPortalUnlocked: (unlocked: boolean) => void;
   emitWandSparkle: (pos: THREE.Vector3, isGold?: boolean) => void;
   setSnowGlobeActive: (active: boolean) => void;
+  setPostalBoardConfig: (enabled: boolean, imageUrl: string, directLinkUrl: string) => void;
+  getPostalBoardWorldPos: (out: THREE.Vector3) => THREE.Vector3;
   triggerSnowSwirl: () => void;
   isPlayerNearWorkshopTerminal: (pos: THREE.Vector3) => boolean;
   tapConstellationStar: (obj: THREE.Object3D) => StarTapResult | null;
@@ -168,6 +175,7 @@ export interface ParkWorldHandle {
   getLuckyChestWorldPos: (out: THREE.Vector3) => THREE.Vector3;
   northPoleTrainPalace: NorthPoleTrainPalaceController;
   cinemaTheater: CinemaTheaterHandle;
+  spawnFootprint: (x: number, z: number, headingRad: number) => void;
   update: (
     elapsed: number,
     delta: number,
@@ -1185,7 +1193,7 @@ export function buildChristmasParkWorld(
   scene: THREE.Scene,
   textures: ProceduralTextures,
   _isSoftwareGl: boolean,
-  onSnowballTargetHit?: (targetLabel: string, points: number, hitPos: THREE.Vector3) => void,
+  onSnowballTargetHit?: (targetLabel: string, hitPos: THREE.Vector3) => void,
   onNiceScanned?: (pos: THREE.Vector3) => void,
   onSteppingStone?: (trigger: SteppingStoneTrigger) => void,
   onCandyCollected?: (result: CandyCollectResult) => void,
@@ -1197,7 +1205,7 @@ export function buildChristmasParkWorld(
   const materials: THREE.Material[] = [];
   const colliders: ColliderCircle[] = [];
   const interactiveObjects: THREE.Object3D[] = [];
-  const parkMaxRadius = 26.5;
+  const parkMaxRadius = 36.0;
 
   const sharedWarmHaloMat = new THREE.SpriteMaterial({
     map: textures.glowHaloSprite,
@@ -1360,20 +1368,28 @@ export function buildChristmasParkWorld(
   plazaApron.receiveShadow = true;
   scene.add(plazaApron);
 
-  const nsPathGeo = new THREE.PlaneGeometry(3.0, 48);
+  const nsPathGeo = new THREE.PlaneGeometry(3.0, 68);
   nsPathGeo.rotateX(-Math.PI / 2);
   const nsPath = new THREE.Mesh(nsPathGeo, walkwayMat);
   nsPath.position.y = 0.028;
   nsPath.receiveShadow = true;
   scene.add(nsPath);
 
-  const ewPathGeo = new THREE.PlaneGeometry(48, 3.0);
+  const ewPathGeo = new THREE.PlaneGeometry(68, 3.0);
   ewPathGeo.rotateX(-Math.PI / 2);
   const ewPath = new THREE.Mesh(ewPathGeo, walkwayMat);
   ewPath.position.y = 0.028;
   ewPath.receiveShadow = true;
   scene.add(ewPath);
-  geometries.push(ringPathGeo, plazaApronGeo, nsPathGeo, ewPathGeo);
+
+  const outerRingPathGeo = new THREE.RingGeometry(24.2, 26.8, 72);
+  outerRingPathGeo.rotateX(-Math.PI / 2);
+  const outerRingPath = new THREE.Mesh(outerRingPathGeo, walkwayMat);
+  outerRingPath.position.y = 0.025;
+  outerRingPath.receiveShadow = true;
+  scene.add(outerRingPath);
+
+  geometries.push(ringPathGeo, plazaApronGeo, nsPathGeo, ewPathGeo, outerRingPathGeo);
 
   // =========================================================================
   // 3. Giant 14.5m Centerpiece Christmas Tree + Interactive Ornaments & Bells
@@ -2181,8 +2197,8 @@ export function buildChristmasParkWorld(
     interactiveObjects,
     textures.snowAlbedo.anisotropy || 1,
     spawnSparkleBurst,
-    (targetLabel, points, hitPos) => {
-      onSnowballTargetHit?.(targetLabel, points, hitPos);
+    (targetLabel, hitPos) => {
+      onSnowballTargetHit?.(targetLabel, hitPos);
     },
   );
 
@@ -2236,6 +2252,7 @@ export function buildChristmasParkWorld(
     groundHeightAt,
     (pos, colorHex) => spawnSparkleBurst(pos, colorHex ?? 0xfbbf24),
   );
+  const parkExpansion = buildParkExpansion(scene, textures, colliders);
 
   // =========================================================================
   // 8. Natural Perimeter Evergreen Pine Grove (Framing Castle & Park Grounds)
@@ -2257,7 +2274,7 @@ export function buildChristmasParkWorld(
 
   for (let i = 0; i < pineCount; i++) {
     const angle = (i / pineCount) * Math.PI * 2 + (i % 3) * 0.04;
-    const dist = 28.5 + (i % 5) * 4.2 + Math.sin(i * 1.7) * 1.8;
+    const dist = 37.5 + (i % 5) * 4.2 + Math.sin(i * 1.7) * 1.8;
     let px = Math.cos(angle) * dist;
     let pz = Math.sin(angle) * dist;
     // Keep North Castle Pathway, Courtyard & Gift Room clear of pine trees
@@ -2313,9 +2330,9 @@ export function buildChristmasParkWorld(
   const snowPos = new Float32Array(snowCount * 3);
   const snowMeta = new Float32Array(snowCount * 2);
   for (let i = 0; i < snowCount; i++) {
-    snowPos[i * 3] = (Math.random() - 0.5) * 68;
+    snowPos[i * 3] = (Math.random() - 0.5) * 82;
     snowPos[i * 3 + 1] = Math.random() * 25;
-    snowPos[i * 3 + 2] = -44.5 + Math.random() * 78.5;
+    snowPos[i * 3 + 2] = -46 + Math.random() * 84;
     snowMeta[i * 2] = 0.85 + Math.random() * 1.35;
     snowMeta[i * 2 + 1] = Math.random() * Math.PI * 2;
   }
@@ -2418,6 +2435,46 @@ export function buildChristmasParkWorld(
   let currentTwinkleMult = 0.95;
   let snowIntensityMultiplier = 1.0;
   let festiveLightingBoost = false;
+  let weatherSnowCountMult = 1.0;
+  let weatherSnowSpeedMult = 0.92;
+  let weatherSnowOpacityMult = 1.0;
+  let weatherSnowSizeMult = 1.0;
+  let weatherWindX = 0.14;
+  let weatherFogMult = 1.0;
+  let particleDensityScale = 1.0;
+
+  function setWeatherMode(mode: ParkWeatherMode) {
+    if (mode === 'blizzard') {
+      weatherSnowCountMult = 1.48;
+      weatherSnowSpeedMult = 1.85;
+      weatherSnowOpacityMult = 1.16;
+      weatherSnowSizeMult = 1.24;
+      weatherWindX = 2.4;
+      weatherFogMult = 1.32;
+    } else if (mode === 'calm_night') {
+      weatherSnowCountMult = 0.34;
+      weatherSnowSpeedMult = 0.48;
+      weatherSnowOpacityMult = 0.65;
+      weatherSnowSizeMult = 0.86;
+      weatherWindX = 0.02;
+      weatherFogMult = 0.82;
+    } else {
+      weatherSnowCountMult = 1.0;
+      weatherSnowSpeedMult = 0.92;
+      weatherSnowOpacityMult = 1.0;
+      weatherSnowSizeMult = 1.0;
+      weatherWindX = 0.14;
+      weatherFogMult = 1.0;
+    }
+  }
+
+  function setParticleDensityScale(scale: number) {
+    particleDensityScale = THREE.MathUtils.clamp(scale, 0.35, 1.0);
+  }
+
+  function getWeatherFogMultiplier(): number {
+    return weatherFogMult;
+  }
 
   function setSnowIntensityMultiplier(multiplier: number) {
     snowIntensityMultiplier = THREE.MathUtils.clamp(multiplier, 0.15, 2.6);
@@ -2713,12 +2770,17 @@ export function buildChristmasParkWorld(
     topInst.visible = !insideRoom && !inCinema;
     snowPoints.visible = !hideSkyForRoom && !inCinema;
 
-    // Smoothly damp live ambience preset parameters + Admin snow/lighting overrides + Sky Mood Sync
+    // Smoothly damp live ambience preset parameters + Weather Mode + Adaptive Density Scale
     const snowTierFactor =
       activeQualityTier === 'smooth' ? 0.38 : activeQualityTier === 'high' ? 0.72 : 1.0;
     const desiredSnowCount = Math.min(
       snowCount,
-      targetSnowCount * snowTierFactor * snowIntensityMultiplier * skyMoodSnowCountMult,
+      targetSnowCount *
+        snowTierFactor *
+        particleDensityScale *
+        snowIntensityMultiplier *
+        skyMoodSnowCountMult *
+        weatherSnowCountMult,
     );
     currentSnowCount = THREE.MathUtils.damp(
       currentSnowCount,
@@ -2726,18 +2788,22 @@ export function buildChristmasParkWorld(
       3.2,
       dt,
     );
-    const speedFactor = (0.7 + snowIntensityMultiplier * 0.3) * skyMoodSnowSpeedMult;
-    const opacityBoost = THREE.MathUtils.clamp(targetSnowOpacity * (0.85 + snowIntensityMultiplier * 0.15), 0.2, 1.0);
+    const speedFactor = (0.7 + snowIntensityMultiplier * 0.3) * skyMoodSnowSpeedMult * weatherSnowSpeedMult;
+    const opacityBoost = THREE.MathUtils.clamp(
+      targetSnowOpacity * weatherSnowOpacityMult * (0.85 + snowIntensityMultiplier * 0.15),
+      0.2,
+      1.0,
+    );
     const boostMult = festiveLightingBoost ? 1.38 : 1.0;
     currentSnowSpeed = THREE.MathUtils.damp(currentSnowSpeed, targetSnowSpeed * speedFactor, 3.2, dt);
     snowMat.opacity = THREE.MathUtils.damp(snowMat.opacity, opacityBoost, 3.2, dt);
-    snowMat.size = THREE.MathUtils.damp(snowMat.size, targetSnowSize, 3.2, dt);
+    snowMat.size = THREE.MathUtils.damp(snowMat.size, targetSnowSize * weatherSnowSizeMult, 3.2, dt);
     currentLampFactor = THREE.MathUtils.damp(currentLampFactor, targetLampFactor * boostMult, 3.2, dt);
     currentCampfireFactor = THREE.MathUtils.damp(currentCampfireFactor, targetCampfireFactor * (festiveLightingBoost ? 1.2 : 1.0), 3.2, dt);
     currentStarFactor = THREE.MathUtils.damp(currentStarFactor, targetStarFactor * boostMult, 3.2, dt);
     currentTwinkleMult = THREE.MathUtils.damp(currentTwinkleMult, targetTwinkleMult * (festiveLightingBoost ? 1.45 : 1.0), 3.2, dt);
 
-    const activeSnowDrawCount = Math.max(90, Math.min(snowCount, Math.round(currentSnowCount)));
+    const activeSnowDrawCount = Math.max(80, Math.min(snowCount, Math.round(currentSnowCount)));
     snowGeo.setDrawRange(0, activeSnowDrawCount);
 
     lampAssets.glassMat.emissiveIntensity = 0.88 * currentLampFactor;
@@ -2882,9 +2948,12 @@ export function buildChristmasParkWorld(
       const posAttr = snowGeo.attributes.position as THREE.BufferAttribute;
       const arr = posAttr.array as Float32Array;
       const speedMult = (reducedMotion ? 0.2 : swirlActive ? 1.85 : 1.0) * currentSnowSpeed;
+      const breezeGustX = reducedMotion
+        ? 0
+        : Math.sin(elapsed * 0.24) * 0.42 + Math.cos(elapsed * 0.61) * 0.18;
       const inertiaDriftX = reducedMotion
         ? 0
-        : THREE.MathUtils.clamp(lookInertiaX * 1.4, -3.5, 3.5) + skyMoodWindX;
+        : THREE.MathUtils.clamp(lookInertiaX * 1.4, -3.5, 3.5) + skyMoodWindX + weatherWindX + breezeGustX;
       const inertiaLiftY = reducedMotion ? 0 : THREE.MathUtils.clamp(lookInertiaY * 0.75, -1.6, 1.6);
       for (let i = 0; i < activeSnowDrawCount; i++) {
         const idx = i * 3;
@@ -2906,8 +2975,8 @@ export function buildChristmasParkWorld(
         }
         if (arr[idx + 1] < 0) {
           arr[idx + 1] = 25;
-          arr[idx] = (Math.random() - 0.5) * 68;
-          arr[idx + 2] = -44.5 + Math.random() * 78.5;
+          arr[idx] = (Math.random() - 0.5) * 82;
+          arr[idx + 2] = -46 + Math.random() * 84;
         }
       }
       posAttr.needsUpdate = true;
@@ -2983,6 +3052,15 @@ export function buildChristmasParkWorld(
     timeCapsule.update(elapsed, delta, reducedMotion, insideRoom);
     goldenCoins.update(elapsed, dt, reducedMotion, exploring, insideRoom || inCinema, ridingInSky);
     cinemaTheater.update(elapsed, dt, reducedMotion);
+    parkExpansion.update(
+      elapsed,
+      dt,
+      reducedMotion,
+      getResolvedSkyMood(),
+      !hideSkyAll,
+      !insideRoom && !inCinema,
+      activeQualityTier,
+    );
     const sleighDropHit = sleighDropChallenge.update(elapsed, delta, reducedMotion, insideRoom || inCinema);
     if (sleighDropHit) {
       onSleighDropHit?.(sleighDropHit);
@@ -3028,6 +3106,7 @@ export function buildChristmasParkWorld(
     sleighDropChallenge.dispose();
     goldenCoins.dispose();
     cinemaTheater.dispose();
+    parkExpansion.dispose();
     geometries.forEach((g) => g.dispose());
     materials.forEach((m) => m.dispose());
     sparklePool.forEach((s) => {
@@ -3060,6 +3139,9 @@ export function buildChristmasParkWorld(
     ringNearestBell,
     setSkyAmbience,
     setAmbiencePreset,
+    setWeatherMode,
+    setParticleDensityScale,
+    getWeatherFogMultiplier,
     setSnowIntensityMultiplier,
     setFestiveLightingBoost,
     setQualityTier,
@@ -3136,6 +3218,8 @@ export function buildChristmasParkWorld(
     setSleighPortalUnlocked: holidayDelights.setSleighPortalUnlocked,
     emitWandSparkle: holidayDelights.emitWandSparkle,
     setSnowGlobeActive: holidayDelights.setSnowGlobeActive,
+    setPostalBoardConfig: holidayDelights.setPostalBoardConfig,
+    getPostalBoardWorldPos: holidayDelights.getPostalBoardWorldPos,
     triggerSnowSwirl,
     isPlayerNearWorkshopTerminal: winterCastle.isPlayerNearWorkshopTerminal,
     tapConstellationStar,
@@ -3164,6 +3248,7 @@ export function buildChristmasParkWorld(
     getLuckyChestWorldPos: goldenCoins.getChestWorldPos,
     northPoleTrainPalace,
     cinemaTheater,
+    spawnFootprint: parkExpansion.spawnFootprint,
     update,
     dispose,
   };

@@ -41,6 +41,7 @@ import {
   MoreHorizontal,
   Music,
   Package,
+  Palette,
   PlaneLanding,
   RefreshCw,
   RotateCcw,
@@ -73,7 +74,10 @@ import {
   SKY_MOOD_OPTIONS,
   TELEPORT_SPOTS,
   TOTAL_CANDY_CANES,
+  VIGNETTE_TINT_OPTIONS,
+  WEATHER_MODE_OPTIONS,
   type ActivityToast,
+  type CameraHeightMode,
   type CharacterPersona,
   type CreatorGreetingConfig,
   type GraphicsQualityMode,
@@ -82,9 +86,11 @@ import {
   type ParkGreeting,
   type ParkRadarSnapshot,
   type ParkTelemetry,
+  type ParkWeatherMode,
   type ParkWish,
   type PassportState,
   type ResolvedQualityTier,
+  type ScreenVignetteTint,
   type SkyAmbience,
   type SleighRideStage,
   type TeleportSpot,
@@ -95,6 +101,7 @@ import {
 } from '../park/types';
 import {
   ACCENT_COLOR_PRESETS,
+  GEL_GLASS_THEMES,
   useWinterversePreferences,
 } from '../context/WinterversePreferencesContext';
 import type { LocalSongState } from '../park/useLocalSong';
@@ -116,6 +123,7 @@ interface ParkHUDProps {
   radarData: ParkRadarSnapshot;
   skyAmbience: SkyAmbience;
   ambiencePreset: ParkAmbiencePreset;
+  weatherMode?: ParkWeatherMode;
   qualityMode: GraphicsQualityMode;
   resolvedQuality: ResolvedQualityTier;
   fps: number;
@@ -150,6 +158,7 @@ interface ParkHUDProps {
   onToggleSkyAmbience?: () => void;
   onSelectSkyAmbience: (mode: SkyAmbience) => void;
   onSelectAmbiencePreset: (preset: ParkAmbiencePreset) => void;
+  onSelectWeatherMode?: (mode: ParkWeatherMode) => void;
   onSelectQualityMode: (mode: GraphicsQualityMode) => void;
   onTeleport: (spot: TeleportSpot) => void;
   onOpenSecretDoor: () => void;
@@ -256,6 +265,10 @@ interface ParkHUDProps {
   onOpenVoiceNote?: () => void;
   onCopySceneBookmark?: (spotId?: string) => void;
   onRefreshApp?: () => void;
+  cameraHeightMode?: CameraHeightMode;
+  onToggleCameraHeightMode?: () => void;
+  vignetteTint?: ScreenVignetteTint;
+  onSelectVignetteTint?: (tint: ScreenVignetteTint) => void;
 }
 
 const LANTERN_SWATCHES = [
@@ -290,6 +303,7 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
   radarData,
   skyAmbience,
   ambiencePreset,
+  weatherMode = 'light_snow',
   qualityMode,
   resolvedQuality,
   fps,
@@ -324,6 +338,7 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
   onToggleSkyAmbience,
   onSelectSkyAmbience,
   onSelectAmbiencePreset,
+  onSelectWeatherMode,
   onSelectQualityMode,
   onTeleport,
   onOpenSecretDoor,
@@ -430,6 +445,10 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
   onOpenVoiceNote,
   onCopySceneBookmark,
   onRefreshApp,
+  cameraHeightMode = 'walk',
+  onToggleCameraHeightMode,
+  vignetteTint = 'auto',
+  onSelectVignetteTint,
 }) => {
   const {
     language,
@@ -437,6 +456,8 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
     t,
     accentId,
     setAccentId,
+    glassThemeId,
+    setGlassThemeId,
     showTelemetryPill,
     toggleTelemetryPill,
     quietMode,
@@ -450,6 +471,7 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
     () => typeof window !== 'undefined' && window.innerWidth >= 1024,
   );
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
+  const [moodDrawerOpen, setMoodDrawerOpen] = useState(false);
   const [sprintActive, setSprintActive] = useState(false);
 
   const [draftName, setDraftName] = useState(persona.displayName);
@@ -574,12 +596,20 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
           onEnterPark();
           return;
         }
+        if (moodDrawerOpen) {
+          setMoodDrawerOpen(false);
+          return;
+        }
         if (moreMenuOpen) {
           setMoreMenuOpen(false);
           return;
         }
         if (radarOpen) {
           setRadarOpen(false);
+          return;
+        }
+        if (pureView) {
+          setPureView(false);
           return;
         }
       }
@@ -601,8 +631,10 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
     isGreetingCardOpen,
     postcardUrl,
     isCharacterModalOpen,
+    moodDrawerOpen,
     moreMenuOpen,
     radarOpen,
+    pureView,
     isBoardingPassOpen,
     isWorkshopBlueprintOpen,
     isPassportModalOpen,
@@ -925,6 +957,10 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
     { id: 'door', label: 'Door', x: 0, z: -42.65, color: '#34d399' },
     { id: 'tree', label: 'Tree', x: 0, z: 0, color: '#fbbf24' },
     { id: 'rink', label: 'Rink', x: -14.5, z: 5.5, color: '#38bdf8' },
+    { id: 'board', label: 'Board', x: -8.35, z: -22.4, color: '#fde047' },
+    { id: 'bakery', label: 'Bakery', x: 19.5, z: 12.5, color: '#fb923c' },
+    { id: 'igloo', label: 'Igloo', x: -24.5, z: 14.5, color: '#67e8f9' },
+    { id: 'falls', label: 'Falls', x: -28.5, z: -4.5, color: '#38bdf8' },
     { id: 'santa', label: 'Santa', x: radarData.santa.x, z: radarData.santa.z, color: '#ff5a5f' },
   ];
 
@@ -1189,7 +1225,7 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
     }
     if (telemetry.nearSnowballGame) {
       return {
-        label: `Snowball · ${telemetry.snowballScore ?? 0}`,
+        label: t('snowballTossCta'),
         icon: Snowflake,
         highlighted: true,
         tone: 'from-[#7dd3fc] to-[#38bdf8] text-[#050814] shadow-[0_10px_24px_rgba(56,189,248,0.36)]',
@@ -1271,10 +1307,41 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
     };
   })();
 
+  const resolvedVignetteTint: Exclude<ScreenVignetteTint, 'auto'> = (() => {
+    if (vignetteTint !== 'auto') return vignetteTint;
+    const mood = telemetry.resolvedSkyMood ?? 'starry';
+    if (mood === 'aurora') return 'aurora';
+    if (mood === 'dusk') return 'amber';
+    if (mood === 'storm') return 'frost';
+    return 'gel';
+  })();
+
+  const vignetteGradient =
+    resolvedVignetteTint === 'aurora'
+      ? 'radial-gradient(circle at center, transparent 60%, rgba(52, 211, 153, 0.13) 86%, rgba(16, 185, 129, 0.27) 100%)'
+      : resolvedVignetteTint === 'amber'
+        ? 'radial-gradient(circle at center, transparent 60%, rgba(251, 146, 60, 0.12) 86%, rgba(234, 88, 12, 0.24) 100%)'
+        : resolvedVignetteTint === 'frost'
+          ? 'radial-gradient(circle at center, transparent 60%, rgba(125, 211, 252, 0.13) 86%, rgba(56, 189, 248, 0.26) 100%)'
+          : resolvedVignetteTint === 'gel'
+            ? 'radial-gradient(circle at center, transparent 62%, rgba(103, 232, 249, 0.09) 86%, rgba(30, 58, 138, 0.25) 100%)'
+            : null;
+
   const PrimaryIcon = primaryAction.icon;
 
   return (
     <div className="rf-hud-safe pointer-events-none fixed inset-0 z-20 flex flex-col justify-between overflow-hidden">
+      {/* Screen Edge Vignette / Mood Tint Overlay (center 100% clear, zero backdrop-filter) */}
+      {vignetteGradient &&
+        !pureView &&
+        !anyModalOpen &&
+        !telemetry.telescopeActive && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none fixed inset-0 z-10 transition-opacity duration-500"
+            style={{ background: vignetteGradient }}
+          />
+        )}
       {/* Subtle Frost Edge Condensation in Cold Zones (Ice Rink / Intense Snowfall; center 100% clear) */}
       {!pureView &&
         !anyModalOpen &&
@@ -1566,12 +1633,29 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
                 </button>
               )}
 
+              <button
+                type="button"
+                onClick={() => {
+                  setMoreMenuOpen(false);
+                  setRadarOpen(false);
+                  setMoodDrawerOpen(false);
+                  setPureView(true);
+                }}
+                aria-label={t('photoModeLabel')}
+                title={`${t('photoModeLabel')} (H)`}
+                className="rf-control-btn hidden sm:inline-flex h-8.5 w-8.5 lg:w-auto lg:px-2.5 items-center justify-center gap-1.5 rounded-full text-xs font-medium text-[#e0f2fe] whitespace-nowrap"
+              >
+                <Camera className="h-3.5 w-3.5 text-[#7dd3fc]" aria-hidden="true" />
+                <span className="hidden xl:inline">{t('photoModeLabel')}</span>
+              </button>
+
               {onOpenSettings && (
                 <button
                   type="button"
                   onClick={() => {
                     setMoreMenuOpen(false);
                     setRadarOpen(false);
+                    setMoodDrawerOpen(false);
                     onOpenSettings();
                   }}
                   aria-label="Open Settings and Account"
@@ -2281,6 +2365,87 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
                     })}
                   </div>
                 </div>
+
+                {/* Dynamic Snowfall / Weather Intensity */}
+                {onSelectWeatherMode && (
+                  <div className="space-y-1.5 pt-1">
+                    <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#94a3b8]">
+                      <Snowflake className="h-3 w-3 text-[#67e8f9]" aria-hidden="true" />
+                      <span>{t('weatherControlLabel')}</span>
+                    </span>
+                    <div
+                      className="rf-gel-well grid grid-cols-3 gap-1 rounded-2xl p-1"
+                      role="group"
+                      aria-label={t('weatherControlLabel')}
+                    >
+                      {WEATHER_MODE_OPTIONS.map((wOpt) => {
+                        const active = weatherMode === wOpt.id;
+                        const label =
+                          wOpt.id === 'light_snow'
+                            ? t('weatherLightSnow')
+                            : wOpt.id === 'blizzard'
+                              ? t('weatherBlizzard')
+                              : t('weatherCalmNight');
+                        return (
+                          <button
+                            key={wOpt.id}
+                            type="button"
+                            onClick={() => onSelectWeatherMode(wOpt.id)}
+                            aria-pressed={active}
+                            className={`rounded-xl py-1.5 px-1.5 text-[10.5px] font-semibold transition-all truncate ${
+                              active
+                                ? 'rf-gel-chip border-[#67e8f9]/65 bg-[#67e8f9]/20 text-[#e0f2fe]'
+                                : 'border border-transparent text-[#94a3b8] hover:text-[#e0f2fe]'
+                            }`}
+                          >
+                            {label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {/* Gel Glass Theme Presets */}
+                <div className="space-y-1.5 pt-1">
+                  <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#94a3b8]">
+                    <Palette className="h-3 w-3 text-[#c4b5fd]" aria-hidden="true" />
+                    <span>{t('glassThemeLabel')}</span>
+                  </span>
+                  <div
+                    className="rf-gel-well grid grid-cols-2 gap-1 rounded-2xl p-1"
+                    role="group"
+                    aria-label={t('glassThemeLabel')}
+                  >
+                    {GEL_GLASS_THEMES.map((theme) => {
+                      const active = glassThemeId === theme.id;
+                      return (
+                        <button
+                          key={theme.id}
+                          type="button"
+                          onClick={() => setGlassThemeId(theme.id)}
+                          aria-pressed={active}
+                          className={`inline-flex items-center gap-1.5 rounded-xl px-2 py-1.5 text-[10.5px] font-semibold transition-all ${
+                            active
+                              ? 'rf-gel-chip border-white/45 bg-white/16 text-[#f8fafc]'
+                              : 'border border-transparent text-[#cbd5e1] hover:text-[#f8fafc]'
+                          }`}
+                        >
+                          <span
+                            className="h-2.5 w-2.5 shrink-0 rounded-full border border-white/60"
+                            style={{
+                              backgroundImage: `linear-gradient(135deg, ${theme.swatchTop}, ${theme.swatchBot})`,
+                            }}
+                            aria-hidden="true"
+                          />
+                          <span className="truncate">
+                            {language === 'si' ? theme.labelSi : theme.label}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
               </div>
 
               <div className="rf-gel-divider" aria-hidden="true" />
@@ -2374,12 +2539,13 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
                     type="button"
                     onClick={() => {
                       setMoreMenuOpen(false);
+                      setMoodDrawerOpen(false);
                       setPureView(true);
                     }}
                     className="rf-control-btn inline-flex min-h-[36px] items-center gap-1.5 rounded-full px-3 text-xs font-medium text-[#cbd5e1]"
                   >
-                    <EyeOff className="h-3.5 w-3.5 text-[#7dd3fc]" aria-hidden="true" />
-                    <span>Pure View</span>
+                    <Camera className="h-3.5 w-3.5 text-[#7dd3fc]" aria-hidden="true" />
+                    <span>{t('photoModeLabel')}</span>
                   </button>
                 </div>
               </div>
@@ -2536,6 +2702,24 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
                       <span className="truncate">FPS Pill</span>
                     </button>
 
+                    {onToggleCameraHeightMode && (
+                      <button
+                        type="button"
+                        onClick={onToggleCameraHeightMode}
+                        aria-pressed={cameraHeightMode === 'float'}
+                        className={`rf-control-btn inline-flex min-h-[36px] items-center gap-1.5 rounded-xl px-2.5 text-[11px] font-medium ${
+                          cameraHeightMode === 'float'
+                            ? 'border-[#fbbf24]/60 bg-[#fbbf24]/18 text-[#fde68a]'
+                            : 'text-[#cbd5e1]'
+                        }`}
+                      >
+                        <Wind className="h-3.5 w-3.5 text-[#fbbf24] shrink-0" aria-hidden="true" />
+                        <span className="truncate">
+                          {cameraHeightMode === 'float' ? 'Float View' : 'Walk View'}
+                        </span>
+                      </button>
+                    )}
+
                     {onRefreshApp && (
                       <button
                         type="button"
@@ -2551,6 +2735,32 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
                       </button>
                     )}
                   </div>
+
+                  {onSelectVignetteTint && (
+                    <div className="space-y-1.5 pt-0.5">
+                      <span className="block text-[11px] text-[#94a3b8]">Edge Vignette Tint</span>
+                      <div className="grid grid-cols-3 gap-1">
+                        {VIGNETTE_TINT_OPTIONS.map((vOpt) => {
+                          const active = vignetteTint === vOpt.id;
+                          return (
+                            <button
+                              key={vOpt.id}
+                              type="button"
+                              onClick={() => onSelectVignetteTint(vOpt.id)}
+                              aria-pressed={active}
+                              className={`min-h-[30px] rounded-lg px-1.5 text-[10px] font-semibold truncate ${
+                                active
+                                  ? 'rf-gel-chip border-[#7dd3fc]/65 bg-[#7dd3fc]/20 text-[#f8fafc]'
+                                  : 'rf-control-btn text-[#cbd5e1]'
+                              }`}
+                            >
+                              {vOpt.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
 
                   <div className="flex items-center justify-between gap-2 pt-0.5">
                     <span className="text-[11px] text-[#94a3b8]">{t('accentColorLabel')}</span>
@@ -3517,15 +3727,26 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
       {!anyModalOpen && (
         <div className="pointer-events-none flex flex-col items-center">
           {pureView ? (
-            <button
-              type="button"
-              onClick={() => setPureView(false)}
-              className="pointer-events-auto rf-glass-pill rf-modal-enter inline-flex min-h-[40px] items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-medium text-[#e0f2fe] hover:border-white/30"
-              aria-label="Show HUD controls"
-            >
-              <Eye className="h-3.5 w-3.5 text-[#7dd3fc]" aria-hidden="true" />
-              <span>Show HUD</span>
-            </button>
+            <div className="pointer-events-auto flex w-full items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={onCapturePostcard}
+                className="rf-control-btn rf-glass-pill rf-modal-enter inline-flex min-h-[44px] items-center gap-1.5 rounded-full border-[#fbbf24]/45 bg-[#fbbf24]/18 px-4 py-1.5 text-xs font-semibold text-[#fde68a]"
+                aria-label={t('snapPhotoLabel')}
+              >
+                <Camera className="h-3.5 w-3.5 text-[#fbbf24]" aria-hidden="true" />
+                <span>{t('snapPhotoLabel')}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setPureView(false)}
+                className="rf-glass-pill rf-modal-enter inline-flex min-h-[44px] items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-medium text-[#e0f2fe] hover:border-white/30"
+                aria-label={t('exitPhotoModeLabel')}
+              >
+                <Eye className="h-3.5 w-3.5 text-[#7dd3fc]" aria-hidden="true" />
+                <span>{t('exitPhotoModeLabel')}</span>
+              </button>
+            </div>
           ) : sleighRideStage === 'upper_greeting' ? (
             <div className="pointer-events-auto rf-glass-panel rf-spatial-card rf-modal-enter w-full max-w-md rounded-[28px] border-[#fbbf24]/30 px-4 py-4 sm:px-6 sm:py-5 text-center text-[#f8fafc]">
               <p className="font-mono-num text-[10px] sm:text-[11px] uppercase tracking-wider text-[#fde68a]">
@@ -3958,7 +4179,32 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
               )}
 
               <div className="flex w-full items-end justify-between gap-3">
-              {/* Bottom-Left: Glossy Gel Virtual Movement Thumb-Stick */}
+              {/* Bottom-Left: Mini Radar Corner Pill + Glossy Gel Virtual Movement Thumb-Stick */}
+              <div className="flex flex-col items-start gap-2 shrink-0">
+                {(!telemetry.cinemaStage || telemetry.cinemaStage === 'inactive') && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRadarOpen((prev) => !prev);
+                      setMoreMenuOpen(false);
+                    }}
+                    aria-pressed={radarOpen}
+                    aria-expanded={radarOpen}
+                    aria-label="Toggle Park Mini Radar and Fast Travel"
+                    title="Toggle Park Mini Radar & Landmarks"
+                    className={`pointer-events-auto rf-control-btn rf-glass-pill inline-flex min-h-[36px] max-w-[164px] items-center gap-1.5 rounded-full px-3 text-[11px] font-semibold ${
+                      radarOpen
+                        ? 'border-[#7dd3fc]/70 bg-[#7dd3fc]/20 text-[#e0f2fe]'
+                        : 'text-[#e0f2fe]'
+                    }`}
+                  >
+                    <Compass className="h-3.5 w-3.5 text-[#7dd3fc] shrink-0" aria-hidden="true" />
+                    <span className="font-mono-num truncate">
+                      {telemetry.headingDeg}° {cardinal} · {nearestLandmark}
+                    </span>
+                  </button>
+                )}
+
               <div
                 ref={stickRef}
                 onPointerDown={handleStickPointerDown}
@@ -3999,11 +4245,234 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
                   aria-hidden="true"
                 />
               </div>
+              </div>
 
-              {/* Bottom-Right: Compact Helper Row (Sprint + Look/Return Train/Exit) + Context-Sensitive Action CTA */}
-              <div className="pointer-events-auto flex flex-col items-end gap-2 shrink-0 max-w-[264px]">
+              {/* Bottom-Right: Quick Mood Popover + Mobile One-Handed Dock + Helper Row + Context CTA */}
+              <div className="pointer-events-auto relative flex flex-col items-end gap-2 shrink-0 max-w-[264px]">
+                {moodDrawerOpen && (
+                  <div
+                    role="dialog"
+                    aria-label={`${t('weatherControlLabel')} & ${t('glassThemeLabel')}`}
+                    className="rf-glass-panel rf-spatial-card rf-modal-enter mb-1 w-[238px] rounded-[22px] p-3 text-[#f8fafc] shadow-2xl"
+                  >
+                    <div className="mb-2 flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-semibold text-[#e0f2fe]">
+                        {t('weatherControlLabel')} &amp; {t('glassThemeLabel')}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setMoodDrawerOpen(false)}
+                        aria-label="Close weather and theme controls"
+                        className="rf-control-btn flex h-7 w-7 items-center justify-center rounded-full text-[#cbd5e1]"
+                      >
+                        <X className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
+                    </div>
+
+                    {onSelectWeatherMode && (
+                      <div className="rf-gel-well mb-2 grid grid-cols-3 gap-1 rounded-xl p-1">
+                        {WEATHER_MODE_OPTIONS.map((wOpt) => {
+                          const active = weatherMode === wOpt.id;
+                          const shortTxt =
+                            wOpt.id === 'light_snow'
+                              ? t('weatherLightSnow')
+                              : wOpt.id === 'blizzard'
+                                ? t('weatherBlizzard')
+                                : t('weatherCalmNight');
+                          return (
+                            <button
+                              key={wOpt.id}
+                              type="button"
+                              onClick={() => onSelectWeatherMode(wOpt.id)}
+                              aria-pressed={active}
+                              className={`min-h-[34px] rounded-lg px-1 text-[10px] font-semibold truncate ${
+                                active
+                                  ? 'rf-gel-chip border-[#67e8f9]/65 bg-[#67e8f9]/22 text-[#e0f2fe]'
+                                  : 'text-[#cbd5e1]'
+                              }`}
+                            >
+                              {shortTxt}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    <div className="rf-gel-well grid grid-cols-2 gap-1 rounded-xl p-1">
+                      {GEL_GLASS_THEMES.map((theme) => {
+                        const active = glassThemeId === theme.id;
+                        return (
+                          <button
+                            key={theme.id}
+                            type="button"
+                            onClick={() => setGlassThemeId(theme.id)}
+                            aria-pressed={active}
+                            className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-lg px-2 text-[10px] font-semibold ${
+                              active
+                                ? 'rf-gel-chip border-white/45 bg-white/18 text-[#f8fafc]'
+                                : 'text-[#cbd5e1]'
+                            }`}
+                          >
+                            <span
+                              className="h-2.5 w-2.5 shrink-0 rounded-full border border-white/60"
+                              style={{
+                                backgroundImage: `linear-gradient(135deg, ${theme.swatchTop}, ${theme.swatchBot})`,
+                              }}
+                              aria-hidden="true"
+                            />
+                            <span className="truncate">
+                              {language === 'si' ? theme.labelSi : theme.label}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {onSelectVignetteTint && (
+                      <div className="mt-2 pt-2 border-t border-white/10">
+                        <span className="mb-1 block text-[10px] font-medium text-[#94a3b8]">
+                          Screen Edge Vignette Tint
+                        </span>
+                        <div className="grid grid-cols-3 gap-1">
+                          {VIGNETTE_TINT_OPTIONS.map((vOpt) => {
+                            const active = vignetteTint === vOpt.id;
+                            return (
+                              <button
+                                key={vOpt.id}
+                                type="button"
+                                onClick={() => onSelectVignetteTint(vOpt.id)}
+                                aria-pressed={active}
+                                className={`min-h-[28px] rounded-lg px-1 text-[10px] font-semibold truncate ${
+                                  active
+                                    ? 'rf-gel-chip border-[#7dd3fc]/65 bg-[#7dd3fc]/20 text-[#f8fafc]'
+                                    : 'rf-control-btn text-[#cbd5e1]'
+                                }`}
+                              >
+                                {vOpt.label}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* One-Handed Mobile Quick Dock (360px+ portrait phones, zero center overlap) */}
+                <nav
+                  aria-label="Mobile quick actions"
+                  className="sm:hidden rf-glass-pill flex items-center gap-1 rounded-full p-1"
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (
+                        telemetry.cinemaStage &&
+                        telemetry.cinemaStage !== 'inactive' &&
+                        onBoardReturnTrain
+                      ) {
+                        onBoardReturnTrain();
+                      } else if (
+                        trainPalaceStage === 'train_waiting' ||
+                        trainPalaceStage === 'train_arriving' ||
+                        (trainPalaceStage === 'park_docked' && telemetry.nearTrainBoard)
+                      ) {
+                        onBoardTrain();
+                      } else {
+                        onSummonTrain();
+                      }
+                    }}
+                    aria-label={t('mobileDockTrain')}
+                    className="rf-control-btn inline-flex h-11 min-w-[44px] flex-col items-center justify-center gap-0.5 rounded-full px-2 text-[9.5px] font-semibold text-[#fde68a]"
+                  >
+                    <TrainFront className="h-3.5 w-3.5 text-[#fbbf24]" aria-hidden="true" />
+                    <span>{t('mobileDockTrain')}</span>
+                  </button>
+
+                  {onSwitchMode && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (telemetry.cinemaStage && telemetry.cinemaStage !== 'inactive') {
+                          onSwitchMode('park');
+                        } else {
+                          onSwitchMode('cinema');
+                        }
+                      }}
+                      aria-label={
+                        telemetry.cinemaStage && telemetry.cinemaStage !== 'inactive'
+                          ? '3D Park'
+                          : t('mobileDockHall')
+                      }
+                      className="rf-control-btn inline-flex h-11 min-w-[44px] flex-col items-center justify-center gap-0.5 rounded-full px-2 text-[9.5px] font-semibold text-[#bae6fd]"
+                    >
+                      <Film className="h-3.5 w-3.5 text-[#7dd3fc]" aria-hidden="true" />
+                      <span>
+                        {telemetry.cinemaStage && telemetry.cinemaStage !== 'inactive'
+                          ? 'Park'
+                          : t('mobileDockHall')}
+                      </span>
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => setMoodDrawerOpen((prev) => !prev)}
+                    aria-expanded={moodDrawerOpen}
+                    aria-label={t('mobileDockMood')}
+                    className={`rf-control-btn inline-flex h-11 min-w-[44px] flex-col items-center justify-center gap-0.5 rounded-full px-2 text-[9.5px] font-semibold ${
+                      moodDrawerOpen
+                        ? 'border-[#c4b5fd]/65 bg-[#c4b5fd]/20 text-[#f8fafc]'
+                        : 'text-[#e0f2fe]'
+                    }`}
+                  >
+                    <Palette className="h-3.5 w-3.5 text-[#c4b5fd]" aria-hidden="true" />
+                    <span>{t('mobileDockMood')}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMoodDrawerOpen(false);
+                      setPureView(true);
+                    }}
+                    aria-label={t('photoModeLabel')}
+                    className="rf-control-btn inline-flex h-11 min-w-[44px] flex-col items-center justify-center gap-0.5 rounded-full px-2 text-[9.5px] font-semibold text-[#cbd5e1]"
+                  >
+                    <Camera className="h-3.5 w-3.5 text-[#7dd3fc]" aria-hidden="true" />
+                    <span>Photo</span>
+                  </button>
+                </nav>
+
                 {/* Compact Ergonomic Helper Row (>= 44px touch targets) */}
                 <div className="flex items-center gap-1.5">
+                  {onToggleCameraHeightMode &&
+                    !telemetry.inGiftRoom &&
+                    (!telemetry.cinemaStage || telemetry.cinemaStage === 'inactive') && (
+                      <button
+                        type="button"
+                        onClick={onToggleCameraHeightMode}
+                        aria-pressed={cameraHeightMode === 'float'}
+                        aria-label={
+                          cameraHeightMode === 'float'
+                            ? 'Switch to Walk camera height'
+                            : 'Switch to Float aerial camera height'
+                        }
+                        title="Toggle Walk vs Elevated Float View"
+                        className={`rf-control-btn rf-glass-pill inline-flex h-11 min-w-[44px] items-center justify-center gap-1.5 rounded-full px-3 text-xs font-medium whitespace-nowrap ${
+                          cameraHeightMode === 'float'
+                            ? 'border-[#fbbf24]/70 bg-[#fbbf24]/22 text-[#fde68a]'
+                            : 'text-[#cbd5e1]'
+                        }`}
+                      >
+                        <Wind
+                          className={`h-4 w-4 ${cameraHeightMode === 'float' ? 'text-[#fbbf24]' : 'text-[#7dd3fc]'}`}
+                          aria-hidden="true"
+                        />
+                        <span>{cameraHeightMode === 'float' ? 'Float' : 'Walk'}</span>
+                      </button>
+                    )}
+
                   <button
                     type="button"
                     onClick={() => setSprintActive((prev) => !prev)}

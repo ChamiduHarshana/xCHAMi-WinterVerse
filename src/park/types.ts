@@ -30,6 +30,37 @@ export type GraphicsQualityMode = 'auto' | 'smooth' | 'high' | 'ultra';
 
 export type ResolvedQualityTier = 'smooth' | 'high' | 'ultra';
 
+export type CameraHeightMode = 'walk' | 'float';
+
+export type ScreenVignetteTint = 'auto' | 'gel' | 'frost' | 'amber' | 'aurora' | 'off';
+
+export const VIGNETTE_TINT_OPTIONS: {
+  id: ScreenVignetteTint;
+  label: string;
+  shortLabel: string;
+  color: string;
+}[] = [
+  { id: 'auto', label: 'Auto Sync', shortLabel: 'Auto', color: '#7dd3fc' },
+  { id: 'gel', label: 'Gel Cyan', shortLabel: 'Gel', color: '#38bdf8' },
+  { id: 'frost', label: 'Ice Frost', shortLabel: 'Frost', color: '#e0f2fe' },
+  { id: 'amber', label: 'Warm Hearth', shortLabel: 'Amber', color: '#fbbf24' },
+  { id: 'aurora', label: 'Aurora Mint', shortLabel: 'Aurora', color: '#34d399' },
+  { id: 'off', label: 'Vignette Off', shortLabel: 'Off', color: '#94a3b8' },
+];
+
+export type ParkWeatherMode = 'light_snow' | 'blizzard' | 'calm_night';
+
+export const WEATHER_MODE_OPTIONS: {
+  id: ParkWeatherMode;
+  label: string;
+  shortLabel: string;
+  accent: string;
+}[] = [
+  { id: 'light_snow', label: 'Light Snowfall', shortLabel: 'Light', accent: '#7dd3fc' },
+  { id: 'blizzard', label: 'Heavy Blizzard', shortLabel: 'Blizzard', accent: '#bae6fd' },
+  { id: 'calm_night', label: 'Calm Night', shortLabel: 'Calm', accent: '#c4b5fd' },
+];
+
 export interface HatScarfSwatch {
   id: string;
   label: string;
@@ -228,6 +259,66 @@ export const TELEPORT_SPOTS: TeleportSpot[] = [
     lookZ: -42.65,
     accentColor: '#34d399',
   },
+  {
+    id: 'bakery-cottage',
+    label: 'Gingerbread Bakery',
+    shortLabel: 'Bakery',
+    x: 15.8,
+    z: 10.6,
+    lookX: 19.5,
+    lookZ: 12.5,
+    accentColor: '#fb923c',
+  },
+  {
+    id: 'crystal-igloo',
+    label: 'Crystal Igloo Lounge',
+    shortLabel: 'Igloo',
+    x: -20.5,
+    z: 12.2,
+    lookX: -24.5,
+    lookZ: 14.5,
+    accentColor: '#67e8f9',
+  },
+  {
+    id: 'frozen-waterfall',
+    label: 'Frozen Waterfall',
+    shortLabel: 'Waterfall',
+    x: -23.8,
+    z: -3.2,
+    lookX: -28.5,
+    lookZ: -4.5,
+    accentColor: '#38bdf8',
+  },
+  {
+    id: 'santas-workshop',
+    label: "Santa's Toy Workshop",
+    shortLabel: 'Workshop',
+    x: 19.2,
+    z: -12.0,
+    lookX: 23.5,
+    lookZ: -14.5,
+    accentColor: '#ff5a5f',
+  },
+  {
+    id: 'lookout-tower',
+    label: 'Scenic Lookout Tower',
+    shortLabel: 'Lookout',
+    x: 22.4,
+    z: 2.5,
+    lookX: 26.5,
+    lookZ: 2.5,
+    accentColor: '#fbbf24',
+  },
+  {
+    id: 'winter-gazebo',
+    label: 'Winter Gazebo',
+    shortLabel: 'Gazebo',
+    x: -14.2,
+    z: 15.6,
+    lookX: -17.5,
+    lookZ: 17.8,
+    accentColor: '#34d399',
+  },
 ];
 
 export type SantaFlightPhase = 'circling' | 'descending' | 'landed' | 'takeoff';
@@ -422,8 +513,6 @@ export interface ParkTelemetry {
   mysteryGiftOpenedToday?: boolean;
   mysteryPerkActive?: boolean;
   nearSnowballGame?: boolean;
-  snowballScore?: number;
-  snowballBestScore?: number;
   nearWishWall?: boolean;
   nearReindeerFeed?: boolean;
   treatsFedCount?: number;
@@ -476,6 +565,7 @@ export interface ParkTelemetry {
   activeCinemaSeatLabel?: string;
   nearLuckyChest?: boolean;
   luckyChestReady?: boolean;
+  cameraHeightMode?: CameraHeightMode;
 }
 
 export type CinemaReactionKind = '👏' | '✨' | '❤️' | '🎉';
@@ -767,22 +857,26 @@ export const DEFAULT_ADMIN_WORLD_OVERRIDES: AdminWorldOverrides = {
 
 export interface DirectLinkUnlockConfig {
   directLinkAdUrl: string;
+  directLinkAdUrl2: string;
+  directLinkAdUrl3: string;
   requireUnlockForPark: boolean;
   homeAdEnabled: boolean;
   homeAdBannerHtml: string;
-  skyAdEnabled: boolean;
-  skyAdDirectLinkUrl: string;
-  skyAdBannerHtml: string;
+  postalBoardEnabled: boolean;
+  postalBoardImageUrl: string;
+  postalBoardDirectLinkUrl: string;
 }
 
 export const DEFAULT_DIRECT_LINK_CONFIG: DirectLinkUnlockConfig = {
   directLinkAdUrl: '',
+  directLinkAdUrl2: '',
+  directLinkAdUrl3: '',
   requireUnlockForPark: true,
   homeAdEnabled: true,
   homeAdBannerHtml: '',
-  skyAdEnabled: true,
-  skyAdDirectLinkUrl: '',
-  skyAdBannerHtml: '',
+  postalBoardEnabled: true,
+  postalBoardImageUrl: '',
+  postalBoardDirectLinkUrl: '',
 };
 
 export interface DirectLinkUnlockProgress {

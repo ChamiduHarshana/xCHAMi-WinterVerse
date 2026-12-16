@@ -3,9 +3,11 @@ import {
   AlertTriangle,
   ArrowLeftRight,
   ArrowUpFromLine,
+  Check,
   Coffee,
   Coins,
   Film,
+  Link2,
   Lock,
   LogOut,
   Maximize2,
@@ -16,6 +18,7 @@ import {
   RotateCw,
   Smartphone,
   Sparkles,
+  Subtitles,
   Ticket,
   TrainFront,
   Volume2,
@@ -28,6 +31,12 @@ import type {
   CinemaTheaterConfig,
   MovieTicketRecord,
 } from '../park/types';
+import {
+  findActiveSubtitleText,
+  parseSubtitleFile,
+  type SubtitleCue,
+} from '../park/subtitleParser';
+import { buildWatchPartyUrl } from '../park/watchPartyHash';
 import { resolveVideoSource } from '../park/videoSourceResolver';
 import { LuxuryMovieTicketCard } from './LuxuryMovieTicketCard';
 
@@ -124,8 +133,20 @@ export const CinemaTheaterOverlay: React.FC<CinemaTheaterOverlayProps> = ({
   const [posterFailed, setPosterFailed] = useState(false);
   const [floatingReactions, setFloatingReactions] = useState<FloatingHudReaction[]>([]);
   const [activeSnackNote, setActiveSnackNote] = useState<string | null>(null);
+  const [subtitleCues, setSubtitleCues] = useState<SubtitleCue[]>([]);
+  const [subtitleFileName, setSubtitleFileName] = useState('');
+  const [subtitleOffsetSec, setSubtitleOffsetSec] = useState(0);
+  const [subtitleError, setSubtitleError] = useState<string | null>(null);
+  const [watchPartyCopied, setWatchPartyCopied] = useState(false);
+  const subtitleInputRef = useRef<HTMLInputElement | null>(null);
   const reactionIdRef = useRef(0);
   const snackTimerRef = useRef<number | null>(null);
+  const watchPartyTimerRef = useRef<number | null>(null);
+
+  const activeSubtitleText = useMemo(
+    () => findActiveSubtitleText(subtitleCues, currentSec, subtitleOffsetSec),
+    [subtitleCues, currentSec, subtitleOffsetSec],
+  );
 
   const resolvedSource = useMemo(
     () => resolveVideoSource(cinemaConfig.videoSource),
@@ -321,8 +342,63 @@ export const CinemaTheaterOverlay: React.FC<CinemaTheaterOverlayProps> = ({
       if (snackTimerRef.current !== null) {
         window.clearTimeout(snackTimerRef.current);
       }
+      if (watchPartyTimerRef.current !== null) {
+        window.clearTimeout(watchPartyTimerRef.current);
+      }
     };
   }, []);
+
+  const handleSubtitleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (file.size > 1_500_000) {
+      setSubtitleError('Subtitle file exceeds 1.5 MB limit.');
+      return;
+    }
+    try {
+      const text = await file.text();
+      const parsed = parseSubtitleFile(text);
+      if (parsed.length === 0) {
+        setSubtitleError('No timed cues found in .srt / .vtt file.');
+        return;
+      }
+      setSubtitleCues(parsed);
+      setSubtitleFileName(file.name);
+      setSubtitleOffsetSec(0);
+      setSubtitleError(null);
+    } catch {
+      setSubtitleError('Could not read subtitle file.');
+    }
+  };
+
+  const handleCopyWatchParty = async () => {
+    const url = buildWatchPartyUrl({
+      movieIndex: (cinemaConfig.activeMovieIndex ?? 0) as 0 | 1 | 2,
+      seatIndex: activeSeatIndex,
+      seatLabel: displayedSeatLabel,
+      timeSec: currentSec > 2 ? Math.floor(currentSec) : undefined,
+    });
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(url);
+      } else {
+        window.location.hash = url.slice(url.indexOf('#'));
+      }
+      setWatchPartyCopied(true);
+      if (watchPartyTimerRef.current !== null) {
+        window.clearTimeout(watchPartyTimerRef.current);
+      }
+      watchPartyTimerRef.current = window.setTimeout(() => setWatchPartyCopied(false), 2600);
+    } catch {
+      window.location.hash = url.slice(url.indexOf('#'));
+      setWatchPartyCopied(true);
+      if (watchPartyTimerRef.current !== null) {
+        window.clearTimeout(watchPartyTimerRef.current);
+      }
+      watchPartyTimerRef.current = window.setTimeout(() => setWatchPartyCopied(false), 2600);
+    }
+  };
 
   if (cinemaStage === 'inactive') return null;
 
@@ -785,6 +861,23 @@ export const CinemaTheaterOverlay: React.FC<CinemaTheaterOverlayProps> = ({
             <div className="flex items-center gap-1.5 shrink-0">
               <button
                 type="button"
+                onClick={() => void handleCopyWatchParty()}
+                aria-label="Copy Watch Party Link"
+                title="Copy #watchparty link for this movie & seat"
+                className="rf-control-btn rf-glass-pill inline-flex min-h-[38px] items-center gap-1.5 rounded-full border-[#7dd3fc]/45 bg-[#7dd3fc]/14 px-2.5 sm:px-3 text-xs font-semibold text-[#bae6fd]"
+              >
+                {watchPartyCopied ? (
+                  <Check className="h-3.5 w-3.5 text-[#34d399]" aria-hidden="true" />
+                ) : (
+                  <Link2 className="h-3.5 w-3.5 text-[#7dd3fc]" aria-hidden="true" />
+                )}
+                <span className="hidden sm:inline">
+                  {watchPartyCopied ? 'Copied!' : 'Watch Party'}
+                </span>
+              </button>
+
+              <button
+                type="button"
                 onClick={() => setShowTicketDrawer((p) => !p)}
                 aria-label="View My Movie Ticket"
                 className="rf-control-btn rf-glass-pill inline-flex min-h-[38px] items-center gap-1.5 rounded-full border-[#fbbf24]/50 bg-[#fbbf24]/15 px-3 text-xs font-semibold text-[#fde68a]"
@@ -986,7 +1079,27 @@ export const CinemaTheaterOverlay: React.FC<CinemaTheaterOverlayProps> = ({
                     </div>
                   </div>
                 )}
+
+                {/* Timed Client-Side .SRT / .VTT Live Subtitle Bar */}
+                {canPlayDirectVideo && activeSubtitleText && (
+                  <div
+                    aria-live="off"
+                    className="pointer-events-none absolute inset-x-4 bottom-3 z-20 flex justify-center"
+                  >
+                    <div className="max-w-[92%] whitespace-pre-line rounded-2xl border border-white/18 bg-[#02050d]/82 px-3.5 py-1.5 text-center text-xs sm:text-sm font-medium leading-snug text-[#f8fafc] shadow-[0_8px_24px_rgba(0,0,0,0.72)] backdrop-blur-md">
+                      {activeSubtitleText}
+                    </div>
+                  </div>
+                )}
               </div>
+
+              <input
+                ref={subtitleInputRef}
+                type="file"
+                accept=".srt,.vtt,text/vtt,application/x-subrip"
+                onChange={(e) => void handleSubtitleFileChange(e)}
+                className="hidden"
+              />
 
               {/* Compact Theater Controls Strip */}
               <div className="rf-gel-well flex flex-wrap items-center justify-between gap-2 border-t border-white/12 px-3 py-2">
@@ -1028,6 +1141,62 @@ export const CinemaTheaterOverlay: React.FC<CinemaTheaterOverlayProps> = ({
                     </div>
 
                     <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => subtitleInputRef.current?.click()}
+                        aria-label="Load .srt or .vtt subtitles"
+                        title={
+                          subtitleFileName
+                            ? `Loaded: ${subtitleFileName} (${subtitleCues.length} lines)`
+                            : 'Load local .srt or .vtt subtitle file'
+                        }
+                        className={`rf-control-btn inline-flex h-8 items-center gap-1 rounded-full px-2.5 text-[10.5px] font-semibold ${
+                          subtitleCues.length > 0
+                            ? 'border-[#34d399]/55 bg-[#34d399]/18 text-[#a7f3d0]'
+                            : 'text-[#e0f2fe]'
+                        }`}
+                      >
+                        <Subtitles className="h-3.5 w-3.5 text-[#7dd3fc]" aria-hidden="true" />
+                        <span className="hidden sm:inline">
+                          {subtitleCues.length > 0 ? `${subtitleCues.length} Subs` : '.SRT/.VTT'}
+                        </span>
+                      </button>
+
+                      {subtitleCues.length > 0 && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => setSubtitleOffsetSec((o) => Math.round((o - 0.5) * 10) / 10)}
+                            title="Shift subtitles 0.5s earlier"
+                            className="rf-control-btn hidden sm:inline-flex h-7 items-center rounded-full px-2 font-mono-num text-[10px] text-[#cbd5e1]"
+                          >
+                            -0.5s
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setSubtitleOffsetSec((o) => Math.round((o + 0.5) * 10) / 10)}
+                            title="Shift subtitles 0.5s later"
+                            className="rf-control-btn hidden sm:inline-flex h-7 items-center rounded-full px-2 font-mono-num text-[10px] text-[#cbd5e1]"
+                          >
+                            +0.5s
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSubtitleCues([]);
+                              setSubtitleFileName('');
+                              setSubtitleOffsetSec(0);
+                              setSubtitleError(null);
+                            }}
+                            aria-label="Clear subtitles"
+                            title="Remove loaded subtitles"
+                            className="rf-control-btn flex h-7 w-7 items-center justify-center rounded-full text-[#fca5a5]"
+                          >
+                            <X className="h-3 w-3" aria-hidden="true" />
+                          </button>
+                        </>
+                      )}
+
                       <button
                         type="button"
                         onClick={handleToggleMute}
@@ -1216,11 +1385,15 @@ export const CinemaTheaterOverlay: React.FC<CinemaTheaterOverlayProps> = ({
             </div>
 
             <span className="px-3 py-0.5 font-mono-num text-[10px] tracking-wide text-[#94a3b8] text-center">
-              {activeSnackNote
-                ? activeSnackNote
-                : songIsPlaying
-                  ? `${displayedSeatLabel} · Look around to see fellow guests · ./song.mp3 pauses on play`
-                  : `${displayedSeatLabel} · Dimmed 3D Auditorium`}
+              {subtitleError
+                ? subtitleError
+                : activeSnackNote
+                  ? activeSnackNote
+                  : subtitleFileName
+                    ? `Subs: ${subtitleFileName}${subtitleOffsetSec !== 0 ? ` (${subtitleOffsetSec > 0 ? '+' : ''}${subtitleOffsetSec}s)` : ''} · ${displayedSeatLabel}`
+                    : songIsPlaying
+                      ? `${displayedSeatLabel} · Look around to see fellow guests · ./song.mp3 pauses on play`
+                      : `${displayedSeatLabel} · Dimmed 3D Auditorium`}
             </span>
           </footer>
 

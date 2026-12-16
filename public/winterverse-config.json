@@ -96,11 +96,13 @@
   },
   "directLink": {
     "directLinkAdUrl": "",
+    "directLinkAdUrl2": "",
+    "directLinkAdUrl3": "",
     "requireUnlockForPark": true,
     "homeAdEnabled": true,
     "homeAdBannerHtml": "",
-    "skyAdEnabled": true,
-    "skyAdDirectLinkUrl": "",
-    "skyAdBannerHtml": ""
+    "postalBoardEnabled": true,
+    "postalBoardImageUrl": "",
+    "postalBoardDirectLinkUrl": ""
   }
 }

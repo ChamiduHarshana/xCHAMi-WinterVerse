@@ -13,7 +13,7 @@ interface ParkRadarWidgetProps {
   onClose: () => void;
 }
 
-const MAP_HALF_SPAN = 42;
+const MAP_HALF_SPAN = 48;
 const MAP_CENTER_Z = -18;
 
 function toMapX(x: number): number {
@@ -28,19 +28,26 @@ function toMapZ(z: number): number {
 }
 
 const STATIC_LANDMARKS = [
-  { id: 'tree', label: 'Park Tree', x: 0, z: 0, color: '#fbbf24', size: 6.2 },
-  { id: 'castle-tree', label: 'Castle Tree', x: 0, z: -35.4, color: '#fde047', size: 7.4 },
-  { id: 'campfire', label: 'Fire', x: -9.5, z: -5.5, color: '#ff5a5f', size: 4.8 },
-  { id: 'pond', label: 'Ice Rink', x: -14.5, z: 5.5, color: '#7dd3fc', size: 5.4 },
-  { id: 'snowball', label: 'Snowball', x: -14.5, z: -9.5, color: '#93c5fd', size: 4.4 },
-  { id: 'clock', label: 'Clock', x: 7.6, z: -10.8, color: '#fde047', size: 4.6 },
-  { id: 'post-office', label: 'Post Office', x: -4.85, z: -21.5, color: '#ff5a5f', size: 4.6 },
-  { id: 'wish-wall', label: 'Wish Wall', x: 4.85, z: -21.5, color: '#a78bfa', size: 4.6 },
-  { id: 'telescope', label: 'Telescope', x: -7.4, z: -29.6, color: '#7dd3fc', size: 4.2 },
-  { id: 'fireplace', label: 'Hearth', x: -8.8, z: -35.8, color: '#fb923c', size: 4.6 },
-  { id: 'cocoa', label: 'Cocoa', x: 15.8, z: -5.0, color: '#f97316', size: 4.8 },
-  { id: 'carol', label: 'Carol', x: -9.2, z: 15.2, color: '#34d399', size: 4.8 },
-  { id: 'ferris', label: 'Wheel', x: 14.2, z: -17.2, color: '#c4b5fd', size: 5.2 },
+  { id: 'tree', label: 'Park Tree', x: 0, z: 0, color: '#fbbf24', size: 6.0 },
+  { id: 'castle-tree', label: 'Castle Tree', x: 0, z: -35.4, color: '#fde047', size: 7.0 },
+  { id: 'campfire', label: 'Fire', x: -9.5, z: -5.5, color: '#ff5a5f', size: 4.5 },
+  { id: 'pond', label: 'Ice Rink', x: -14.5, z: 5.5, color: '#7dd3fc', size: 5.2 },
+  { id: 'snowball', label: 'Snowball', x: -14.5, z: -9.5, color: '#93c5fd', size: 4.2 },
+  { id: 'clock', label: 'Clock', x: 7.6, z: -10.8, color: '#fde047', size: 4.4 },
+  { id: 'post-office', label: 'Post Office', x: -4.85, z: -21.5, color: '#ff5a5f', size: 4.4 },
+  { id: 'wish-wall', label: 'Wish Wall', x: 4.85, z: -21.5, color: '#a78bfa', size: 4.4 },
+  { id: 'telescope', label: 'Telescope', x: -7.4, z: -29.6, color: '#7dd3fc', size: 4.0 },
+  { id: 'fireplace', label: 'Hearth', x: -8.8, z: -35.8, color: '#fb923c', size: 4.4 },
+  { id: 'cocoa', label: 'Cocoa', x: 15.8, z: -5.0, color: '#f97316', size: 4.6 },
+  { id: 'carol', label: 'Carol', x: -9.2, z: 15.2, color: '#34d399', size: 4.6 },
+  { id: 'ferris', label: 'Wheel', x: 14.2, z: -17.2, color: '#c4b5fd', size: 4.8 },
+  // Expanded 36m Perimeter Landmarks
+  { id: 'bakery', label: 'Bakery', x: 19.5, z: 12.5, color: '#fb923c', size: 4.6 },
+  { id: 'igloo', label: 'Igloo', x: -24.5, z: 14.5, color: '#67e8f9', size: 4.6 },
+  { id: 'waterfall', label: 'Falls', x: -28.5, z: -4.5, color: '#38bdf8', size: 4.6 },
+  { id: 'workshop', label: 'Toys', x: 23.5, z: -14.5, color: '#f87171', size: 4.6 },
+  { id: 'lookout', label: 'Tower', x: 26.5, z: 2.5, color: '#fde047', size: 4.6 },
+  { id: 'gazebo', label: 'Gazebo', x: -17.5, z: 17.8, color: '#a7f3d0', size: 4.4 },
 ];
 
 export const ParkRadarWidget: React.FC<ParkRadarWidgetProps> = ({
@@ -58,7 +65,17 @@ export const ParkRadarWidget: React.FC<ParkRadarWidgetProps> = ({
 
   const mainCircleX = toMapX(0);
   const mainCircleZ = toMapZ(0);
-  const mainCircleR = (26.5 / MAP_HALF_SPAN) * 44;
+  const mainCircleR = (36.0 / MAP_HALF_SPAN) * 44;
+  const outerWalkR = (25.5 / MAP_HALF_SPAN) * 44;
+
+  const boardX = toMapX(-8.35);
+  const boardZ = toMapZ(-22.4);
+  const boardAimAngle = (Math.atan2(0 - (-8.35), -(0 - (-22.4))) * 180) / Math.PI;
+  const trainStartX = toMapX(-32);
+  const trainPlazaY = toMapZ(22.8);
+  const trainCurveX = toMapX(36);
+  const hallTerminalX = 82;
+  const hallTerminalY = 8.5;
 
   const castleX1 = toMapX(-11.8);
   const castleX2 = toMapX(11.8);
@@ -152,24 +169,70 @@ export const ParkRadarWidget: React.FC<ParkRadarWidgetProps> = ({
             strokeWidth="2.4"
           />
 
-          {/* Main Park Boundary & Inner Ring */}
+          {/* Main Park Boundary, Outer 25.5m Stone Ring & Inner Ring */}
           <circle
             cx={mainCircleX}
             cy={mainCircleZ}
             r={mainCircleR}
             fill="rgba(125, 211, 252, 0.04)"
-            stroke="rgba(255,255,255,0.16)"
+            stroke="rgba(255,255,255,0.2)"
             strokeWidth="0.7"
           />
           <circle
             cx={mainCircleX}
             cy={mainCircleZ}
-            r={mainCircleR * 0.48}
+            r={outerWalkR}
             fill="none"
-            stroke="rgba(255,255,255,0.09)"
+            stroke="rgba(148, 163, 184, 0.24)"
+            strokeDasharray="1.8 1.4"
+            strokeWidth="0.6"
+          />
+          <circle
+            cx={mainCircleX}
+            cy={mainCircleZ}
+            r={mainCircleR * 0.34}
+            fill="none"
+            stroke="rgba(255,255,255,0.12)"
             strokeDasharray="2 2"
             strokeWidth="0.6"
           />
+
+          {/* Dotted North Pole Express Track -> Northern Movie Hall Terminal */}
+          <path
+            d={`M ${trainStartX} ${trainPlazaY} L ${mainCircleX + 20} ${trainPlazaY} Q ${trainCurveX} ${trainPlazaY} ${trainCurveX} ${mainCircleZ} L ${hallTerminalX + 4} ${hallTerminalY + 6}`}
+            fill="none"
+            stroke="rgba(251, 191, 36, 0.58)"
+            strokeDasharray="1.8 1.5"
+            strokeWidth="0.85"
+          />
+          <g transform={`translate(${hallTerminalX}, ${hallTerminalY})`}>
+            <rect
+              x="-12"
+              y="-5.5"
+              width="24"
+              height="11"
+              rx="2.5"
+              fill="rgba(15, 41, 74, 0.9)"
+              stroke="#7dd3fc"
+              strokeWidth="0.65"
+            />
+            <text
+              x="0"
+              y="1.2"
+              textAnchor="middle"
+              fontSize="3.4"
+              fontWeight="bold"
+              fill="#fde68a"
+            >
+              HALL · N
+            </text>
+          </g>
+
+          {/* Directional Tree-Facing North Pole Postal Board */}
+          <g transform={`translate(${boardX}, ${boardZ}) rotate(${boardAimAngle})`}>
+            <rect x="-2.1" y="-0.7" width="4.2" height="1.4" rx="0.5" fill="#fde047" stroke="#030610" strokeWidth="0.35" />
+            <polygon points="0,-2.4 1.3,-0.8 -1.3,-0.8" fill="#fbbf24" />
+          </g>
           {/* Cross axes */}
           <line
             x1={mainCircleX}

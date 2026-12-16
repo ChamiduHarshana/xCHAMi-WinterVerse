@@ -1176,13 +1176,13 @@ export function buildWinterCastle(
 
   /**
    * Keeps the player smoothly inside the union of:
-   * 1) Main Circular Park (r <= 26.5)
+   * 1) Expanded Main Circular Park (r <= 36.0)
    * 2) Scenic Castle Pathway (|x| <= 2.45, -27.6 <= z <= -16.0)
    * 3) Grand Castle Courtyard (|x| <= 10.6, -41.9 <= z <= -26.8)
    */
   function clampPlayerPosition(pos: THREE.Vector3) {
-    // Region 3: Castle Courtyard interior
-    if (pos.z < -26.6) {
+    // Region 3: Castle Courtyard interior (strictly scoped to interior X span)
+    if (pos.z < -26.6 && Math.abs(pos.x) <= 12.1) {
       pos.x = THREE.MathUtils.clamp(pos.x, -10.55, 10.55);
       pos.z = THREE.MathUtils.clamp(pos.z, -42.15, -26.6);
       return;
@@ -1194,13 +1194,18 @@ export function buildWinterCastle(
       return;
     }
 
-    // Region 1: Main Circular Park boundary (smoothly allowing transition into the pathway mouth)
+    // Keep exterior park explorers cleanly outside the outer castle side walls
+    if (pos.z < -26.0 && pos.z > -45.2 && Math.abs(pos.x) > 12.1 && Math.abs(pos.x) < 13.4) {
+      pos.x = pos.x >= 0 ? 13.4 : -13.4;
+    }
+
+    // Region 1: Expanded Circular Park boundary (smoothly allowing transition into the pathway mouth)
     const rad = Math.hypot(pos.x, pos.z);
-    if (rad > 26.5) {
+    if (rad > 36.0) {
       if (pos.z < -16.0 && Math.abs(pos.x) < 3.6) {
         pos.x = THREE.MathUtils.clamp(pos.x, -2.4, 2.4);
       } else {
-        const scale = 26.5 / rad;
+        const scale = 36.0 / rad;
         pos.x *= scale;
         pos.z *= scale;
       }

@@ -46,6 +46,8 @@ export interface HolidayDelightsHandle {
   setSleighPortalUnlocked: (unlocked: boolean) => void;
   emitWandSparkle: (pos: THREE.Vector3, isGold?: boolean) => void;
   setSnowGlobeActive: (active: boolean) => void;
+  setPostalBoardConfig: (enabled: boolean, imageUrl: string, directLinkUrl: string) => void;
+  getPostalBoardWorldPos: (out: THREE.Vector3) => THREE.Vector3;
   update: (
     elapsed: number,
     delta: number,
@@ -65,6 +67,7 @@ export interface HolidayDelightsHandle {
 }
 
 export const POST_OFFICE_POS = new THREE.Vector3(-4.85, 0, -21.5);
+export const POSTAL_BOARD_POS = new THREE.Vector3(-8.35, 0, -22.4);
 export const NICE_ARCH_POS = new THREE.Vector3(0, 0, -15.6);
 export const CLOCK_TOWER_POS = new THREE.Vector3(7.6, 0, -10.8);
 export const FIREPLACE_POS = new THREE.Vector3(-8.8, 0, -35.8);
@@ -272,6 +275,410 @@ export function buildHolidayDelights(
   );
   scene.add(postOfficeGroup);
   colliders.push({ x: POST_OFFICE_POS.x, z: POST_OFFICE_POS.z, radius: 1.05 });
+
+  // =========================================================================
+  // 1B. Large North Pole Postal Spot Billboard (Directly Behind Post Office, Facing Christmas Tree)
+  // =========================================================================
+  const postalBoardRotY = Math.atan2(0 - POSTAL_BOARD_POS.x, 0 - POSTAL_BOARD_POS.z);
+  const postalBoardGroup = new THREE.Group();
+  postalBoardGroup.position.copy(POSTAL_BOARD_POS);
+  postalBoardGroup.rotation.y = postalBoardRotY;
+
+  const pbPlinthGeo = new THREE.BoxGeometry(0.76, 0.44, 0.76);
+  const pbPlinthSnowGeo = new THREE.BoxGeometry(0.84, 0.12, 0.84);
+  const pbPostGeo = new THREE.CylinderGeometry(0.16, 0.2, 6.72, 10);
+  const pbCollarGeo = new THREE.TorusGeometry(0.22, 0.045, 8, 16);
+  pbCollarGeo.rotateX(Math.PI / 2);
+  const pbBraceGeo = new THREE.BoxGeometry(0.15, 1.32, 0.15);
+  const pbRearStrutGeo = new THREE.BoxGeometry(0.14, 2.05, 0.14);
+  const pbBackingGeo = new THREE.BoxGeometry(5.86, 3.44, 0.26);
+  const pbCorniceGeo = new THREE.BoxGeometry(6.18, 0.24, 0.52);
+  const pbCorniceSnowGeo = new THREE.BoxGeometry(6.24, 0.15, 0.56);
+  const pbTrimHGeo = new THREE.BoxGeometry(5.68, 0.12, 0.08);
+  const pbTrimVGeo = new THREE.BoxGeometry(0.12, 3.12, 0.08);
+  const pbFinialGeo = new THREE.SphereGeometry(0.13, 10, 10);
+  const pbCrestGeo = new THREE.BoxGeometry(2.3, 0.34, 0.14);
+  const pbLampArmGeo = new THREE.CylinderGeometry(0.035, 0.035, 0.48, 8);
+  pbLampArmGeo.rotateX(Math.PI / 2);
+  const pbLampHoodGeo = new THREE.CylinderGeometry(0.12, 0.19, 0.24, 10);
+  const pbScreenGeo = new THREE.PlaneGeometry(5.4, 3.04);
+  const pbHitGeo = new THREE.BoxGeometry(5.76, 3.36, 0.44);
+
+  geometries.push(
+    pbPlinthGeo,
+    pbPlinthSnowGeo,
+    pbPostGeo,
+    pbCollarGeo,
+    pbBraceGeo,
+    pbRearStrutGeo,
+    pbBackingGeo,
+    pbCorniceGeo,
+    pbCorniceSnowGeo,
+    pbTrimHGeo,
+    pbTrimVGeo,
+    pbFinialGeo,
+    pbCrestGeo,
+    pbLampArmGeo,
+    pbLampHoodGeo,
+    pbScreenGeo,
+    pbHitGeo,
+  );
+
+  const pbStoneMat = new THREE.MeshStandardMaterial({
+    color: 0x334155,
+    roughness: 0.78,
+    metalness: 0.14,
+  });
+  const pbGelGlassTrimMat = new THREE.MeshPhysicalMaterial({
+    color: 0x7dd3fc,
+    emissive: 0x0284c7,
+    emissiveIntensity: 0.24,
+    transparent: true,
+    opacity: 0.38,
+    roughness: 0.14,
+    metalness: 0.12,
+    clearcoat: 0.9,
+  });
+  const pbSpotHaloMat = new THREE.SpriteMaterial({
+    map: textures.glowHaloSprite,
+    color: 0xfde68a,
+    transparent: true,
+    opacity: 0.64,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  materials.push(pbStoneMat, pbGelGlassTrimMat, pbSpotHaloMat);
+
+  for (const side of [-1, 1]) {
+    const px = side * 2.42;
+    const plinth = new THREE.Mesh(pbPlinthGeo, pbStoneMat);
+    plinth.position.set(px, 0.22, 0);
+    plinth.castShadow = true;
+    plinth.receiveShadow = true;
+
+    const plinthSnow = new THREE.Mesh(pbPlinthSnowGeo, snowTrimMat);
+    plinthSnow.position.set(px, 0.46, 0);
+
+    const col = new THREE.Mesh(pbPostGeo, woodMat);
+    col.position.set(px, 3.36, 0);
+    col.castShadow = true;
+
+    const collarLow = new THREE.Mesh(pbCollarGeo, brassMat);
+    collarLow.position.set(px, 0.62, 0);
+    const collarMid = new THREE.Mesh(pbCollarGeo, brassMat);
+    collarMid.position.set(px, 3.22, 0);
+
+    const brace = new THREE.Mesh(pbBraceGeo, ironMat);
+    brace.position.set(side * 2.02, 2.94, 0);
+    brace.rotation.z = side * 0.56;
+
+    const rearStrut = new THREE.Mesh(pbRearStrutGeo, ironMat);
+    rearStrut.position.set(px, 0.94, -0.52);
+    rearStrut.rotation.x = -0.48;
+
+    postalBoardGroup.add(plinth, plinthSnow, col, collarLow, collarMid, brace, rearStrut);
+  }
+
+  const pbBacking = new THREE.Mesh(pbBackingGeo, woodMat);
+  pbBacking.position.set(0, 4.98, -0.1);
+  pbBacking.castShadow = true;
+
+  const pbCornice = new THREE.Mesh(pbCorniceGeo, ironMat);
+  pbCornice.position.set(0, 6.78, 0.02);
+  const pbCorniceSnow = new THREE.Mesh(pbCorniceSnowGeo, snowTrimMat);
+  pbCorniceSnow.position.set(0, 6.94, 0.02);
+
+  const pbTrimTop = new THREE.Mesh(pbTrimHGeo, pbGelGlassTrimMat);
+  pbTrimTop.position.set(0, 6.54, 0.05);
+  const pbTrimBot = new THREE.Mesh(pbTrimHGeo, pbGelGlassTrimMat);
+  pbTrimBot.position.set(0, 3.42, 0.05);
+  const pbTrimLeft = new THREE.Mesh(pbTrimVGeo, pbGelGlassTrimMat);
+  pbTrimLeft.position.set(-2.78, 4.98, 0.05);
+  const pbTrimRight = new THREE.Mesh(pbTrimVGeo, pbGelGlassTrimMat);
+  pbTrimRight.position.set(2.78, 4.98, 0.05);
+
+  const pbBoardHalos: THREE.Sprite[] = [];
+  for (const cx of [-2.78, 2.78]) {
+    for (const cy of [3.42, 6.54]) {
+      const finial = new THREE.Mesh(pbFinialGeo, brassMat);
+      finial.position.set(cx, cy, 0.11);
+      postalBoardGroup.add(finial);
+    }
+  }
+
+  const pbCrest = new THREE.Mesh(pbCrestGeo, brassMat);
+  pbCrest.position.set(0, 7.16, 0.06);
+  const pbCrestOrb = new THREE.Mesh(pbFinialGeo, brassMat);
+  pbCrestOrb.position.set(0, 7.42, 0.06);
+
+  for (const lx of [-1.55, 1.55]) {
+    const arm = new THREE.Mesh(pbLampArmGeo, ironMat);
+    arm.position.set(lx, 6.82, 0.28);
+    const hood = new THREE.Mesh(pbLampHoodGeo, brassMat);
+    hood.position.set(lx, 6.72, 0.5);
+    hood.rotation.x = 0.45;
+    const lampHalo = new THREE.Sprite(pbSpotHaloMat);
+    lampHalo.position.set(lx, 6.58, 0.52);
+    lampHalo.scale.set(1.45, 1.45, 1);
+    pbBoardHalos.push(lampHalo);
+    postalBoardGroup.add(arm, hood, lampHalo);
+  }
+
+  const postalBoardCanvas = document.createElement('canvas');
+  postalBoardCanvas.width = 1024;
+  postalBoardCanvas.height = 576;
+  const pbCtx = postalBoardCanvas.getContext('2d')!;
+  const postalBoardTex = new THREE.CanvasTexture(postalBoardCanvas);
+  postalBoardTex.colorSpace = THREE.SRGBColorSpace;
+  postalBoardTex.anisotropy = maxAnisotropy;
+
+  const postalBoardMat = new THREE.MeshStandardMaterial({
+    map: postalBoardTex,
+    emissive: 0xffffff,
+    emissiveMap: postalBoardTex,
+    emissiveIntensity: 0.86,
+    roughness: 0.26,
+    metalness: 0.04,
+  });
+  materials.push(postalBoardMat);
+
+  const postalBoardScreen = new THREE.Mesh(pbScreenGeo, postalBoardMat);
+  postalBoardScreen.position.set(0, 4.98, 0.055);
+
+  const postalBoardHit = new THREE.Mesh(pbHitGeo, invisibleHitMat);
+  postalBoardHit.position.set(0, 4.98, 0.1);
+  postalBoardHit.userData = { interactiveType: 'postal-board' };
+  interactiveObjects.push(postalBoardHit);
+
+  postalBoardGroup.add(
+    pbBacking,
+    pbCornice,
+    pbCorniceSnow,
+    pbTrimTop,
+    pbTrimBot,
+    pbTrimLeft,
+    pbTrimRight,
+    pbCrest,
+    pbCrestOrb,
+    postalBoardScreen,
+    postalBoardHit,
+  );
+  scene.add(postalBoardGroup);
+
+  const cosBoard = Math.cos(postalBoardRotY);
+  const sinBoard = Math.sin(postalBoardRotY);
+  const pbLeftCollider: ColliderCircle = {
+    x: POSTAL_BOARD_POS.x + -2.42 * cosBoard,
+    z: POSTAL_BOARD_POS.z - -2.42 * sinBoard,
+    radius: 0.46,
+  };
+  const pbRightCollider: ColliderCircle = {
+    x: POSTAL_BOARD_POS.x + 2.42 * cosBoard,
+    z: POSTAL_BOARD_POS.z - 2.42 * sinBoard,
+    radius: 0.46,
+  };
+  colliders.push(pbLeftCollider, pbRightCollider);
+
+  let boardDisposed = false;
+  let boardLoadToken = 0;
+  let activeBoardEnabled = true;
+  let activeBoardImageUrl = '';
+  let activeBoardDirectLinkUrl = '';
+
+  function drawPostalBoardFallback(hasLink: boolean) {
+    const w = postalBoardCanvas.width;
+    const h = postalBoardCanvas.height;
+    const bg = pbCtx.createLinearGradient(0, 0, w, h);
+    bg.addColorStop(0, '#071127');
+    bg.addColorStop(0.52, '#0f1f42');
+    bg.addColorStop(1, '#081022');
+    pbCtx.fillStyle = bg;
+    pbCtx.fillRect(0, 0, w, h);
+
+    // Soft aurora & icy Gel Glass highlights
+    const glowA = pbCtx.createRadialGradient(w * 0.25, h * 0.22, 16, w * 0.25, h * 0.22, w * 0.5);
+    glowA.addColorStop(0, 'rgba(103, 232, 249, 0.24)');
+    glowA.addColorStop(1, 'rgba(103, 232, 249, 0)');
+    pbCtx.fillStyle = glowA;
+    pbCtx.fillRect(0, 0, w, h);
+
+    const glowB = pbCtx.createRadialGradient(w * 0.82, h * 0.78, 16, w * 0.82, h * 0.78, w * 0.42);
+    glowB.addColorStop(0, 'rgba(251, 191, 36, 0.22)');
+    glowB.addColorStop(1, 'rgba(251, 191, 36, 0)');
+    pbCtx.fillStyle = glowB;
+    pbCtx.fillRect(0, 0, w, h);
+
+    // Gel Glass card container
+    pbCtx.fillStyle = 'rgba(12, 24, 52, 0.76)';
+    pbCtx.strokeStyle = 'rgba(125, 211, 252, 0.46)';
+    pbCtx.lineWidth = 4;
+    pbCtx.beginPath();
+    pbCtx.roundRect(38, 36, w - 76, h - 72, 28);
+    pbCtx.fill();
+    pbCtx.stroke();
+
+    // Inner golden pinstripe
+    pbCtx.strokeStyle = 'rgba(251, 191, 36, 0.55)';
+    pbCtx.lineWidth = 2;
+    pbCtx.beginPath();
+    pbCtx.roundRect(52, 50, w - 104, h - 100, 20);
+    pbCtx.stroke();
+
+    pbCtx.textAlign = 'center';
+    pbCtx.textBaseline = 'middle';
+
+    pbCtx.fillStyle = '#7dd3fc';
+    pbCtx.font = '700 22px "JetBrains Mono", monospace';
+    pbCtx.fillText('NORTH POLE POSTAL SPOT · SPONSOR BOARD', w * 0.5, 118);
+
+    pbCtx.fillStyle = '#f8fafc';
+    pbCtx.font = '700 58px Georgia, serif';
+    pbCtx.fillText('xCHAMi-WinterVerse', w * 0.5, 214);
+
+    pbCtx.fillStyle = '#fde68a';
+    pbCtx.font = '600 28px "Plus Jakarta Sans", sans-serif';
+    pbCtx.fillText('Christmas Park VR · North Pole Express & Midnight Cinema', w * 0.5, 290);
+
+    pbCtx.fillStyle = '#cbd5e1';
+    pbCtx.font = '500 22px "Plus Jakarta Sans", sans-serif';
+    pbCtx.fillText(
+      hasLink
+        ? 'Featured Winter Partner Spotlight · 100% Client-Side 3D Experience'
+        : 'Seasonal Sponsor Showcase · Greeting & Post Office Plaza',
+      w * 0.5,
+      354,
+    );
+
+    // Bottom Gel CTA pill
+    const pillW = hasLink ? 520 : 470;
+    const pillH = 66;
+    const pillX = (w - pillW) * 0.5;
+    const pillY = 418;
+    const pillGrad = pbCtx.createLinearGradient(pillX, pillY, pillX + pillW, pillY);
+    if (hasLink) {
+      pillGrad.addColorStop(0, '#fbbf24');
+      pillGrad.addColorStop(1, '#67e8f9');
+    } else {
+      pillGrad.addColorStop(0, 'rgba(125, 211, 252, 0.2)');
+      pillGrad.addColorStop(1, 'rgba(52, 211, 153, 0.2)');
+    }
+    pbCtx.fillStyle = pillGrad;
+    pbCtx.beginPath();
+    pbCtx.roundRect(pillX, pillY, pillW, pillH, 33);
+    pbCtx.fill();
+
+    if (!hasLink) {
+      pbCtx.strokeStyle = 'rgba(125, 211, 252, 0.45)';
+      pbCtx.lineWidth = 2;
+      pbCtx.stroke();
+    }
+
+    pbCtx.fillStyle = hasLink ? '#050814' : '#e0f2fe';
+    pbCtx.font = '700 24px "Plus Jakarta Sans", sans-serif';
+    pbCtx.fillText(
+      hasLink ? 'CLICK OR TAP BOARD TO OPEN PARTNER LINK' : 'SPONSOR SPOTLIGHT · NORTH POLE POST',
+      w * 0.5,
+      pillY + pillH * 0.5 + 1,
+    );
+
+    postalBoardTex.needsUpdate = true;
+  }
+
+  function drawPostalBoardImage(img: HTMLImageElement, hasLink: boolean) {
+    const w = postalBoardCanvas.width;
+    const h = postalBoardCanvas.height;
+    pbCtx.fillStyle = '#060b18';
+    pbCtx.fillRect(0, 0, w, h);
+
+    const iw = img.naturalWidth || img.width || w;
+    const ih = img.naturalHeight || img.height || h;
+    const scale = Math.max((w - 20) / iw, (h - 20) / ih);
+    const drawW = iw * scale;
+    const drawH = ih * scale;
+    const drawX = (w - drawW) * 0.5;
+    const drawY = (h - drawH) * 0.5;
+    pbCtx.drawImage(img, drawX, drawY, drawW, drawH);
+
+    // Subtle festive frame border around custom banner image
+    pbCtx.strokeStyle = 'rgba(251, 191, 36, 0.72)';
+    pbCtx.lineWidth = 8;
+    pbCtx.strokeRect(8, 8, w - 16, h - 16);
+
+    if (hasLink) {
+      const badgeW = 286;
+      const badgeH = 44;
+      const bx = w - badgeW - 24;
+      const by = h - badgeH - 22;
+      pbCtx.fillStyle = 'rgba(5, 10, 24, 0.82)';
+      pbCtx.strokeStyle = 'rgba(125, 211, 252, 0.7)';
+      pbCtx.lineWidth = 2;
+      pbCtx.beginPath();
+      pbCtx.roundRect(bx, by, badgeW, badgeH, 22);
+      pbCtx.fill();
+      pbCtx.stroke();
+
+      pbCtx.textAlign = 'center';
+      pbCtx.textBaseline = 'middle';
+      pbCtx.fillStyle = '#fde68a';
+      pbCtx.font = '700 18px "Plus Jakarta Sans", sans-serif';
+      pbCtx.fillText('OPEN PARTNER LINK ↗', bx + badgeW * 0.5, by + badgeH * 0.5 + 1);
+    }
+
+    postalBoardTex.needsUpdate = true;
+  }
+
+  function setPostalBoardConfig(enabled: boolean, imageUrl: string, directLinkUrl: string) {
+    const cleanImg = (imageUrl || '').trim();
+    const cleanLink = (directLinkUrl || '').trim();
+    const sameVisual =
+      activeBoardEnabled === enabled &&
+      activeBoardImageUrl === cleanImg &&
+      activeBoardDirectLinkUrl === cleanLink;
+
+    activeBoardEnabled = enabled;
+    activeBoardImageUrl = cleanImg;
+    activeBoardDirectLinkUrl = cleanLink;
+
+    postalBoardGroup.visible = enabled;
+    postalBoardHit.visible = enabled;
+    pbLeftCollider.radius = enabled ? 0.46 : 0;
+    pbRightCollider.radius = enabled ? 0.46 : 0;
+
+    if (!enabled || sameVisual) return;
+
+    const hasLink = cleanLink.length > 0;
+    drawPostalBoardFallback(hasLink);
+
+    if (!cleanImg) {
+      boardLoadToken += 1;
+      return;
+    }
+
+    const token = ++boardLoadToken;
+    const img = new Image();
+    if (/^https?:\/\//i.test(cleanImg)) {
+      img.crossOrigin = 'anonymous';
+    }
+    img.onload = () => {
+      if (boardDisposed || boardLoadToken !== token) return;
+      try {
+        drawPostalBoardImage(img, hasLink);
+      } catch {
+        drawPostalBoardFallback(hasLink);
+      }
+    };
+    img.onerror = () => {
+      if (boardDisposed || boardLoadToken !== token) return;
+      drawPostalBoardFallback(hasLink);
+    };
+    img.src = cleanImg;
+  }
+
+  function getPostalBoardWorldPos(out: THREE.Vector3): THREE.Vector3 {
+    return out.set(POSTAL_BOARD_POS.x, 4.98, POSTAL_BOARD_POS.z);
+  }
+
+  drawPostalBoardFallback(false);
 
   // =========================================================================
   // 2. Naughty-or-Nice Magic Scanner Arch (0, 0, -15.6)
@@ -1821,13 +2228,21 @@ export function buildHolidayDelights(
       (steamGeo.attributes.position as THREE.BufferAttribute).needsUpdate = true;
     }
 
+    // 12. Subtle Postal Billboard Spotlight Shimmer
+    if (postalBoardGroup.visible && !insideRoom && !reducedMotion) {
+      pbSpotHaloMat.opacity = 0.56 + Math.sin(elapsed * 2.1) * 0.08;
+    }
+
     return { niceScannedPos, steppedNote, candyCollected, clockSparklePos };
   }
 
   function dispose() {
+    boardDisposed = true;
+    boardLoadToken += 1;
     geometries.forEach((g) => g.dispose());
     materials.forEach((m) => m.dispose());
     postSignTex.dispose();
+    postalBoardTex.dispose();
     niceTex.dispose();
     clockTex.dispose();
     fpTex.dispose();
@@ -1857,6 +2272,8 @@ export function buildHolidayDelights(
     setSleighPortalUnlocked,
     emitWandSparkle,
     setSnowGlobeActive,
+    setPostalBoardConfig,
+    getPostalBoardWorldPos,
     update,
     dispose,
   };

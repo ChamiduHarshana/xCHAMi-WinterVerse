@@ -216,7 +216,6 @@ export interface DailyMysteryState {
 }
 
 const DAILY_MYSTERY_STORAGE_KEY = 'rainyfocus_daily_mystery_v1';
-const SNOWBALL_BEST_STORAGE_KEY = 'rainyfocus_snowball_best_v1';
 
 export function getTodayDateKey(): string {
   const now = new Date();
@@ -277,30 +276,6 @@ export function resetDailyMysteryState(): DailyMysteryState {
     }
   }
   return { lastOpenedDate: '', openCount: 0 };
-}
-
-export function loadSnowballBestScore(): number {
-  if (typeof window === 'undefined') return 0;
-  try {
-    const raw = window.localStorage.getItem(SNOWBALL_BEST_STORAGE_KEY);
-    const n = raw ? Number.parseInt(raw, 10) : 0;
-    return Number.isFinite(n) && n > 0 ? n : 0;
-  } catch {
-    return 0;
-  }
-}
-
-export function saveSnowballBestScore(score: number): number {
-  const clean = Math.max(0, Math.floor(score));
-  const best = Math.max(loadSnowballBestScore(), clean);
-  if (typeof window !== 'undefined') {
-    try {
-      window.localStorage.setItem(SNOWBALL_BEST_STORAGE_KEY, String(best));
-    } catch {
-      // Ignore storage failures
-    }
-  }
-  return best;
 }
 
 const ONBOARDING_DISMISSED_KEY = 'rainyfocus_onboarding_done_v1';
@@ -1344,10 +1319,25 @@ export function sanitizeHomeAdBannerHtml(raw: unknown): string {
 }
 
 export function sanitizeDirectLinkConfig(
-  raw: Partial<DirectLinkUnlockConfig> | null | undefined,
+  raw:
+    | (Partial<DirectLinkUnlockConfig> & {
+        skyAdEnabled?: boolean;
+        skyAdDirectLinkUrl?: string;
+      })
+    | null
+    | undefined,
 ): DirectLinkUnlockConfig {
+  const enabled =
+    typeof raw?.postalBoardEnabled === 'boolean'
+      ? raw.postalBoardEnabled
+      : typeof raw?.skyAdEnabled === 'boolean'
+        ? raw.skyAdEnabled
+        : DEFAULT_DIRECT_LINK_CONFIG.postalBoardEnabled;
+
   return {
     directLinkAdUrl: sanitizeDirectLinkAdUrl(raw?.directLinkAdUrl),
+    directLinkAdUrl2: sanitizeDirectLinkAdUrl(raw?.directLinkAdUrl2),
+    directLinkAdUrl3: sanitizeDirectLinkAdUrl(raw?.directLinkAdUrl3),
     requireUnlockForPark:
       typeof raw?.requireUnlockForPark === 'boolean'
         ? raw.requireUnlockForPark
@@ -1357,12 +1347,11 @@ export function sanitizeDirectLinkConfig(
         ? raw.homeAdEnabled
         : DEFAULT_DIRECT_LINK_CONFIG.homeAdEnabled,
     homeAdBannerHtml: sanitizeHomeAdBannerHtml(raw?.homeAdBannerHtml),
-    skyAdEnabled:
-      typeof raw?.skyAdEnabled === 'boolean'
-        ? raw.skyAdEnabled
-        : DEFAULT_DIRECT_LINK_CONFIG.skyAdEnabled,
-    skyAdDirectLinkUrl: sanitizeDirectLinkAdUrl(raw?.skyAdDirectLinkUrl),
-    skyAdBannerHtml: sanitizeHomeAdBannerHtml(raw?.skyAdBannerHtml),
+    postalBoardEnabled: enabled,
+    postalBoardImageUrl: sanitizePosterImage(raw?.postalBoardImageUrl),
+    postalBoardDirectLinkUrl: sanitizeDirectLinkAdUrl(
+      raw?.postalBoardDirectLinkUrl ?? raw?.skyAdDirectLinkUrl,
+    ),
   };
 }
 

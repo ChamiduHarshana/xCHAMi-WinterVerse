@@ -366,6 +366,11 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
     msg: string;
   } | null>(null);
   const posterFileInputRef = useRef<HTMLInputElement | null>(null);
+  const [postalBoardUploadNotice, setPostalBoardUploadNotice] = useState<{
+    ok: boolean;
+    msg: string;
+  } | null>(null);
+  const postalBoardFileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [draftCountdown, setDraftCountdown] = useState<ParkCountdownConfig>(countdownConfig);
   const [draftDirectLink, setDraftDirectLink] = useState<DirectLinkUnlockConfig>(directLinkConfig);
@@ -397,6 +402,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   const [copiedGlobalJson, setCopiedGlobalJson] = useState(false);
 
   const wasOpenRef = useRef(false);
+  const jsonFileInputRef = useRef<HTMLInputElement | null>(null);
 
   // Sync local drafts ONLY when modal opens (false -> true) so unrelated prop updates never wipe edits!
   useEffect(() => {
@@ -808,6 +814,26 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
     });
   };
 
+  const handleUploadPostalBoardImage = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setPostalBoardUploadNotice({ ok: true, msg: 'Optimizing board banner for 3D display...' });
+    const res = await compressPosterImageFile(file);
+    if (!res.ok) {
+      setPostalBoardUploadNotice({ ok: false, msg: res.error });
+      return;
+    }
+    commitDirectLink({
+      ...draftDirectLink,
+      postalBoardImageUrl: res.dataUrl,
+    });
+    setPostalBoardUploadNotice({
+      ok: true,
+      msg: 'Custom banner image saved to North Pole Postal Board!',
+    });
+  };
+
   const buildCurrentStoreForGlobalSync = (): UnifiedAdminStore => {
     flushAllDrafts(true);
     const current = loadUnifiedAdminStore();
@@ -1058,8 +1084,8 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
     }
   };
 
-  const handleApplyJsonImport = () => {
-    const res = onImportAdminConfig(importJsonText);
+  const handleApplyJsonText = (rawText: string) => {
+    const res = onImportAdminConfig(rawText);
     if (res.ok) {
       const latest = loadUnifiedAdminStore();
       setDraftCountdown(latest.countdown);
@@ -1072,6 +1098,27 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
       setImportJsonText('');
     } else {
       setImportFeedback({ ok: false, msg: res.error || 'Invalid JSON backup.' });
+    }
+  };
+
+  const handleApplyJsonImport = () => {
+    handleApplyJsonText(importJsonText);
+  };
+
+  const handleUploadJsonFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (file.size > 2_000_000) {
+      setImportFeedback({ ok: false, msg: 'JSON backup exceeds 2 MB limit.' });
+      return;
+    }
+    try {
+      const text = await file.text();
+      setImportJsonText(text);
+      handleApplyJsonText(text);
+    } catch {
+      setImportFeedback({ ok: false, msg: 'Could not read selected .json file.' });
     }
   };
 
@@ -1655,21 +1702,28 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
 
           {showSection(
             'visitors',
-            'direct link ad url home page container 3d park sky frame parasayak window banner script toggle lifetime park unlock 3 step 5s require gate reset visitor demo state',
+            'direct link 1 2 3 ad url home page container north pole postal board 3d signboard billboard banner image link toggle lifetime park unlock 3 step 5s require gate reset visitor demo state',
           ) &&
             (() => {
               const rawUrl = draftDirectLink.directLinkAdUrl.trim();
               const sanitizedUrl = sanitizeDirectLinkAdUrl(rawUrl);
               const urlInvalid = rawUrl.length > 0 && !sanitizedUrl;
+              const rawUrl2 = (draftDirectLink.directLinkAdUrl2 ?? '').trim();
+              const sanitizedUrl2 = sanitizeDirectLinkAdUrl(rawUrl2);
+              const url2Invalid = rawUrl2.length > 0 && !sanitizedUrl2;
+              const rawUrl3 = (draftDirectLink.directLinkAdUrl3 ?? '').trim();
+              const sanitizedUrl3 = sanitizeDirectLinkAdUrl(rawUrl3);
+              const url3Invalid = rawUrl3.length > 0 && !sanitizedUrl3;
+              const hasAnyDirectLink = Boolean(sanitizedUrl || sanitizedUrl2 || sanitizedUrl3);
               const rawBanner = draftDirectLink.homeAdBannerHtml.trim();
               const sanitizedBanner = sanitizeHomeAdBannerHtml(rawBanner);
               const bannerInvalid = rawBanner.length > 0 && !sanitizedBanner;
-              const rawSkyUrl = draftDirectLink.skyAdDirectLinkUrl.trim();
-              const sanitizedSkyUrl = sanitizeDirectLinkAdUrl(rawSkyUrl);
-              const skyUrlInvalid = rawSkyUrl.length > 0 && !sanitizedSkyUrl;
-              const rawSkyBanner = draftDirectLink.skyAdBannerHtml.trim();
-              const sanitizedSkyBanner = sanitizeHomeAdBannerHtml(rawSkyBanner);
-              const skyBannerInvalid = rawSkyBanner.length > 0 && !sanitizedSkyBanner;
+              const rawBoardImg = draftDirectLink.postalBoardImageUrl.trim();
+              const sanitizedBoardImg = sanitizePosterImage(rawBoardImg);
+              const boardImgInvalid = rawBoardImg.length > 0 && !sanitizedBoardImg;
+              const rawBoardUrl = draftDirectLink.postalBoardDirectLinkUrl.trim();
+              const sanitizedBoardUrl = sanitizeDirectLinkAdUrl(rawBoardUrl);
+              const boardUrlInvalid = rawBoardUrl.length > 0 && !sanitizedBoardUrl;
               const adsCount = directLinkProgress.lifetimeParkUnlocked
                 ? 3
                 : directLinkProgress.adsCompleted;
@@ -1679,7 +1733,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                     <div className="flex items-center gap-2">
                       <ExternalLink className="h-4 w-4 text-[#67e8f9]" aria-hidden="true" />
                       <h3 className="text-sm font-semibold text-[#f8fafc]">
-                        3-Step Direct Link, Home Ad &amp; 3D Park Sky Ad Frame
+                        3-Step Direct Link (Links 1–3), Home Ad &amp; North Pole Postal Board
                       </h3>
                     </div>
                     <span
@@ -1696,9 +1750,10 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                   </div>
 
                   <p className="text-xs text-[#cbd5e1] leading-relaxed">
-                    Configure the <strong>Direct Link Ad URL</strong>, toggle the{' '}
-                    <strong>Home Page Ad Container</strong> above the footer, and control the floating{' '}
-                    <strong>3D Park Sky Ad Frame</strong> (world-to-screen tracked sky window). All settings sync globally via GitHub Gist.
+                    Configure up to <strong>3 separate Direct Link URLs</strong> (<strong>Direct Link 1</strong>,{' '}
+                    <strong>Direct Link 2</strong>, and <strong>Direct Link 3</strong> for the 3× 5s unlock steps — blanks fall back cleanly to Link 1), toggle the{' '}
+                    <strong>Home Page Ad Container</strong> above the footer, and manage the{' '}
+                    <strong>North Pole Postal Board</strong> (large 3D signboard behind the North Pole Postal Spot in the 3D Park). All settings sync globally via GitHub Gist.
                   </p>
 
                   <div className="flex flex-wrap items-center gap-2">
@@ -1759,24 +1814,24 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                       onClick={() =>
                         commitDirectLink({
                           ...draftDirectLink,
-                          skyAdEnabled: !draftDirectLink.skyAdEnabled,
+                          postalBoardEnabled: !draftDirectLink.postalBoardEnabled,
                         })
                       }
-                      aria-pressed={draftDirectLink.skyAdEnabled}
+                      aria-pressed={draftDirectLink.postalBoardEnabled}
                       className={`rf-control-btn inline-flex min-h-[38px] items-center gap-2 rounded-full px-4 text-xs font-semibold ${
-                        draftDirectLink.skyAdEnabled
+                        draftDirectLink.postalBoardEnabled
                           ? 'border-[#34d399]/60 bg-[#34d399]/16 text-[#a7f3d0]'
                           : 'border-white/15 bg-white/[0.04] text-[#cbd5e1]'
                       }`}
                     >
                       <Sparkles
                         className={`h-3.5 w-3.5 ${
-                          draftDirectLink.skyAdEnabled ? 'text-[#34d399]' : 'text-[#94a3b8]'
+                          draftDirectLink.postalBoardEnabled ? 'text-[#34d399]' : 'text-[#94a3b8]'
                         }`}
                         aria-hidden="true"
                       />
                       <span>
-                        3D Park Sky Ad Frame: {draftDirectLink.skyAdEnabled ? 'ON' : 'OFF'}
+                        North Pole Postal Board: {draftDirectLink.postalBoardEnabled ? 'ON' : 'OFF'}
                       </span>
                     </button>
                   </div>
@@ -1788,45 +1843,129 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                     }}
                     className="space-y-3 border-t border-white/10 pt-3"
                   >
-                    <div>
-                      <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
-                        <label
-                          htmlFor="admin-direct-link-url"
-                          className="text-[11px] font-medium text-[#cbd5e1]"
-                        >
-                          Direct Link Ad URL (Home Unlock Gate &amp; Home Ad Container)
-                        </label>
-                        <span
-                          className={`font-mono-num text-[10.5px] ${
-                            urlInvalid
-                              ? 'text-[#fecaca]'
+                    <div className="grid grid-cols-1 gap-2.5">
+                      <div>
+                        <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+                          <label
+                            htmlFor="admin-direct-link-url"
+                            className="text-[11px] font-medium text-[#cbd5e1]"
+                          >
+                            Direct Link 1 URL (Step 1/3 &amp; Home Ad Default)
+                          </label>
+                          <span
+                            className={`font-mono-num text-[10.5px] ${
+                              urlInvalid
+                                ? 'text-[#fecaca]'
+                                : sanitizedUrl
+                                  ? 'text-[#a7f3d0]'
+                                  : 'text-[#fde68a]'
+                            }`}
+                          >
+                            {urlInvalid
+                              ? 'Must start with https:// or http://'
                               : sanitizedUrl
-                                ? 'text-[#a7f3d0]'
-                                : 'text-[#fde68a]'
-                          }`}
-                        >
-                          {urlInvalid
-                            ? 'Must start with https:// or http://'
-                            : sanitizedUrl
-                              ? 'Valid URL · Ready'
-                              : 'Not set yet'}
-                        </span>
+                                ? 'Valid URL · Ready'
+                                : 'Not set yet'}
+                          </span>
+                        </div>
+                        <input
+                          id="admin-direct-link-url"
+                          type="url"
+                          maxLength={1024}
+                          value={draftDirectLink.directLinkAdUrl}
+                          onChange={(e) =>
+                            setDraftDirectLink((p) => ({
+                              ...p,
+                              directLinkAdUrl: e.target.value,
+                            }))
+                          }
+                          onBlur={() => commitDirectLink(draftDirectLink)}
+                          placeholder="https://example.com/direct-link-1"
+                          className="rf-input font-mono-num min-h-[38px] w-full rounded-xl border border-white/15 bg-[#050814]/85 px-3 py-1.5 text-xs text-[#e0f2fe]"
+                        />
                       </div>
-                      <input
-                        id="admin-direct-link-url"
-                        type="url"
-                        maxLength={1024}
-                        value={draftDirectLink.directLinkAdUrl}
-                        onChange={(e) =>
-                          setDraftDirectLink((p) => ({
-                            ...p,
-                            directLinkAdUrl: e.target.value,
-                          }))
-                        }
-                        onBlur={() => commitDirectLink(draftDirectLink)}
-                        placeholder="https://example.com/your-direct-link"
-                        className="rf-input font-mono-num min-h-[38px] w-full rounded-xl border border-white/15 bg-[#050814]/85 px-3 py-1.5 text-xs text-[#e0f2fe]"
-                      />
+
+                      <div>
+                        <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+                          <label
+                            htmlFor="admin-direct-link-url-2"
+                            className="text-[11px] font-medium text-[#cbd5e1]"
+                          >
+                            Direct Link 2 URL (Step 2/3 — falls back to Link 1 if blank)
+                          </label>
+                          <span
+                            className={`font-mono-num text-[10.5px] ${
+                              url2Invalid
+                                ? 'text-[#fecaca]'
+                                : sanitizedUrl2
+                                  ? 'text-[#a7f3d0]'
+                                  : 'text-[#94a3b8]'
+                            }`}
+                          >
+                            {url2Invalid
+                              ? 'Must start with https:// or http://'
+                              : sanitizedUrl2
+                                ? 'Valid URL · Ready'
+                                : 'Optional fallback to Link 1'}
+                          </span>
+                        </div>
+                        <input
+                          id="admin-direct-link-url-2"
+                          type="url"
+                          maxLength={1024}
+                          value={draftDirectLink.directLinkAdUrl2 ?? ''}
+                          onChange={(e) =>
+                            setDraftDirectLink((p) => ({
+                              ...p,
+                              directLinkAdUrl2: e.target.value,
+                            }))
+                          }
+                          onBlur={() => commitDirectLink(draftDirectLink)}
+                          placeholder="https://example.com/direct-link-2"
+                          className="rf-input font-mono-num min-h-[38px] w-full rounded-xl border border-white/15 bg-[#050814]/85 px-3 py-1.5 text-xs text-[#e0f2fe]"
+                        />
+                      </div>
+
+                      <div>
+                        <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+                          <label
+                            htmlFor="admin-direct-link-url-3"
+                            className="text-[11px] font-medium text-[#cbd5e1]"
+                          >
+                            Direct Link 3 URL (Step 3/3 — falls back to Link 1 if blank)
+                          </label>
+                          <span
+                            className={`font-mono-num text-[10.5px] ${
+                              url3Invalid
+                                ? 'text-[#fecaca]'
+                                : sanitizedUrl3
+                                  ? 'text-[#a7f3d0]'
+                                  : 'text-[#94a3b8]'
+                            }`}
+                          >
+                            {url3Invalid
+                              ? 'Must start with https:// or http://'
+                              : sanitizedUrl3
+                                ? 'Valid URL · Ready'
+                                : 'Optional fallback to Link 1'}
+                          </span>
+                        </div>
+                        <input
+                          id="admin-direct-link-url-3"
+                          type="url"
+                          maxLength={1024}
+                          value={draftDirectLink.directLinkAdUrl3 ?? ''}
+                          onChange={(e) =>
+                            setDraftDirectLink((p) => ({
+                              ...p,
+                              directLinkAdUrl3: e.target.value,
+                            }))
+                          }
+                          onBlur={() => commitDirectLink(draftDirectLink)}
+                          placeholder="https://example.com/direct-link-3"
+                          className="rf-input font-mono-num min-h-[38px] w-full rounded-xl border border-white/15 bg-[#050814]/85 px-3 py-1.5 text-xs text-[#e0f2fe]"
+                        />
+                      </div>
                     </div>
 
                     <div>
@@ -1870,19 +2009,19 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                       />
                     </div>
 
-                    {/* 3D Park Sky Ad Frame Configuration */}
+                    {/* North Pole Postal Board (3D Signboard Behind Postal Spot) */}
                     <div className="rf-gel-well rounded-[18px] border border-white/10 p-3 space-y-2.5">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="text-[11.5px] font-semibold text-[#e0f2fe]">
-                          3D Park Sky Ad Frame Settings (World-Tracked Sky Window)
+                          North Pole Postal Board (3D Signboard Behind Postal Spot)
                         </span>
-                        {sanitizedUrl && !sanitizedSkyUrl && (
+                        {sanitizedUrl && !sanitizedBoardUrl && (
                           <button
                             type="button"
                             onClick={() =>
                               commitDirectLink({
                                 ...draftDirectLink,
-                                skyAdDirectLinkUrl: sanitizedUrl,
+                                postalBoardDirectLinkUrl: sanitizedUrl,
                               })
                             }
                             className="text-[10.5px] font-semibold text-[#7dd3fc] hover:underline"
@@ -1895,91 +2034,146 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                       <div>
                         <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
                           <label
-                            htmlFor="admin-sky-ad-url"
+                            htmlFor="admin-postal-board-image"
                             className="text-[11px] font-medium text-[#cbd5e1]"
                           >
-                            3D Sky Ad Frame Direct Link URL
+                            3D Board Ad Banner / Poster Image URL
                           </label>
-                          <span
-                            className={`font-mono-num text-[10.5px] ${
-                              skyUrlInvalid
-                                ? 'text-[#fecaca]'
-                                : sanitizedSkyUrl
-                                  ? 'text-[#a7f3d0]'
-                                  : 'text-[#94a3b8]'
-                            }`}
-                          >
-                            {skyUrlInvalid
-                              ? 'Must start with https:// or http://'
-                              : sanitizedSkyUrl
-                                ? 'Valid URL · Ready'
-                                : 'Optional / Standby'}
-                          </span>
+                          <div className="flex items-center gap-2">
+                            <input
+                              ref={postalBoardFileInputRef}
+                              type="file"
+                              accept="image/*"
+                              onChange={(e) => void handleUploadPostalBoardImage(e)}
+                              className="hidden"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => postalBoardFileInputRef.current?.click()}
+                              className="rf-control-btn inline-flex min-h-[28px] items-center gap-1 rounded-full border-[#7dd3fc]/50 bg-[#7dd3fc]/14 px-2.5 text-[10.5px] font-semibold text-[#bae6fd]"
+                            >
+                              <Upload className="h-3 w-3" aria-hidden="true" />
+                              <span>Upload Banner</span>
+                            </button>
+                            <span
+                              className={`font-mono-num text-[10.5px] ${
+                                boardImgInvalid
+                                  ? 'text-[#fecaca]'
+                                  : sanitizedBoardImg
+                                    ? 'text-[#a7f3d0]'
+                                    : 'text-[#94a3b8]'
+                              }`}
+                            >
+                              {boardImgInvalid
+                                ? 'Invalid image URL'
+                                : sanitizedBoardImg
+                                  ? 'Custom banner ready'
+                                  : 'Seasonal fallback graphic'}
+                            </span>
+                          </div>
                         </div>
                         <input
-                          id="admin-sky-ad-url"
-                          type="url"
-                          maxLength={1024}
-                          value={draftDirectLink.skyAdDirectLinkUrl}
-                          onChange={(e) =>
+                          id="admin-postal-board-image"
+                          type="text"
+                          maxLength={480_000}
+                          value={draftDirectLink.postalBoardImageUrl}
+                          onChange={(e) => {
+                            setPostalBoardUploadNotice(null);
                             setDraftDirectLink((p) => ({
                               ...p,
-                              skyAdDirectLinkUrl: e.target.value,
-                            }))
-                          }
-                          onBlur={() => commitDirectLink(draftDirectLink)}
-                          placeholder="https://example.com/sky-sponsor-link"
+                              postalBoardImageUrl: e.target.value,
+                            }));
+                          }}
+                          onBlur={() => {
+                            const rawVal = draftDirectLink.postalBoardImageUrl.trim();
+                            const cleaned = sanitizePosterImage(rawVal);
+                            if (rawVal && !cleaned) {
+                              setPostalBoardUploadNotice({
+                                ok: false,
+                                msg: 'Invalid image URL or size limit exceeded. Use ./banner.jpg, https://..., or Upload Banner.',
+                              });
+                            }
+                            commitDirectLink({
+                              ...draftDirectLink,
+                              postalBoardImageUrl: cleaned,
+                            });
+                          }}
+                          placeholder="./postal-banner.jpg or https://example.com/banner.jpg"
                           className="rf-input font-mono-num min-h-[38px] w-full rounded-xl border border-white/15 bg-[#050814]/85 px-3 py-1.5 text-xs text-[#e0f2fe]"
                         />
+                        {postalBoardUploadNotice && (
+                          <p
+                            className={`mt-1 text-[10.5px] font-medium ${
+                              postalBoardUploadNotice.ok ? 'text-[#a7f3d0]' : 'text-[#fecaca]'
+                            }`}
+                          >
+                            {postalBoardUploadNotice.msg}
+                          </p>
+                        )}
+                        {sanitizedBoardImg && (
+                          <div className="mt-2 flex items-center gap-3 rounded-xl border border-white/10 bg-[#050814]/70 p-2">
+                            <img
+                              src={sanitizedBoardImg}
+                              alt="North Pole Postal Board Banner Preview"
+                              className="h-12 w-22 rounded-lg object-cover border border-white/15"
+                            />
+                            <div className="min-w-0 flex-1 text-[10.5px] text-[#cbd5e1]">
+                              <p className="font-semibold text-[#e0f2fe]">3D Board Preview (16:9)</p>
+                              <p className="truncate text-[#94a3b8]">
+                                Displayed on the large signboard behind the North Pole Postal Spot
+                              </p>
+                            </div>
+                          </div>
+                        )}
                       </div>
 
                       <div>
                         <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
                           <label
-                            htmlFor="admin-sky-ad-banner-html"
+                            htmlFor="admin-postal-board-url"
                             className="text-[11px] font-medium text-[#cbd5e1]"
                           >
-                            Optional 3D Sky Ad Banner / Script Code (Sandboxed Frame)
+                            3D Postal Board Direct Link URL (Click / Tap Board to Open)
                           </label>
                           <span
                             className={`font-mono-num text-[10.5px] ${
-                              skyBannerInvalid
+                              boardUrlInvalid
                                 ? 'text-[#fecaca]'
-                                : sanitizedSkyBanner
+                                : sanitizedBoardUrl
                                   ? 'text-[#a7f3d0]'
                                   : 'text-[#94a3b8]'
                             }`}
                           >
-                            {skyBannerInvalid
-                              ? 'Blocked: javascript: URLs not allowed'
-                              : sanitizedSkyBanner
-                                ? `${sanitizedSkyBanner.length} chars · Sandboxed`
-                                : 'Empty (compact sky fallback)'}
+                            {boardUrlInvalid
+                              ? 'Must start with https:// or http://'
+                              : sanitizedBoardUrl
+                                ? 'Valid URL · Interactive'
+                                : 'Optional / Display-Only'}
                           </span>
                         </div>
-                        <textarea
-                          id="admin-sky-ad-banner-html"
-                          rows={2}
-                          maxLength={4096}
-                          value={draftDirectLink.skyAdBannerHtml}
+                        <input
+                          id="admin-postal-board-url"
+                          type="url"
+                          maxLength={1024}
+                          value={draftDirectLink.postalBoardDirectLinkUrl}
                           onChange={(e) =>
                             setDraftDirectLink((p) => ({
                               ...p,
-                              skyAdBannerHtml: e.target.value,
+                              postalBoardDirectLinkUrl: e.target.value,
                             }))
                           }
                           onBlur={() => commitDirectLink(draftDirectLink)}
-                          placeholder='<script src="https://..."></script> or compact sky banner HTML'
-                          className="rf-input font-mono-num w-full rounded-xl border border-white/15 bg-[#050814]/85 px-3 py-2 text-[11px] leading-relaxed text-[#e0f2fe]"
+                          placeholder="https://example.com/sponsor-link"
+                          className="rf-input font-mono-num min-h-[38px] w-full rounded-xl border border-white/15 bg-[#050814]/85 px-3 py-1.5 text-xs text-[#e0f2fe]"
                         />
                       </div>
                     </div>
 
-                    {draftDirectLink.requireUnlockForPark && !sanitizedUrl && (
+                    {draftDirectLink.requireUnlockForPark && !hasAnyDirectLink && (
                       <p className="flex items-center gap-1.5 text-[11px] text-[#fde68a]">
                         <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                         <span>
-                          Gate is enabled, but no Direct Link Ad URL is set yet. Enter a valid https:// URL above and click Publish to All Visitors.
+                          Gate is enabled, but no Direct Link URL is set yet. Enter a valid https:// URL above and click Publish to All Visitors.
                         </span>
                       </p>
                     )}
@@ -1993,16 +2187,23 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                         <span>Save Ad &amp; Direct Link Settings</span>
                       </button>
 
-                      {draftDirectLink.directLinkAdUrl && (
+                      {(draftDirectLink.directLinkAdUrl ||
+                        draftDirectLink.directLinkAdUrl2 ||
+                        draftDirectLink.directLinkAdUrl3) && (
                         <button
                           type="button"
                           onClick={() =>
-                            commitDirectLink({ ...draftDirectLink, directLinkAdUrl: '' })
+                            commitDirectLink({
+                              ...draftDirectLink,
+                              directLinkAdUrl: '',
+                              directLinkAdUrl2: '',
+                              directLinkAdUrl3: '',
+                            })
                           }
                           className="rf-control-btn inline-flex min-h-[36px] items-center gap-1.5 rounded-full px-3.5 text-xs font-medium text-[#cbd5e1]"
                         >
                           <Trash2 className="h-3.5 w-3.5 text-[#ff5a5f]" aria-hidden="true" />
-                          <span>Clear Main URL</span>
+                          <span>Clear Direct Links (1–3)</span>
                         </button>
                       )}
 
@@ -2019,20 +2220,22 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                         </button>
                       )}
 
-                      {(draftDirectLink.skyAdDirectLinkUrl || draftDirectLink.skyAdBannerHtml) && (
+                      {(draftDirectLink.postalBoardImageUrl ||
+                        draftDirectLink.postalBoardDirectLinkUrl) && (
                         <button
                           type="button"
-                          onClick={() =>
+                          onClick={() => {
+                            setPostalBoardUploadNotice(null);
                             commitDirectLink({
                               ...draftDirectLink,
-                              skyAdDirectLinkUrl: '',
-                              skyAdBannerHtml: '',
-                            })
-                          }
+                              postalBoardImageUrl: '',
+                              postalBoardDirectLinkUrl: '',
+                            });
+                          }}
                           className="rf-control-btn inline-flex min-h-[36px] items-center gap-1.5 rounded-full px-3.5 text-xs font-medium text-[#cbd5e1]"
                         >
                           <Trash2 className="h-3.5 w-3.5 text-[#ff5a5f]" aria-hidden="true" />
-                          <span>Clear Sky Ad</span>
+                          <span>Clear Postal Board</span>
                         </button>
                       )}
 
@@ -4411,6 +4614,21 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                   className="rf-input font-mono-num w-full rounded-xl border border-white/15 bg-[#050814]/85 px-3 py-2 text-[11px] text-[#e0f2fe]"
                 />
                 <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    ref={jsonFileInputRef}
+                    type="file"
+                    accept=".json,application/json"
+                    onChange={(e) => void handleUploadJsonFile(e)}
+                    className="hidden"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => jsonFileInputRef.current?.click()}
+                    className="rf-control-btn inline-flex min-h-[36px] items-center gap-1.5 rounded-full border-[#7dd3fc]/50 bg-[#7dd3fc]/16 px-4 text-xs font-semibold text-[#bae6fd]"
+                  >
+                    <Upload className="h-3.5 w-3.5 text-[#7dd3fc]" aria-hidden="true" />
+                    <span>Upload .json File</span>
+                  </button>
                   <button
                     type="button"
                     onClick={handleApplyJsonImport}
