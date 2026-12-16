@@ -228,16 +228,6 @@ export const TELEPORT_SPOTS: TeleportSpot[] = [
     lookZ: -42.65,
     accentColor: '#34d399',
   },
-  {
-    id: 'cinema-booth',
-    label: 'Cinema Ticket Booth',
-    shortLabel: 'Cinema',
-    x: 4.6,
-    z: 14.0,
-    lookX: 7.2,
-    lookZ: 16.4,
-    accentColor: '#fbbf24',
-  },
 ];
 
 export type SantaFlightPhase = 'circling' | 'descending' | 'landed' | 'takeoff';
@@ -260,9 +250,8 @@ export type TrainPalaceStage =
   | 'train_arriving'
   | 'train_waiting'
   | 'train_ride'
-  | 'ridge_stop'
-  | 'snow_slide'
-  | 'palace_courtyard';
+  | 'movie_hall_stop'
+  | 'movie_hall_docked';
 
 export type TrainWindowLookMode = 'ahead' | 'left' | 'right' | 'free';
 
@@ -460,8 +449,7 @@ export interface ParkTelemetry {
   constellationComplete?: boolean;
   trainPalaceStage?: TrainPalaceStage;
   nearTrainBoard?: boolean;
-  nearPalaceExit?: boolean;
-  inPalaceHall?: boolean;
+  nearMovieHallPlatform?: boolean;
   starCollected?: boolean;
   treeStarPlaced?: boolean;
   giftRoomRoofOpen?: boolean;
@@ -475,7 +463,7 @@ export interface ParkTelemetry {
   masterSantaHelper?: boolean;
   carillonMatchedCount?: number;
   resolvedSkyMood?: ResolvedSkyMood;
-  nearCinemaBooth?: boolean;
+  nearCinemaTicketKiosk?: boolean;
   cinemaStage?: CinemaExperienceStage;
   nearCinemaGate?: boolean;
   cinemaDoorOpen?: boolean;
@@ -599,6 +587,8 @@ export interface ParkAudioZoneLevels {
   iceGlideSpeed: number;
 }
 
+export type ExperienceMode = 'park' | 'cinema' | 'forest';
+
 export type AdminSceneJumpTarget =
   | 'park-start'
   | 'cinema-booth'
@@ -609,7 +599,9 @@ export type AdminSceneJumpTarget =
   | 'upper-wishes'
   | 'star-summit'
   | 'north-pole-train-palace'
-  | 'movie-theater';
+  | 'movie-theater'
+  | 'forest-quest'
+  | 'forest-boss-arena';
 
 export type TheaterCrowdLevel = 'full' | 'cozy' | 'private';
 
@@ -624,6 +616,7 @@ export interface CinemaMovieSlot {
   hallSeatLabel: string;
   specialNote: string;
   editionBadge: string;
+  durationLabel?: string;
   videoSource: string;
   posterImage: string;
 }
@@ -636,6 +629,7 @@ export const DEFAULT_CINEMA_MOVIES: [CinemaMovieSlot, CinemaMovieSlot, CinemaMov
     hallSeatLabel: 'Royal Box · Row A, Seat 07',
     specialNote: 'Complimentary Holiday Screening · Warm cocoa welcome',
     editionBadge: '2027 HOLIDAY EDITION',
+    durationLabel: '12m · Short',
     videoSource: '',
     posterImage: '',
   },
@@ -646,6 +640,7 @@ export const DEFAULT_CINEMA_MOVIES: [CinemaMovieSlot, CinemaMovieSlot, CinemaMov
     hallSeatLabel: 'Aurora Balcony · Row B, Seat 12',
     specialNote: 'Feature 02 · Scenic winter rail & northern lights showcase',
     editionBadge: 'FEATURE 02 · AURORA',
+    durationLabel: '15m · Feature',
     videoSource: '',
     posterImage: '',
   },
@@ -656,6 +651,7 @@ export const DEFAULT_CINEMA_MOVIES: [CinemaMovieSlot, CinemaMovieSlot, CinemaMov
     hallSeatLabel: 'Starlight Lounge · Row C, Seat 04',
     specialNote: 'Feature 03 · Cozy fireside chimes & festive finale',
     editionBadge: 'FEATURE 03 · FINALE',
+    durationLabel: '10m · Finale',
     videoSource: '',
     posterImage: '',
   },
@@ -715,6 +711,8 @@ export interface MovieTicketRecord {
   issuedAt: string;
   holderName: string;
   grantedByAdmin?: boolean;
+  movieId?: CinemaMovieSlotId;
+  movieTitle?: string;
   status: MovieTicketStatus;
   usedAt?: string | null;
   usedForMovieId?: CinemaMovieSlotId;
@@ -738,6 +736,8 @@ export const DEFAULT_COUNTDOWN_CONFIG: ParkCountdownConfig = {
     'The glowing winter forest, Santa’s sleigh ride, and North Pole Express open on December 23 at midnight.',
 };
 
+export type ForestQuestBossTier = 'standard' | 'arcade' | 'hardcore';
+
 export interface AdminWorldOverrides {
   qualityMode: GraphicsQualityMode;
   skyAmbience: SkyAmbience;
@@ -747,6 +747,7 @@ export interface AdminWorldOverrides {
   festiveLightingBoost: boolean;
   luckyChestEnabled: boolean;
   coinDropMultiplier: number;
+  forestBossDifficulty?: ForestQuestBossTier;
 }
 
 export const DEFAULT_ADMIN_WORLD_OVERRIDES: AdminWorldOverrides = {
@@ -758,6 +759,7 @@ export const DEFAULT_ADMIN_WORLD_OVERRIDES: AdminWorldOverrides = {
   festiveLightingBoost: false,
   luckyChestEnabled: true,
   coinDropMultiplier: 1,
+  forestBossDifficulty: 'arcade',
 };
 
 export interface UnifiedAdminStore {

@@ -6,12 +6,15 @@ import {
   Coffee,
   Coins,
   Film,
+  Lock,
   LogOut,
   Maximize2,
   Minimize2,
   Pause,
   Play,
   Popcorn,
+  RotateCw,
+  Smartphone,
   Sparkles,
   Ticket,
   Volume2,
@@ -107,6 +110,12 @@ export const CinemaTheaterOverlay: React.FC<CinemaTheaterOverlayProps> = ({
   const [currentSec, setCurrentSec] = useState(0);
   const [videoError, setVideoError] = useState<string | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [isPortraitViewport, setIsPortraitViewport] = useState(() =>
+    typeof window !== 'undefined' ? window.innerHeight > window.innerWidth : false,
+  );
+  const [orientationPromptDismissed, setOrientationPromptDismissed] = useState(false);
+  const [rotatingShowcaseIdx, setRotatingShowcaseIdx] = useState<0 | 1 | 2>(0);
+  const [showcasePosterErrors, setShowcasePosterErrors] = useState<Record<number, boolean>>({});
   const [showTicketDrawer, setShowTicketDrawer] = useState(false);
   const [youtubeFallbackNotice, setYoutubeFallbackNotice] = useState(false);
   const [posterFailed, setPosterFailed] = useState(false);
@@ -130,12 +139,48 @@ export const CinemaTheaterOverlay: React.FC<CinemaTheaterOverlayProps> = ({
     setPosterFailed(false);
   }, [activePosterImage]);
 
+  useEffect(() => {
+    setShowcasePosterErrors({});
+  }, [cinemaConfig.movies]);
+
+  // Auto-cycle highlighted movie inside the Movie Hall lobby every 3.2s
+  useEffect(() => {
+    if (cinemaStage !== 'outside_gate' || gateDeniedOpen) return;
+    const timer = window.setInterval(() => {
+      setRotatingShowcaseIdx((prev) => ((prev + 1) % 3) as 0 | 1 | 2);
+    }, 3200);
+    return () => window.clearInterval(timer);
+  }, [cinemaStage, gateDeniedOpen]);
+
+  // Live orientation detection for Fullscreen "Rotate Phone Sideways (Landscape)" prompt
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const updateOrientation = () => {
+      const portrait = window.innerHeight > window.innerWidth;
+      setIsPortraitViewport(portrait);
+      if (!portrait) {
+        setOrientationPromptDismissed(false);
+      }
+    };
+    updateOrientation();
+    const mq = window.matchMedia?.('(orientation: landscape)');
+    mq?.addEventListener?.('change', updateOrientation);
+    window.addEventListener('resize', updateOrientation);
+    window.addEventListener('orientationchange', updateOrientation);
+    return () => {
+      mq?.removeEventListener?.('change', updateOrientation);
+      window.removeEventListener('resize', updateOrientation);
+      window.removeEventListener('orientationchange', updateOrientation);
+    };
+  }, []);
+
   const isWatching = cinemaStage === 'watching';
   const isLoadingSeat = cinemaStage === 'seated_loading';
   const displayedSeatLabel = activeSeatLabel || cinemaConfig.hallSeatLabel;
   const hasUnusedTicket = Boolean(movieTicket && movieTicket.status === 'unused');
   const hasUsedTicket = Boolean(movieTicket && movieTicket.status === 'used');
   const hasHallAccess = hasUnusedTicket || hasActiveHallAdmission;
+  const boundTicketMovieId = movieTicket?.movieId || movieTicket?.usedForMovieId;
 
   // Sync theater <video> volume to configured volumePct
   useEffect(() => {
@@ -166,7 +211,10 @@ export const CinemaTheaterOverlay: React.FC<CinemaTheaterOverlayProps> = ({
       return;
     }
 
-    if (resolvedSource.kind === 'youtube' && !youtubeFallbackNotice) {
+    if (
+      (resolvedSource.kind === 'youtube' || resolvedSource.kind === 'gdrive') &&
+      !youtubeFallbackNotice
+    ) {
       onPauseBackgroundSong();
       return;
     }
@@ -199,13 +247,47 @@ export const CinemaTheaterOverlay: React.FC<CinemaTheaterOverlayProps> = ({
   useEffect(() => {
     return () => {
       onResumeBackgroundSong();
+      try {
+        (screen.orientation as { unlock?: () => void } | undefined)?.unlock?.();
+      } catch {
+        // Safe ignore on unsupported browsers
+      }
     };
   }, [onResumeBackgroundSong]);
 
   useEffect(() => {
-    if (!isWatching) return;
+    if (!isWatching) {
+      setIsFullscreen(false);
+      try {
+        (screen.orientation as { unlock?: () => void } | undefined)?.unlock?.();
+      } catch {
+        // Safe ignore
+      }
+      return;
+    }
+    const vid = videoRef.current as
+      | (HTMLVideoElement & {
+          webkitDisplayingFullscreen?: boolean;
+        })
+      | null;
     const onFsChange = () => {
-      setIsFullscreen(Boolean(document.fullscreenElement));
+      const docFs = Boolean(
+        document.fullscreenElement ||
+          (document as Document & { webkitFullscreenElement?: Element | null })
+            .webkitFullscreenElement,
+      );
+      const videoFs = Boolean(vid?.webkitDisplayingFullscreen);
+      const nextFs = docFs || videoFs;
+      setIsFullscreen(nextFs);
+      setIsPortraitViewport(window.innerHeight > window.innerWidth);
+      if (!nextFs) {
+        setOrientationPromptDismissed(false);
+        try {
+          (screen.orientation as { unlock?: () => void } | undefined)?.unlock?.();
+        } catch {
+          // Safe ignore
+        }
+      }
     };
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -218,9 +300,15 @@ export const CinemaTheaterOverlay: React.FC<CinemaTheaterOverlayProps> = ({
       }
     };
     document.addEventListener('fullscreenchange', onFsChange);
+    document.addEventListener('webkitfullscreenchange', onFsChange);
+    vid?.addEventListener?.('webkitbeginfullscreen', onFsChange);
+    vid?.addEventListener?.('webkitendfullscreen', onFsChange);
     window.addEventListener('keydown', onKeyDown);
     return () => {
       document.removeEventListener('fullscreenchange', onFsChange);
+      document.removeEventListener('webkitfullscreenchange', onFsChange);
+      vid?.removeEventListener?.('webkitbeginfullscreen', onFsChange);
+      vid?.removeEventListener?.('webkitendfullscreen', onFsChange);
       window.removeEventListener('keydown', onKeyDown);
     };
   }, [isWatching, showTicketDrawer, onStandUp, onResumeBackgroundSong]);
@@ -238,7 +326,9 @@ export const CinemaTheaterOverlay: React.FC<CinemaTheaterOverlayProps> = ({
   const cost = Math.max(1, cinemaConfig.ticketCoinCost || 5);
   const canPlayDirectVideo =
     (resolvedSource.kind === 'local' || resolvedSource.kind === 'https') && !videoError;
-  const canShowYoutube = resolvedSource.kind === 'youtube' && !youtubeFallbackNotice;
+  const canShowEmbedPlayer =
+    (resolvedSource.kind === 'youtube' || resolvedSource.kind === 'gdrive') &&
+    !youtubeFallbackNotice;
 
   const handleTogglePlay = () => {
     const vid = videoRef.current;
@@ -268,13 +358,72 @@ export const CinemaTheaterOverlay: React.FC<CinemaTheaterOverlayProps> = ({
   };
 
 
-  const handleToggleFullscreen = () => {
-    const el = stageRef.current;
+  const handleToggleFullscreen = async () => {
+    const el = stageRef.current as
+      | (HTMLDivElement & { webkitRequestFullscreen?: () => Promise<void> | void })
+      | null;
+    const vid = videoRef.current as
+      | (HTMLVideoElement & { webkitEnterFullscreen?: () => void })
+      | null;
     if (!el) return;
-    if (!document.fullscreenElement) {
-      void el.requestFullscreen?.().catch(() => {});
+
+    const fsDoc = document as Document & {
+      webkitFullscreenElement?: Element | null;
+      webkitExitFullscreen?: () => Promise<void> | void;
+    };
+    const activeFsEl = document.fullscreenElement || fsDoc.webkitFullscreenElement;
+
+    if (!activeFsEl) {
+      setOrientationPromptDismissed(false);
+      let entered = false;
+      try {
+        if (el.requestFullscreen) {
+          await el.requestFullscreen();
+          entered = true;
+        } else if (el.webkitRequestFullscreen) {
+          await el.webkitRequestFullscreen();
+          entered = true;
+        }
+      } catch {
+        entered = false;
+      }
+
+      if (!entered && vid?.webkitEnterFullscreen) {
+        try {
+          vid.webkitEnterFullscreen();
+          entered = true;
+        } catch {
+          // Safe ignore on unsupported iOS context
+        }
+      }
+
+      if (entered) {
+        setIsFullscreen(true);
+        setIsPortraitViewport(window.innerHeight > window.innerWidth);
+        try {
+          await (
+            screen.orientation as { lock?: (orientation: string) => Promise<void> } | undefined
+          )?.lock?.('landscape');
+        } catch {
+          // Browsers that block orientation.lock fall back cleanly to our sideways prompt
+        }
+      }
     } else {
-      void document.exitFullscreen?.().catch(() => {});
+      try {
+        if (document.exitFullscreen) {
+          await document.exitFullscreen();
+        } else if (fsDoc.webkitExitFullscreen) {
+          await fsDoc.webkitExitFullscreen();
+        }
+      } catch {
+        // Safe ignore
+      }
+      try {
+        (screen.orientation as { unlock?: () => void } | undefined)?.unlock?.();
+      } catch {
+        // Safe ignore
+      }
+      setIsFullscreen(false);
     }
   };
 
@@ -301,8 +450,106 @@ export const CinemaTheaterOverlay: React.FC<CinemaTheaterOverlayProps> = ({
     onEnjoySnack?.(kind);
   };
 
+  const showcaseMovies = cinemaConfig.movies?.slice(0, 3) || [];
+
   return (
     <>
+      {/* 0. Movie Hall Lobby: Top Rotating 3-Movie Custom Image Strip & Hall Box Office Trigger */}
+      {cinemaStage === 'outside_gate' && !gateDeniedOpen && showcaseMovies.length > 0 && (
+        <aside
+          aria-label="Now Showing Inside Movie Hall"
+          className="pointer-events-none fixed inset-x-0 z-20 flex justify-center px-2.5 sm:px-4"
+          style={{ top: 'max(4.15rem, calc(env(safe-area-inset-top) + 3.6rem))' }}
+        >
+          <div className="pointer-events-auto rf-glass-panel flex w-full max-w-[540px] items-center justify-between gap-2 rounded-2xl border border-[#fbbf24]/30 bg-[#040814]/82 px-2.5 py-1.5 backdrop-blur-md">
+            <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto no-scrollbar">
+              {showcaseMovies.map((slot, idx) => {
+                const slotIdx = idx as 0 | 1 | 2;
+                const isSelected = (cinemaConfig.activeMovieIndex ?? 0) === slotIdx;
+                const isSpotlight = rotatingShowcaseIdx === slotIdx;
+                const lockedByUnused = Boolean(
+                  hasUnusedTicket && boundTicketMovieId && boundTicketMovieId !== slot.id,
+                );
+                const posterUrl = (slot.posterImage || '').trim();
+                const showImg = Boolean(posterUrl) && !showcasePosterErrors[idx];
+
+                return (
+                  <button
+                    key={slot.id}
+                    type="button"
+                    disabled={lockedByUnused}
+                    onClick={() => onSelectMovie?.(slotIdx)}
+                    title={
+                      lockedByUnused
+                        ? '1 active unused ticket already bound — use at gate first'
+                        : `Select Movie ${idx + 1}: ${slot.movieTitle}`
+                    }
+                    className={`group flex min-w-0 flex-1 items-center gap-1.5 rounded-xl border px-1.5 py-1 text-left transition-all ${
+                      lockedByUnused
+                        ? 'cursor-not-allowed border-white/10 bg-white/[0.02] opacity-50'
+                        : isSelected
+                          ? 'border-[#fbbf24]/75 bg-[#fbbf24]/16 shadow-[0_0_14px_rgba(251,191,36,0.2)]'
+                          : isSpotlight
+                            ? 'border-[#7dd3fc]/60 bg-[#7dd3fc]/10'
+                            : 'border-white/10 bg-white/[0.03] hover:border-white/25'
+                    }`}
+                  >
+                    <div className="relative h-8 w-6 shrink-0 overflow-hidden rounded-md border border-white/15 bg-[#060b18]">
+                      {showImg ? (
+                        <img
+                          src={posterUrl}
+                          alt={slot.movieTitle}
+                          referrerPolicy="no-referrer"
+                          onError={() =>
+                            setShowcasePosterErrors((prev) => ({ ...prev, [idx]: true }))
+                          }
+                          className="h-full w-full object-cover"
+                        />
+                      ) : (
+                        <div className="flex h-full w-full items-center justify-center text-[#fbbf24]/80">
+                          <Film className="h-3.5 w-3.5" aria-hidden="true" />
+                        </div>
+                      )}
+                      {lockedByUnused && (
+                        <span className="absolute inset-0 flex items-center justify-center bg-black/55 text-[#fde68a]">
+                          <Lock className="h-2.5 w-2.5" aria-hidden="true" />
+                        </span>
+                      )}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="font-mono-num text-[8.5px] font-bold uppercase tracking-wider text-[#fbbf24]">
+                        M{idx + 1}
+                        {isSpotlight ? ' · ★' : ''}
+                      </p>
+                      <p className="truncate text-[10px] font-semibold text-[#f8fafc]">
+                        {slot.movieTitle}
+                      </p>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+
+            <button
+              type="button"
+              onClick={onOpenTicketWallet}
+              className={`rf-control-btn inline-flex h-9 shrink-0 items-center gap-1 rounded-xl px-2.5 text-[10.5px] font-bold ${
+                hasUnusedTicket
+                  ? 'border-[#34d399]/60 bg-[#34d399]/18 text-[#a7f3d0]'
+                  : 'border-[#fbbf24]/60 bg-[#fbbf24]/18 text-[#fde68a]'
+              }`}
+              aria-label="Open Movie Hall Box Office"
+            >
+              <Ticket className="h-3.5 w-3.5" aria-hidden="true" />
+              <span className="hidden sm:inline">
+                {hasUnusedTicket ? '1 Active Pass' : 'Hall Box Office'}
+              </span>
+              <span className="sm:hidden">{hasUnusedTicket ? 'Pass' : 'Buy'}</span>
+            </button>
+          </div>
+        </aside>
+      )}
+
       {/* 1. Ticket Gate Denied Prompt (outside_gate without unused ticket) */}
       {gateDeniedOpen && cinemaStage === 'outside_gate' && (
         <div
@@ -312,14 +559,14 @@ export const CinemaTheaterOverlay: React.FC<CinemaTheaterOverlayProps> = ({
           role="dialog"
           aria-modal="true"
           aria-label={hasUsedTicket ? 'Movie Ticket Already Used' : 'Movie Ticket Required at Gate'}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#040711]/75 backdrop-blur-md p-3 sm:p-5"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#030610]/82 backdrop-blur-md p-3 sm:p-5"
         >
-          <div className="rf-glass-panel rf-modal-enter w-full max-w-md rounded-[26px] border border-[#fbbf24]/45 p-5 sm:p-6 text-center text-[#f8fafc] space-y-3.5">
+          <div className="rf-glass-panel rf-spatial-card rf-modal-enter w-full max-w-md rounded-[24px] border-[#fbbf24]/35 p-5 sm:p-6 text-center text-[#f8fafc] space-y-3.5">
             <div
-              className={`mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border ${
+              className={`mx-auto flex h-12 w-12 items-center justify-center rounded-xl border ${
                 hasUsedTicket
-                  ? 'border-[#fb7185]/45 bg-[#fb7185]/15 text-[#fecdd3]'
-                  : 'border-[#fbbf24]/45 bg-[#fbbf24]/15 text-[#fbbf24]'
+                  ? 'border-[#fb7185]/45 bg-[#fb7185]/14 text-[#fecdd3]'
+                  : 'border-[#fbbf24]/45 bg-[#fbbf24]/14 text-[#fbbf24]'
               }`}
             >
               <Ticket className="h-6 w-6" aria-hidden="true" />
@@ -403,10 +650,10 @@ export const CinemaTheaterOverlay: React.FC<CinemaTheaterOverlayProps> = ({
           role="dialog"
           aria-modal="true"
           aria-label="Movie Ticket Required for Hall Entry"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#040711]/88 backdrop-blur-md p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#030610]/88 backdrop-blur-md p-4"
         >
-          <div className="rf-glass-panel rf-modal-enter w-full max-w-md rounded-[26px] border border-[#fb7185]/45 p-5 sm:p-6 text-center text-[#f8fafc] space-y-3.5">
-            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border border-[#fb7185]/45 bg-[#fb7185]/15 text-[#fecdd3]">
+          <div className="rf-glass-panel rf-spatial-card rf-modal-enter w-full max-w-md rounded-[24px] border-[#fb7185]/35 p-5 sm:p-6 text-center text-[#f8fafc] space-y-3.5">
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl border border-[#fb7185]/45 bg-[#fb7185]/14 text-[#fecdd3]">
               <Ticket className="h-6 w-6" aria-hidden="true" />
             </div>
             <h2 className="font-display text-xl sm:text-2xl font-bold">
@@ -414,17 +661,17 @@ export const CinemaTheaterOverlay: React.FC<CinemaTheaterOverlayProps> = ({
             </h2>
             <p className="text-xs sm:text-sm leading-relaxed text-[#cbd5e1]">
               {hasUsedTicket && movieTicket
-                ? `Ticket #${movieTicket.serialCode} has already been consumed for a single screening. Mint a new unused ticket (${cost} Golden Coins) at the Ticket Booth to enter the hall.`
-                : `An unused Movie Ticket (${cost} Golden Coins) is required to enter the Movie Theater Hall and start playback.`}
+                ? `Ticket #${movieTicket.serialCode} has already been consumed for a single screening. Buy a new unused ticket (${cost} Golden Coins) inside the Movie Hall Box Office to enter the hall.`
+                : `An unused Movie Ticket (${cost} Golden Coins) from the Movie Hall Box Office is required to enter and start playback.`}
             </p>
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-2 pt-1">
               <button
                 type="button"
                 onClick={onOpenTicketWallet}
-                className="rf-cta-luminous inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full bg-gradient-to-r from-[#fbbf24] to-[#34d399] px-5 text-xs sm:text-sm font-bold text-[#050814]"
+                className="rf-cta-luminous inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full bg-gradient-to-r from-[#fbbf24] to-[#34d399] px-5 text-xs sm:text-sm font-bold text-[#030610]"
               >
                 <Coins className="h-4 w-4" aria-hidden="true" />
-                <span>Open Ticket Booth</span>
+                <span>Open Hall Box Office</span>
               </button>
               <button
                 type="button"
@@ -444,9 +691,9 @@ export const CinemaTheaterOverlay: React.FC<CinemaTheaterOverlayProps> = ({
         <div
           role="status"
           aria-live="polite"
-          className="fixed inset-0 z-40 flex items-center justify-center bg-[#02040b]/55 backdrop-blur-sm p-4"
+          className="fixed inset-0 z-40 flex items-center justify-center bg-[#030610]/70 backdrop-blur-sm p-4"
         >
-          <div className="rf-glass-panel rf-modal-enter w-full max-w-sm rounded-[26px] border border-[#fbbf24]/45 p-5 sm:p-6 text-center text-[#f8fafc] space-y-3 shadow-2xl">
+          <div className="rf-glass-panel rf-spatial-card rf-modal-enter w-full max-w-sm rounded-[24px] border-[#fbbf24]/35 p-5 sm:p-6 text-center text-[#f8fafc] space-y-3">
             {activePosterImage && !posterFailed ? (
               <div className="mx-auto h-24 w-16 overflow-hidden rounded-xl border border-[#fbbf24]/50 shadow-lg">
                 <img
@@ -473,7 +720,7 @@ export const CinemaTheaterOverlay: React.FC<CinemaTheaterOverlayProps> = ({
               <span className="font-semibold text-[#fde68a]">{cinemaConfig.movieTitle}</span>
             </p>
             <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/10">
-              <div className="h-full w-2/3 animate-pulse rounded-full bg-gradient-to-r from-[#fbbf24] via-[#34d399] to-[#7dd3fc]" />
+              <div className="h-full w-2/3 rounded-full bg-gradient-to-r from-[#fbbf24] via-[#34d399] to-[#7dd3fc] transition-all duration-300" />
             </div>
           </div>
         </div>
@@ -493,7 +740,7 @@ export const CinemaTheaterOverlay: React.FC<CinemaTheaterOverlayProps> = ({
         >
           {/* Top Screening Bar (360px+ Clean) */}
           <header className="pointer-events-auto mx-auto flex w-full max-w-5xl items-center justify-between gap-2 px-3 sm:px-6">
-            <div className="rf-glass-pill flex min-w-0 items-center gap-2 rounded-full px-3 sm:px-4 py-1.5">
+            <div className="rf-glass-pill flex min-w-0 items-center gap-2 rounded-full border border-white/12 bg-[#040814]/84 px-3 sm:px-4 py-1.5">
               <Film className="h-3.5 w-3.5 text-[#fbbf24] shrink-0" aria-hidden="true" />
               <div className="min-w-0">
                 <p className="truncate text-xs font-bold text-[#f8fafc]">
@@ -544,12 +791,59 @@ export const CinemaTheaterOverlay: React.FC<CinemaTheaterOverlayProps> = ({
           </header>
 
           {/* Upper-Center Framed Cinema Screen (Leaves 3D Curtains, Sconces & Audience Visible Around It) */}
-          <div className="mx-auto flex w-full max-w-[780px] flex-col items-center px-3 sm:px-6 my-auto">
+          <div
+            className={`mx-auto flex w-full flex-col items-center my-auto ${
+              isFullscreen ? 'h-full max-w-none px-0' : 'max-w-[780px] px-3 sm:px-6'
+            }`}
+          >
             <div
               ref={stageRef}
-              className="pointer-events-auto relative w-full overflow-hidden rounded-[18px] sm:rounded-[22px] border border-[#fbbf24]/55 bg-[#02050d]/95 shadow-[0_20px_70px_rgba(0,0,0,0.88),0_0_44px_rgba(251,191,36,0.22)]"
+              className={`pointer-events-auto relative w-full overflow-hidden bg-[#02050d]/96 ${
+                isFullscreen
+                  ? 'flex h-full flex-col rounded-none border-0'
+                  : 'rounded-[18px] sm:rounded-[20px] border border-[#fbbf24]/45 shadow-[0_20px_70px_rgba(0,0,0,0.88),0_0_40px_rgba(251,191,36,0.18)]'
+              }`}
             >
-              <div className="relative aspect-video max-h-[54dvh] w-full bg-black">
+              {/* Fullscreen Mobile Portrait -> Landscape Rotation Prompt (auto-hides once rotated sideways) */}
+              {isFullscreen && isPortraitViewport && !orientationPromptDismissed && (
+                <div
+                  role="status"
+                  aria-live="polite"
+                  className="pointer-events-auto absolute inset-x-3 top-3 z-50 mx-auto flex max-w-md items-center justify-between gap-3 rounded-2xl border border-[#fbbf24]/65 bg-[#050814]/92 px-3.5 py-2.5 text-left text-[#f8fafc] shadow-[0_12px_32px_rgba(0,0,0,0.75)] backdrop-blur-md"
+                >
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <div className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#fbbf24]/45 bg-[#fbbf24]/15 text-[#fbbf24]">
+                      <Smartphone className="h-4 w-4 rotate-90 transition-transform" aria-hidden="true" />
+                      <RotateCw
+                        className="absolute -bottom-1 -right-1 h-3 w-3 text-[#7dd3fc] animate-spin"
+                        aria-hidden="true"
+                      />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-[#fde68a]">
+                        Rotate Phone Sideways (Landscape)
+                      </p>
+                      <p className="text-[10.5px] leading-snug text-[#cbd5e1]">
+                        Turn your phone horizontally for widescreen fullscreen playback.
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setOrientationPromptDismissed(true)}
+                    aria-label="Dismiss rotate prompt"
+                    className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-white/15 bg-white/5 text-[#94a3b8] hover:text-white"
+                  >
+                    <X className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                </div>
+              )}
+
+              <div
+                className={`relative w-full bg-black ${
+                  isFullscreen ? 'flex-1 min-h-0 h-full' : 'aspect-video max-h-[54dvh]'
+                }`}
+              >
                 {canPlayDirectVideo ? (
                   <>
                     <video
@@ -600,7 +894,7 @@ export const CinemaTheaterOverlay: React.FC<CinemaTheaterOverlayProps> = ({
                       </button>
                     )}
                   </>
-                ) : canShowYoutube ? (
+                ) : canShowEmbedPlayer ? (
                   <iframe
                     title={cinemaConfig.movieTitle}
                     src={resolvedSource.embedUrl}
@@ -737,10 +1031,14 @@ export const CinemaTheaterOverlay: React.FC<CinemaTheaterOverlayProps> = ({
                         ? youtubeFallbackNotice
                           ? 'Screen card view active'
                           : 'YouTube Player · ./song.mp3 auto-paused'
-                        : `${cinemaConfig.showtimeDate} · ${cinemaConfig.hallSeatLabel}`}
+                        : resolvedSource.kind === 'gdrive'
+                          ? youtubeFallbackNotice
+                            ? 'Screen card view active'
+                            : 'Google Drive Player · ./song.mp3 auto-paused'
+                          : `${cinemaConfig.showtimeDate} · ${cinemaConfig.hallSeatLabel}`}
                     </span>
                     <div className="flex items-center gap-1.5 shrink-0">
-                      {resolvedSource.kind === 'youtube' && (
+                      {(resolvedSource.kind === 'youtube' || resolvedSource.kind === 'gdrive') && (
                         <button
                           type="button"
                           onClick={() => {
@@ -791,7 +1089,7 @@ export const CinemaTheaterOverlay: React.FC<CinemaTheaterOverlayProps> = ({
 
           {/* Bottom Interactive Theater Dock: Reactions, Seat Switcher & Cozy Snacks */}
           <footer className="pointer-events-auto mx-auto flex w-full max-w-3xl flex-col items-center gap-1.5 px-2.5 sm:px-4">
-            <div className="rf-glass-panel flex flex-wrap items-center justify-center gap-1.5 rounded-2xl sm:rounded-full border border-white/14 px-2.5 py-1.5">
+            <div className="rf-glass-panel flex flex-wrap items-center justify-center gap-1.5 rounded-2xl sm:rounded-full border border-white/12 bg-[#040814]/84 px-2.5 py-1.5">
               {/* Live Reactions */}
               <div className="flex items-center gap-1" role="group" aria-label="Send theater reaction">
                 {CINEMA_REACTIONS.map((item) => (
@@ -808,11 +1106,15 @@ export const CinemaTheaterOverlay: React.FC<CinemaTheaterOverlayProps> = ({
                 ))}
               </div>
 
-              <span className="hidden sm:inline-block h-4 w-px bg-white/15" aria-hidden="true" />
+              <span className="hidden sm:inline-block h-4 w-px bg-white/12" aria-hidden="true" />
 
-              {/* Movie 1/2/3 Quick Switcher */}
-              {onSelectMovie && (cinemaConfig.movies?.length || 0) >= 3 && (
-                <div className="flex items-center gap-1" role="group" aria-label="Switch scheduled movie">
+              {/* Movie Slot Indicator (Locked mid-screening so 1 ticket admits 1 screening) */}
+              {(cinemaConfig.movies?.length || 0) >= 3 && (
+                <div
+                  className="flex items-center gap-1"
+                  role="group"
+                  aria-label="Current admitted movie screening"
+                >
                   {([0, 1, 2] as const).map((idx) => {
                     const active = (cinemaConfig.activeMovieIndex ?? 0) === idx;
                     const slotTitle = cinemaConfig.movies[idx]?.movieTitle || `Movie ${idx + 1}`;
@@ -820,16 +1122,24 @@ export const CinemaTheaterOverlay: React.FC<CinemaTheaterOverlayProps> = ({
                       <button
                         key={idx}
                         type="button"
-                        onClick={() => onSelectMovie(idx)}
-                        title={`Switch to Movie ${idx + 1}: ${slotTitle}`}
+                        disabled={!active}
+                        onClick={() => {
+                          if (active) onSelectMovie?.(idx);
+                        }}
+                        title={
+                          active
+                            ? `Now Playing: ${slotTitle}`
+                            : `Locked during screening — 1 ticket admits 1 movie (${slotTitle})`
+                        }
                         aria-pressed={active}
-                        className={`rf-control-btn inline-flex h-8 sm:h-9 items-center rounded-full px-2.5 font-mono-num text-[10.5px] font-bold transition-colors ${
+                        className={`rf-control-btn inline-flex h-8 sm:h-9 items-center gap-1 rounded-full px-2.5 font-mono-num text-[10.5px] font-bold transition-colors ${
                           active
                             ? 'border-[#fbbf24]/70 bg-[#fbbf24]/22 text-[#fde68a]'
-                            : 'text-[#94a3b8] hover:text-[#e0f2fe]'
+                            : 'cursor-not-allowed opacity-40 text-[#64748b]'
                         }`}
                       >
-                        M{idx + 1}
+                        {!active && <Lock className="h-2.5 w-2.5" aria-hidden="true" />}
+                        <span>M{idx + 1}</span>
                       </button>
                     );
                   })}
@@ -875,7 +1185,7 @@ export const CinemaTheaterOverlay: React.FC<CinemaTheaterOverlayProps> = ({
               )}
             </div>
 
-            <span className="rf-glass-pill rounded-full px-3 py-0.5 font-mono-num text-[10px] text-[#cbd5e1] text-center">
+            <span className="px-3 py-0.5 font-mono-num text-[10px] tracking-wide text-[#94a3b8] text-center">
               {activeSnackNote
                 ? activeSnackNote
                 : songIsPlaying

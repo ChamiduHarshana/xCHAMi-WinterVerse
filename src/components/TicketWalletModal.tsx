@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Coins, Film, Sparkles, Ticket, Trees, X } from 'lucide-react';
+import { Coins, Film, Lock, Sparkles, Ticket, Trees, X } from 'lucide-react';
 import type { CinemaTheaterConfig, MovieTicketRecord } from '../park/types';
 import { LuxuryMovieTicketCard } from './LuxuryMovieTicketCard';
 
@@ -59,6 +59,15 @@ export const TicketWalletModal: React.FC<TicketWalletModalProps> = ({
   const hasUsedTicket = Boolean(movieTicket && movieTicket.status === 'used');
   void isAdminMode;
 
+  const lockedSlotIdx =
+    hasUnusedTicket && movieTicket?.movieId
+      ? movies.findIndex((m) => m.id === movieTicket.movieId)
+      : -1;
+  const effectiveMovieIdx = lockedSlotIdx >= 0 ? lockedSlotIdx : activeMovieIdx;
+  const lockedMovieTitle =
+    (lockedSlotIdx >= 0 ? movies[lockedSlotIdx]?.movieTitle : movieTicket?.movieTitle) ||
+    cinemaConfig.movieTitle;
+
   return (
     <div
       onClick={(e) => {
@@ -66,79 +75,100 @@ export const TicketWalletModal: React.FC<TicketWalletModalProps> = ({
       }}
       role="dialog"
       aria-modal="true"
-      aria-label={source === 'park-booth' ? 'Cinema Ticket Booth' : 'Golden Coins and Movie Ticket'}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#040711]/80 backdrop-blur-md p-3 sm:p-5 overflow-y-auto touch-pan-y"
+      aria-label="Movie Hall Box Office and Ticket Pass"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#030610]/84 backdrop-blur-md p-3 sm:p-5 overflow-y-auto touch-pan-y"
     >
-      <div className="rf-glass-panel rf-modal-enter my-auto w-full max-w-xl max-h-[92dvh] overflow-y-auto rounded-[28px] border border-[#fbbf24]/35 p-4 sm:p-6 text-[#f8fafc] space-y-4">
+      <div className="rf-glass-panel rf-spatial-card rf-modal-enter my-auto w-full max-w-xl max-h-[92dvh] overflow-y-auto rounded-[24px] border-[#fbbf24]/28 p-4 sm:p-6 text-[#f8fafc] space-y-4">
         {/* Modal Header */}
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-[#fbbf24]/45 bg-[#fbbf24]/15 px-3 py-0.5 text-[11px] font-semibold text-[#fde68a]">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 font-mono-num text-[10.5px] font-semibold uppercase tracking-[0.14em]">
+              <span className="inline-flex items-center gap-1.5 text-[#fde68a]">
                 <Coins className="h-3.5 w-3.5 text-[#fbbf24]" aria-hidden="true" />
-                <span className="font-mono-num">{coinsBalance} Coins</span>
+                <span>{coinsBalance} Coins</span>
               </span>
               {hasUnusedTicket && (
-                <span className="inline-flex items-center gap-1 rounded-full border border-[#34d399]/50 bg-[#34d399]/16 px-2.5 py-0.5 text-[11px] font-semibold text-[#a7f3d0]">
-                  <Ticket className="h-3 w-3" aria-hidden="true" />
-                  <span>Unused Ticket Ready</span>
-                </span>
+                <>
+                  <span className="text-white/25" aria-hidden="true">·</span>
+                  <span className="inline-flex items-center gap-1 text-[#a7f3d0]">
+                    <Ticket className="h-3 w-3" aria-hidden="true" />
+                    <span>1 Active Ticket · Scan at Gate</span>
+                  </span>
+                </>
               )}
               {hasUsedTicket && (
-                <span className="inline-flex items-center gap-1 rounded-full border border-[#fb7185]/50 bg-[#fb7185]/16 px-2.5 py-0.5 text-[11px] font-semibold text-[#fecdd3]">
-                  <Ticket className="h-3 w-3" aria-hidden="true" />
-                  <span>Ticket Used · Redeem New</span>
-                </span>
+                <>
+                  <span className="text-white/25" aria-hidden="true">·</span>
+                  <span className="inline-flex items-center gap-1 text-[#fecdd3]">
+                    <Ticket className="h-3 w-3" aria-hidden="true" />
+                    <span>Previous Ticket Used · Buy Next</span>
+                  </span>
+                </>
               )}
             </div>
             <h2 className="font-display mt-2 text-2xl sm:text-3xl font-bold tracking-tight text-[#f8fafc]">
-              {source === 'park-booth'
-                ? 'Cinema Ticket Booth'
-                : hasUnusedTicket
-                  ? 'Your Christmas Movie Pass'
-                  : 'Golden Coin Wallet & Ticket Booth'}
+              Movie Hall Box Office
             </h2>
             <p className="mt-0.5 text-xs sm:text-sm text-[#cbd5e1]">
-              {cinemaConfig.venueName} · Now Featuring: {cinemaConfig.movieTitle}
+              {cinemaConfig.venueName} ·{' '}
+              {hasUnusedTicket ? `Locked Screening: ${lockedMovieTitle}` : `Featured: ${cinemaConfig.movieTitle}`}
             </p>
           </div>
 
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close ticket modal"
+            aria-label="Close ticket counter"
             className="rf-control-btn flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#cbd5e1] hover:text-[#f8fafc]"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
 
+        {/* 1-Active-Ticket Rule Lock Notice */}
+        {hasUnusedTicket && movieTicket && (
+          <div className="flex items-start gap-2.5 rounded-2xl border border-[#fbbf24]/40 bg-[#fbbf24]/10 px-3.5 py-2.5 text-xs text-[#fde68a]">
+            <Lock className="h-4 w-4 text-[#fbbf24] shrink-0 mt-0.5" aria-hidden="true" />
+            <p className="leading-relaxed">
+              Only <strong className="text-[#f8fafc]">1 active ticket</strong> is allowed at a time. Scan and watch{' '}
+              <strong className="text-[#f8fafc]">&ldquo;{lockedMovieTitle}&rdquo;</strong> using pass{' '}
+              <span className="font-mono-num font-bold text-[#a7f3d0]">#{movieTicket.serialCode}</span> before selecting or buying another movie.
+            </p>
+          </div>
+        )}
+
         {/* 3-Movie Featured Screening Selector */}
         {movies.length > 0 && (
           <div className="space-y-1.5">
             <div className="flex items-center justify-between text-[11px] text-[#94a3b8]">
-              <span className="font-semibold uppercase tracking-wider text-[#fde68a]">
-                Select Featured Movie (3 Screenings)
+              <span className="font-mono-num font-semibold uppercase tracking-[0.14em] text-[#fde68a]">
+                {hasUnusedTicket
+                  ? 'Active Pass Movie (Other Slots Locked)'
+                  : 'Choose Movie Screening (1 Ticket = 1 Movie)'}
               </span>
               <span className="font-mono-num text-[#7dd3fc]">
-                Movie {activeMovieIdx + 1}/3
+                Movie {effectiveMovieIdx + 1}/3
               </span>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               {movies.slice(0, 3).map((slot, idx) => {
                 const slotIdx = idx as 0 | 1 | 2;
-                const isSelected = activeMovieIdx === slotIdx;
+                const isSelected = effectiveMovieIdx === slotIdx;
+                const isLockedOut = hasUnusedTicket && !isSelected;
                 const hasPoster = Boolean(slot.posterImage) && !failedPosterSlots[slotIdx];
                 return (
                   <button
                     key={slot.id}
                     type="button"
+                    disabled={isLockedOut}
                     onClick={() => onSelectMovie?.(slotIdx)}
                     aria-pressed={isSelected}
-                    className={`flex items-center gap-2.5 rounded-2xl border p-2 text-left transition-all ${
+                    className={`flex items-center gap-2.5 rounded-xl border p-2 text-left transition-all ${
                       isSelected
-                        ? 'border-[#fbbf24]/75 bg-[#fbbf24]/16 shadow-[0_6px_18px_rgba(251,191,36,0.18)]'
-                        : 'border-white/12 bg-white/[0.03] hover:border-white/25 hover:bg-white/[0.07]'
+                        ? 'border-[#fbbf24]/70 bg-[#fbbf24]/14 shadow-[0_6px_18px_rgba(251,191,36,0.16)]'
+                        : isLockedOut
+                          ? 'border-white/8 bg-[#030610]/45 opacity-45 cursor-not-allowed'
+                          : 'border-white/10 bg-[#030610]/60 hover:border-white/22 hover:bg-white/[0.06]'
                     }`}
                   >
                     <div className="relative h-11 w-9 shrink-0 overflow-hidden rounded-lg border border-white/15 bg-gradient-to-br from-[#131d3b] to-[#261428]">
@@ -159,9 +189,12 @@ export const TicketWalletModal: React.FC<TicketWalletModalProps> = ({
                       )}
                     </div>
                     <div className="min-w-0 flex-1">
-                      <p className="font-mono-num text-[9.5px] font-bold uppercase tracking-wider text-[#7dd3fc]">
-                        Movie {slotIdx + 1}
-                        {isSelected ? ' · Active' : ''}
+                      <p className="flex items-center gap-1 font-mono-num text-[9.5px] font-bold uppercase tracking-wider text-[#7dd3fc]">
+                        <span>
+                          Movie {slotIdx + 1}
+                          {isSelected ? ' · Selected' : ''}
+                        </span>
+                        {isLockedOut && <Lock className="h-2.5 w-2.5 text-[#94a3b8]" aria-hidden="true" />}
                       </p>
                       <p className="truncate text-xs font-semibold text-[#f8fafc]">
                         {slot.movieTitle}
@@ -192,17 +225,19 @@ export const TicketWalletModal: React.FC<TicketWalletModalProps> = ({
                 onClick={onClose}
                 className="rf-control-btn inline-flex min-h-[44px] items-center justify-center rounded-full px-5 py-2 text-xs sm:text-sm font-medium text-[#e0f2fe]"
               >
-                {source === 'park-booth' ? 'Continue Exploring Park' : 'Close'}
+                {source === 'park-booth' ? 'Walk to Turnstile Gate' : 'Close'}
               </button>
 
-              <button
-                type="button"
-                onClick={onOpenTheater}
-                className="rf-cta-luminous inline-flex min-h-[46px] items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#fbbf24] via-[#f59e0b] to-[#34d399] px-6 py-2.5 text-xs sm:text-sm font-bold text-[#050814] shadow-[0_10px_28px_rgba(251,191,36,0.36)]"
-              >
-                <Film className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>Enter 3D Movie Theater</span>
-              </button>
+              {source === 'home' && (
+                <button
+                  type="button"
+                  onClick={onOpenTheater}
+                  className="rf-cta-luminous inline-flex min-h-[46px] items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#fbbf24] via-[#f59e0b] to-[#34d399] px-6 py-2.5 text-xs sm:text-sm font-bold text-[#050814] shadow-[0_10px_28px_rgba(251,191,36,0.36)]"
+                >
+                  <Film className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>Enter 3D Movie Theater</span>
+                </button>
+              )}
             </div>
           </div>
         ) : (
@@ -215,10 +250,10 @@ export const TicketWalletModal: React.FC<TicketWalletModalProps> = ({
             )}
 
             {/* Ticket Cost & Progress Card */}
-            <div className="rounded-2xl border border-white/14 bg-white/[0.04] p-4 space-y-3">
+            <div className="rounded-xl border border-white/10 bg-[#030610]/65 p-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#fbbf24]/45 bg-[#fbbf24]/15 text-[#fbbf24]">
+                  <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#fbbf24]/40 bg-[#fbbf24]/12 text-[#fbbf24]">
                     <Ticket className="h-5 w-5" aria-hidden="true" />
                   </div>
                   <div>
@@ -234,10 +269,8 @@ export const TicketWalletModal: React.FC<TicketWalletModalProps> = ({
                 </div>
 
                 <span
-                  className={`rounded-full px-3 py-1 font-mono-num text-xs font-bold ${
-                    canAfford
-                      ? 'border border-[#34d399]/50 bg-[#34d399]/18 text-[#a7f3d0]'
-                      : 'border border-[#fbbf24]/40 bg-[#fbbf24]/14 text-[#fde68a]'
+                  className={`font-mono-num text-xs font-bold ${
+                    canAfford ? 'text-[#a7f3d0]' : 'text-[#fde68a]'
                   }`}
                 >
                   {coinsBalance} / {cost}

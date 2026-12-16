@@ -1,0 +1,97 @@
+{
+  "schemaVersion": 1,
+  "app": "xCHAMi-WinterVerse / Christmas Park VR",
+  "publishedAt": "2026-12-16T00:00:00.000Z",
+  "publishedBy": "Chamidu Harshana · xCHAMi STUDIO",
+  "publicGistId": "",
+  "countdown": {
+    "mode": "auto",
+    "customTargetIso": "",
+    "headline": "Christmas Park Opens December 23",
+    "subtext": "The glowing winter forest, Santa’s sleigh ride, and North Pole Express open on December 23 at midnight."
+  },
+  "cinema": {
+    "venueName": "North Pole Midnight Cinema",
+    "movieTitle": "A Starlight Winter Evening",
+    "showtimeDate": "Dec 24 · 8:30 PM",
+    "hallSeatLabel": "Royal Box · Row A, Seat 07",
+    "specialNote": "Complimentary Holiday Screening · Warm cocoa welcome",
+    "editionBadge": "2027 HOLIDAY EDITION",
+    "ticketCoinCost": 5,
+    "videoSource": "",
+    "posterImage": "",
+    "activeMovieIndex": 0,
+    "movies": [
+      {
+        "id": "movie-1",
+        "movieTitle": "A Starlight Winter Evening",
+        "showtimeDate": "Dec 24 · 8:30 PM",
+        "hallSeatLabel": "Royal Box · Row A, Seat 07",
+        "specialNote": "Complimentary Holiday Screening · Warm cocoa welcome",
+        "editionBadge": "2027 HOLIDAY EDITION",
+        "durationLabel": "12m · Short",
+        "videoSource": "",
+        "posterImage": ""
+      },
+      {
+        "id": "movie-2",
+        "movieTitle": "Midnight Aurora Express",
+        "showtimeDate": "Dec 25 · 7:15 PM",
+        "hallSeatLabel": "Aurora Balcony · Row B, Seat 12",
+        "specialNote": "Feature 02 · Scenic winter rail & northern lights showcase",
+        "editionBadge": "FEATURE 02 · AURORA",
+        "durationLabel": "15m · Feature",
+        "videoSource": "",
+        "posterImage": ""
+      },
+      {
+        "id": "movie-3",
+        "movieTitle": "Lanterns Over North Pole",
+        "showtimeDate": "Dec 26 · 9:00 PM",
+        "hallSeatLabel": "Starlight Lounge · Row C, Seat 04",
+        "specialNote": "Feature 03 · Cozy fireside chimes & festive finale",
+        "editionBadge": "FEATURE 03 · FINALE",
+        "durationLabel": "10m · Finale",
+        "videoSource": "",
+        "posterImage": ""
+      }
+    ],
+    "ticketSerialPrefix": "XMAS-2027",
+    "miniLoadingEnabled": true,
+    "miniLoadingDurationSec": 1.5,
+    "theaterCrowdLevel": "full",
+    "theaterHallAmbience": "classic"
+  },
+  "creatorGreeting": {
+    "creatorName": "Chamidu Harshana",
+    "studioName": "xCHAMi STUDIO",
+    "christmasTitle": "Merry Christmas",
+    "newYearMessage": "& Happy New Year 2027!",
+    "footerNote": "Thank you for exploring Christmas Park VR"
+  },
+  "vrGift": {
+    "secretWord": "STARLIGHT",
+    "giftTitle": "Golden 2027 Snow Crystal",
+    "giftMessage": "You found the secret word inside Christmas Park VR! Wishing you wonder, warmth, and bright starlight in 2027.",
+    "theme": "golden-star",
+    "giftType": "golden-star",
+    "claimMode": "one-time",
+    "clueChainEnabled": true,
+    "clueHints": [
+      "Clock Tower Clue: Ring the 2027 Midnight Clock Tower — starry whispers point northwest toward the quiet pine grove.",
+      "Forest Cabin Track: Look past the glowing wooden cabin chimneys along the North Pole Express — the archive rests beside golden cedar.",
+      "Castle Courtyard & Book: Inside the NW Pine Grove beside the Grand Castle plaza, open the glowing Archive Book to read the exact secret word."
+    ]
+  },
+  "world": {
+    "qualityMode": "auto",
+    "skyAmbience": "auto",
+    "ambiencePreset": "cozy",
+    "sfxEnabled": true,
+    "snowIntensity": 1,
+    "festiveLightingBoost": false,
+    "luckyChestEnabled": true,
+    "coinDropMultiplier": 1,
+    "forestBossDifficulty": "arcade"
+  }
+}

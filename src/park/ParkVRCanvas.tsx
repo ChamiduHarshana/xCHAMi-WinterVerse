@@ -23,6 +23,7 @@ import type {
   AdminSceneJumpTarget,
   CharacterPersona,
   CinemaExperienceStage,
+  CinemaMovieSlot,
   CinemaReactionKind,
   CreatorGreetingConfig,
   GhostWaypoint,
@@ -49,7 +50,11 @@ import type {
   WalkInputState,
 } from './types';
 import { CINEMA_THEATER_WORLD_Z } from './buildCinemaTheaterHall';
-import { DEFAULT_CREATOR_GREETING, DEFAULT_VR_GIFT_CONFIG } from './types';
+import {
+  DEFAULT_CINEMA_MOVIES,
+  DEFAULT_CREATOR_GREETING,
+  DEFAULT_VR_GIFT_CONFIG,
+} from './types';
 
 interface ParkVRCanvasProps {
   persona: CharacterPersona;
@@ -59,6 +64,7 @@ interface ParkVRCanvasProps {
   ambiencePreset: ParkAmbiencePreset;
   qualityMode?: GraphicsQualityMode;
   sfxEnabled: boolean;
+  sfxVolume?: number;
   greeting: ParkGreeting | null;
   visitorName?: string;
   wishes?: ParkWish[];
@@ -153,12 +159,11 @@ interface ParkVRCanvasProps {
   passportStampTrigger?: number;
   summonTrainTrigger?: number;
   boardTrainTrigger?: number;
-  startSnowSlideTrigger?: number;
+  disembarkTrainTrigger?: number;
   resetTrainPalaceTrigger?: number;
   trainLookRequest?: { id: number; mode: 'left' | 'ahead' | 'right' } | null;
   onTrainPalaceStageChange?: (stage: TrainPalaceStage) => void;
   onTrainLookModeChange?: (mode: TrainWindowLookMode) => void;
-  onPalaceExitActivated?: () => void;
   vrGiftSecretWord?: string;
   onSecretClueSelected?: (word: string) => void;
   shareUrl?: string;
@@ -181,6 +186,7 @@ interface ParkVRCanvasProps {
   cinemaMiniLoadingDurationSec?: number;
   cinemaCrowdLevel?: TheaterCrowdLevel;
   cinemaHallAmbience?: TheaterHallAmbience;
+  cinemaMovies?: CinemaMovieSlot[];
   movieTicketOwned?: boolean;
   hasCinemaHallAccess?: boolean;
   isAdminMode?: boolean;
@@ -227,6 +233,7 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
   ambiencePreset,
   qualityMode = 'auto',
   sfxEnabled,
+  sfxVolume = 0.5,
   greeting,
   visitorName = '',
   wishes = [],
@@ -315,12 +322,11 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
   passportStampTrigger = 0,
   summonTrainTrigger = 0,
   boardTrainTrigger = 0,
-  startSnowSlideTrigger = 0,
+  disembarkTrainTrigger = 0,
   resetTrainPalaceTrigger = 0,
   trainLookRequest = null,
   onTrainPalaceStageChange,
   onTrainLookModeChange,
-  onPalaceExitActivated,
   vrGiftSecretWord = DEFAULT_VR_GIFT_CONFIG.secretWord,
   onSecretClueSelected,
   shareUrl = '',
@@ -343,6 +349,7 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
   cinemaMiniLoadingDurationSec = 1.5,
   cinemaCrowdLevel = 'full',
   cinemaHallAmbience = 'classic',
+  cinemaMovies = DEFAULT_CINEMA_MOVIES,
   movieTicketOwned = false,
   hasCinemaHallAccess,
   isAdminMode = false,
@@ -461,7 +468,7 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
 
   const summonTrainTriggerRef = useRef(summonTrainTrigger);
   const boardTrainTriggerRef = useRef(boardTrainTrigger);
-  const startSnowSlideTriggerRef = useRef(startSnowSlideTrigger);
+  const disembarkTrainTriggerRef = useRef(disembarkTrainTrigger);
   const resetTrainPalaceTriggerRef = useRef(resetTrainPalaceTrigger);
   const trainLookReqIdRef = useRef<number | null>(null);
 
@@ -497,6 +504,8 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
   cinemaCrowdLevelRef.current = cinemaCrowdLevel;
   const cinemaHallAmbienceRef = useRef(cinemaHallAmbience);
   cinemaHallAmbienceRef.current = cinemaHallAmbience;
+  const cinemaMoviesRef = useRef(cinemaMovies);
+  cinemaMoviesRef.current = cinemaMovies;
   const movieTicketOwnedRef = useRef(movieTicketOwned);
   movieTicketOwnedRef.current = movieTicketOwned;
   const hasCinemaHallAccessRef = useRef(hasCinemaHallAccess ?? movieTicketOwned);
@@ -567,7 +576,6 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
     onConstellationStarTapped,
     onTrainPalaceStageChange,
     onTrainLookModeChange,
-    onPalaceExitActivated,
     onSecretClueSelected,
     onCarillonNoteResult,
     onTimeCapsuleSelected,
@@ -622,7 +630,6 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
     onConstellationStarTapped,
     onTrainPalaceStageChange,
     onTrainLookModeChange,
-    onPalaceExitActivated,
     onSecretClueSelected,
     onCarillonNoteResult,
     onTimeCapsuleSelected,
@@ -676,6 +683,7 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
     setAmbiencePreset: (preset: ParkAmbiencePreset) => void;
     setQualityMode: (mode: GraphicsQualityMode) => void;
     setSfxEnabled: (enabled: boolean) => void;
+    setSfxVolume: (vol01: number) => void;
     setPaused: (paused: boolean) => void;
     updateLanternColor: (hex: number) => void;
     updateScarfColor: (hex: number) => void;
@@ -689,14 +697,18 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
     triggerSummonTrain: () => void;
     triggerBoardTrain: () => void;
     triggerTrainLook: (mode: 'left' | 'ahead' | 'right') => void;
-    triggerStartSnowSlide: () => void;
+    triggerDisembarkMovieHall: () => void;
     triggerResetTrainPalace: () => void;
     setVrGiftSecretWord: (word: string) => void;
     setTimeCapsuleState: (sealed: boolean, unlocked: boolean) => void;
     triggerCarillonNote: (noteIndex: number) => void;
     triggerDropSleighGift: () => void;
     triggerReplaySleighDrop: () => void;
-    setCinemaBoothState: (venueName: string, coinCost: number, owned: boolean) => void;
+    setCinemaMoviesShowcase: (
+      movies: CinemaMovieSlot[],
+      coinCost: number,
+      owned: boolean,
+    ) => void;
     setCinemaTheaterConfig: (
       venueName: string,
       movieTitle: string,
@@ -972,6 +984,10 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
   }, [sfxEnabled]);
 
   useEffect(() => {
+    controlActionRef.current?.setSfxVolume(sfxVolume);
+  }, [sfxVolume]);
+
+  useEffect(() => {
     controlActionRef.current?.updateLanternColor(persona.accentHex);
   }, [persona.accentHex]);
 
@@ -1042,11 +1058,11 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
   }, [boardTrainTrigger]);
 
   useEffect(() => {
-    if (startSnowSlideTrigger !== startSnowSlideTriggerRef.current) {
-      startSnowSlideTriggerRef.current = startSnowSlideTrigger;
-      controlActionRef.current?.triggerStartSnowSlide();
+    if (disembarkTrainTrigger !== disembarkTrainTriggerRef.current) {
+      disembarkTrainTriggerRef.current = disembarkTrainTrigger;
+      controlActionRef.current?.triggerDisembarkMovieHall();
     }
-  }, [startSnowSlideTrigger]);
+  }, [disembarkTrainTrigger]);
 
   useEffect(() => {
     if (resetTrainPalaceTrigger !== resetTrainPalaceTriggerRef.current) {
@@ -1088,12 +1104,12 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
   }, [replaySleighDropTrigger]);
 
   useEffect(() => {
-    controlActionRef.current?.setCinemaBoothState(
-      cinemaVenueName,
+    controlActionRef.current?.setCinemaMoviesShowcase(
+      cinemaMovies,
       cinemaCoinCost,
       movieTicketOwned,
     );
-  }, [cinemaVenueName, cinemaCoinCost, movieTicketOwned]);
+  }, [cinemaMovies, cinemaCoinCost, movieTicketOwned]);
 
   useEffect(() => {
     controlActionRef.current?.setCinemaTheaterConfig(
@@ -1553,14 +1569,17 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
       world.setLetterCollectedSlots(santaLetterSlotsRef.current);
       world.setMysteryOpenedToday(mysteryOpenedToday);
       world.setTimeCapsuleState(timeCapsuleSealedRef.current, timeCapsuleUnlockedRef.current);
-      world.setCinemaBoothDetails(cinemaVenueRef.current, cinemaCoinCostRef.current);
-      world.setCinemaTicketOwned(movieTicketOwnedRef.current);
       world.cinemaTheater.updateConfigDisplay(
         cinemaVenueRef.current,
         cinemaMovieRef.current,
         cinemaShowtimeRef.current,
         cinemaSeatRef.current,
         cinemaEditionBadgeRef.current,
+      );
+      world.cinemaTheater.updateMoviesShowcase(
+        cinemaMoviesRef.current,
+        cinemaCoinCostRef.current,
+        movieTicketOwnedRef.current,
       );
       world.cinemaTheater.setTheaterOptions({
         miniLoadingEnabled: cinemaMiniLoadingEnabledRef.current,
@@ -1652,9 +1671,16 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
           controlActionRef.current?.triggerSleighSwoop();
         }
       } else if (e.code === 'KeyE' && exploringRef.current) {
+        if (activeWorld.northPoleTrainPalace.getStage() === 'movie_hall_stop') {
+          controlActionRef.current?.triggerDisembarkMovieHall();
+          return;
+        }
         if (activeWorld.cinemaTheater.isActive()) {
           if (activeWorld.cinemaTheater.isPlayerNearGate(playerPos)) {
             controlActionRef.current?.triggerVerifyTicketGate();
+          } else if (activeWorld.cinemaTheater.isPlayerNearTicketKiosk(playerPos)) {
+            sfx.playSparkleTap(true);
+            callbacksRef.current.onCinemaBoothSelected?.();
           } else if (activeWorld.cinemaTheater.isPlayerNearAssignedSeat(playerPos)) {
             controlActionRef.current?.triggerSitAssignedSeat();
           }
@@ -1706,11 +1732,6 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
           activeWorld.triggerSparkleAt(_tapPoint, 0x7dd3fc);
           sfx.playSparkleTap(false);
           callbacksRef.current.onTimeCapsuleSelected?.();
-        } else if (activeWorld.isPlayerNearCinemaBooth(playerPos)) {
-          activeWorld.getCinemaBoothWorldPos(_tapPoint);
-          activeWorld.triggerSparkleAt(_tapPoint, 0xfbbf24);
-          sfx.playSparkleTap(true);
-          callbacksRef.current.onCinemaBoothSelected?.();
         }
       } else if (e.code === 'KeyF' && exploringRef.current) {
         if (activeWorld.isPlayerNearSnowballGame(playerPos)) {
@@ -1825,14 +1846,13 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
           | 'sleigh-replay-portal'
           | 'workshop-terminal'
           | 'north-pole-train'
-          | 'palace-exit'
           | 'collectible-sky-star'
           | 'giant-tree-star-target'
           | 'secret-word-clue'
           | 'time-capsule'
           | 'golden-coin'
           | 'lucky-coin-chest'
-          | 'cinema-booth'
+          | 'cinema-hall-ticket-kiosk'
           | 'cinema-gate'
           | 'cinema-assigned-seat'
           | 'cinema-snack';
@@ -1949,9 +1969,6 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
         callbacksRef.current.onWorkshopTerminalSelected?.();
       } else if (meta.interactiveType === 'north-pole-train') {
         controlActionRef.current?.triggerBoardTrain();
-      } else if (meta.interactiveType === 'palace-exit') {
-        sfx.playBoardingPassReady();
-        callbacksRef.current.onPalaceExitActivated?.();
       } else if (meta.interactiveType === 'collectible-sky-star') {
         controlActionRef.current?.triggerCollectSkyStar();
       } else if (meta.interactiveType === 'giant-tree-star-target') {
@@ -1998,10 +2015,12 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
           sfx.playSparkleTap(false);
           callbacksRef.current.onLuckyChestCooldownNotice?.(Math.ceil(remaining / 1000));
         }
-      } else if (meta.interactiveType === 'cinema-booth') {
-        activeWorld.triggerSparkleAt(validHit.point, 0xfbbf24);
-        sfx.playSparkleTap(true);
-        callbacksRef.current.onCinemaBoothSelected?.();
+      } else if (meta.interactiveType === 'cinema-hall-ticket-kiosk') {
+        if (activeWorld.cinemaTheater.isActive()) {
+          activeWorld.triggerSparkleAt(validHit.point, 0xfbbf24);
+          sfx.playSparkleTap(true);
+          callbacksRef.current.onCinemaBoothSelected?.();
+        }
       } else if (meta.interactiveType === 'cinema-gate') {
         controlActionRef.current?.triggerVerifyTicketGate();
       } else if (meta.interactiveType === 'cinema-assigned-seat') {
@@ -2073,11 +2092,13 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
         if (
           activeSanta.getRideStage() !== 'idle' ||
           tStageLock === 'train_ride' ||
-          tStageLock === 'ridge_stop' ||
-          tStageLock === 'snow_slide'
+          tStageLock === 'movie_hall_stop'
         ) {
           userLookedDuringRide = true;
-          if (tStageLock === 'train_ride' && trainWindowLookMode !== 'free') {
+          if (
+            (tStageLock === 'train_ride' || tStageLock === 'movie_hall_stop') &&
+            trainWindowLookMode !== 'free'
+          ) {
             trainWindowLookMode = 'free';
             callbacksRef.current.onTrainLookModeChange?.('free');
           }
@@ -2096,12 +2117,14 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
         if (
           (activeSanta.getRideStage() !== 'idle' ||
             tStage === 'train_ride' ||
-            tStage === 'ridge_stop' ||
-            tStage === 'snow_slide') &&
+            tStage === 'movie_hall_stop') &&
           (Math.abs(dx) > 1 || Math.abs(dy) > 1)
         ) {
           userLookedDuringRide = true;
-          if (tStage === 'train_ride' && trainWindowLookMode !== 'free') {
+          if (
+            (tStage === 'train_ride' || tStage === 'movie_hall_stop') &&
+            trainWindowLookMode !== 'free'
+          ) {
             trainWindowLookMode = 'free';
             callbacksRef.current.onTrainLookModeChange?.('free');
           }
@@ -2229,11 +2252,13 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
           if (
             activeSanta.getRideStage() !== 'idle' ||
             tStage === 'train_ride' ||
-            tStage === 'ridge_stop' ||
-            tStage === 'snow_slide'
+            tStage === 'movie_hall_stop'
           ) {
             userLookedDuringRide = true;
-            if (tStage === 'train_ride' && trainWindowLookMode !== 'free') {
+            if (
+              (tStage === 'train_ride' || tStage === 'movie_hall_stop') &&
+              trainWindowLookMode !== 'free'
+            ) {
               trainWindowLookMode = 'free';
               callbacksRef.current.onTrainLookModeChange?.('free');
             }
@@ -2299,6 +2324,9 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
     let userLookedDuringRide = false;
     let trainWindowLookMode: TrainWindowLookMode = 'ahead';
     let autoReturnAfterStarTimer: number | null = null;
+    const _disembarkStartPos = new THREE.Vector3();
+    let disembarkGlideElapsed = -1;
+    const disembarkGlideDuration = 0.85;
 
     // Pre-allocated Mood Lighting, Sky Mood Palette & Ghost Trail / Cold Frost state (Zero-GC)
     const _hemiDefault = new THREE.Color(0x7dd3fc);
@@ -2367,10 +2395,6 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
 
     const resolveCollisions = (pos: THREE.Vector3) => {
       if (activeWorld.cinemaTheater.isActive()) {
-        activeWorld.clampPlayerPosition(pos);
-        return;
-      }
-      if (activeWorld.northPoleTrainPalace.getStage() === 'palace_courtyard') {
         activeWorld.clampPlayerPosition(pos);
         return;
       }
@@ -2573,20 +2597,13 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
           return;
         }
         const tStageNow = activeWorld.northPoleTrainPalace.getStage();
+        if (tStageNow === 'movie_hall_stop') {
+          controlActionRef.current?.triggerDisembarkMovieHall();
+          return;
+        }
         if (tStageNow === 'train_waiting' || tStageNow === 'train_arriving') {
           if (activeWorld.northPoleTrainPalace.isPlayerNearTrainBoard(playerPos)) {
             controlActionRef.current?.triggerBoardTrain();
-            return;
-          }
-        }
-        if (tStageNow === 'ridge_stop') {
-          controlActionRef.current?.triggerStartSnowSlide();
-          return;
-        }
-        if (tStageNow === 'palace_courtyard') {
-          if (activeWorld.northPoleTrainPalace.isPlayerNearPalaceExit(playerPos)) {
-            sfx.playBoardingPassReady();
-            callbacksRef.current.onPalaceExitActivated?.();
             return;
           }
         }
@@ -2706,8 +2723,11 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
           }
           return;
         }
-        if (activeWorld.isPlayerNearCinemaBooth(playerPos)) {
-          activeWorld.getCinemaBoothWorldPos(_tapPoint);
+        if (
+          activeWorld.cinemaTheater.isActive() &&
+          activeWorld.cinemaTheater.isPlayerNearTicketKiosk(playerPos)
+        ) {
+          _tapPoint.set(playerPos.x, 1.4, playerPos.z - 1.2);
           activeWorld.triggerSparkleAt(_tapPoint, 0xfbbf24);
           sfx.playSparkleTap(true);
           callbacksRef.current.onCinemaBoothSelected?.();
@@ -3316,6 +3336,9 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
       setSfxEnabled: (enabled: boolean) => {
         sfx.setEnabled(enabled);
       },
+      setSfxVolume: (vol01: number) => {
+        sfx.setVolume(vol01);
+      },
       setPaused: (paused: boolean) => {
         if (paused) {
           cancelAnimationFrame(frameId);
@@ -3374,6 +3397,7 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
           prevCinemaStage = 'inactive';
           callbacksRef.current.onCinemaStageChange?.('inactive');
         }
+        disembarkGlideElapsed = -1;
         if (target === 'park-start') {
           activeSanta.jumpToRideStage('idle');
           prevRideStage = 'idle';
@@ -3387,17 +3411,7 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
           targetPitch = null;
           emitRadarNow();
         } else if (target === 'cinema-booth') {
-          activeSanta.jumpToRideStage('idle');
-          prevRideStage = 'idle';
-          finaleIntensity = 0;
-          callbacksRef.current.onSleighRideStageChange?.('idle');
-          const gy = activeWorld.groundHeightAt(4.6, 14.0);
-          playerPos.set(4.6, gy + currentEyeHeight, 14.0);
-          yaw = Math.atan2(-(7.2 - 4.6), -(16.4 - 14.0));
-          pitch = 0.08;
-          targetYaw = null;
-          targetPitch = null;
-          emitRadarNow();
+          controlActionRef.current?.triggerEnterCinemaTheater();
         } else if (target === 'grand-castle') {
           activeSanta.jumpToRideStage('idle');
           prevRideStage = 'idle';
@@ -3551,7 +3565,8 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
         }
       },
       triggerTrainLook: (mode: 'left' | 'ahead' | 'right') => {
-        if (activeWorld.northPoleTrainPalace.getStage() !== 'train_ride') return;
+        const tStage = activeWorld.northPoleTrainPalace.getStage();
+        if (tStage !== 'train_ride' && tStage !== 'movie_hall_stop') return;
         trainWindowLookMode = mode;
         userLookedDuringRide = mode !== 'ahead';
         yawVel = 0;
@@ -3563,18 +3578,52 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
         targetPitch = mode === 'ahead' ? _fwdYawPitch.pitch : -0.04;
         callbacksRef.current.onTrainLookModeChange?.(mode);
       },
-      triggerStartSnowSlide: () => {
+      triggerDisembarkMovieHall: () => {
         sfx.unlock();
-        if (activeWorld.northPoleTrainPalace.startSnowSlide()) {
-          userLookedDuringRide = false;
-          trainWindowLookMode = 'ahead';
-          sfx.playMountainSlideWhoosh();
-          callbacksRef.current.onTrainLookModeChange?.('ahead');
-          callbacksRef.current.onTrainPalaceStageChange?.('snow_slide');
+        if (!activeWorld.northPoleTrainPalace.disembarkAtMovieHall()) return;
+        userLookedDuringRide = false;
+        trainWindowLookMode = 'ahead';
+        callbacksRef.current.onTrainLookModeChange?.('ahead');
+        activeWorld.northPoleTrainPalace.getDisembarkDoorPos(_disembarkStartPos);
+        disembarkGlideElapsed = 0;
+
+        activeWorld.cinemaTheater.setStationBackdropVisible(false);
+        activeWorld.cinemaTheater.enterTheaterExterior(
+          cinemaVenueRef.current,
+          cinemaMovieRef.current,
+          cinemaShowtimeRef.current,
+          cinemaSeatRef.current,
+          cinemaEditionBadgeRef.current,
+          { arrivalFromTrain: true },
+        );
+        activeWorld.cinemaTheater.updateMoviesShowcase(
+          cinemaMoviesRef.current,
+          cinemaCoinCostRef.current,
+          movieTicketOwnedRef.current,
+        );
+        const pose = activeWorld.cinemaTheater.getPlatformSpawn(_seatPos);
+        playerPos.copy(_seatPos);
+        camera.position.copy(_disembarkStartPos);
+        velX = 0;
+        velZ = 0;
+        yawVel = 0;
+        pitchVel = 0;
+        targetYaw = pose.yaw;
+        targetPitch = pose.pitch;
+        if (scene.fog instanceof THREE.FogExp2) {
+          scene.fog.density = 0.0045;
         }
+        gyroBaseAlpha = null;
+        prevCinemaStage = 'outside_gate';
+        sfx.playTheaterDoorOpen();
+        activeWorld.triggerSparkleAt(_seatPos, 0xfbbf24);
+        callbacksRef.current.onTrainPalaceStageChange?.('movie_hall_docked');
+        callbacksRef.current.onCinemaStageChange?.('outside_gate');
       },
       triggerResetTrainPalace: () => {
+        disembarkGlideElapsed = -1;
         activeWorld.northPoleTrainPalace.resetToInactive();
+        activeWorld.cinemaTheater.setStationBackdropVisible(false);
         trainWindowLookMode = 'ahead';
         callbacksRef.current.onTrainLookModeChange?.('ahead');
         callbacksRef.current.onTrainPalaceStageChange?.('inactive');
@@ -3632,9 +3681,12 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
         sfx.playSleighBells();
         callbacksRef.current.onSleighRideStageChange?.('park_tour');
       },
-      setCinemaBoothState: (venueName: string, coinCost: number, owned: boolean) => {
-        activeWorld.setCinemaBoothDetails(venueName, coinCost);
-        activeWorld.setCinemaTicketOwned(owned);
+      setCinemaMoviesShowcase: (
+        movies: CinemaMovieSlot[],
+        coinCost: number,
+        owned: boolean,
+      ) => {
+        activeWorld.cinemaTheater.updateMoviesShowcase(movies, coinCost, owned);
       },
       setCinemaTheaterConfig: (
         venueName: string,
@@ -3653,6 +3705,7 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
       },
       triggerEnterCinemaTheater: () => {
         sfx.unlock();
+        disembarkGlideElapsed = -1;
         if (telescopeActive) {
           telescopeActive = false;
           callbacksRef.current.onTelescopeChange?.(false);
@@ -3665,6 +3718,7 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
         finaleIntensity = 0;
         callbacksRef.current.onSleighRideStageChange?.('idle');
         activeWorld.northPoleTrainPalace.resetToInactive();
+        activeWorld.cinemaTheater.setStationBackdropVisible(false);
         callbacksRef.current.onTrainPalaceStageChange?.('inactive');
 
         activeWorld.cinemaTheater.enterTheaterExterior(
@@ -3673,6 +3727,12 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
           cinemaShowtimeRef.current,
           cinemaSeatRef.current,
           cinemaEditionBadgeRef.current,
+          { arrivalFromTrain: false },
+        );
+        activeWorld.cinemaTheater.updateMoviesShowcase(
+          cinemaMoviesRef.current,
+          cinemaCoinCostRef.current,
+          movieTicketOwnedRef.current,
         );
         const pose = activeWorld.cinemaTheater.getArrivalSpawn(_seatPos);
         playerPos.copy(_seatPos);
@@ -3695,7 +3755,12 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
       },
       triggerExitCinemaTheater: () => {
         if (!activeWorld.cinemaTheater.isActive()) return;
+        disembarkGlideElapsed = -1;
         activeWorld.cinemaTheater.resetToInactive();
+        if (activeWorld.northPoleTrainPalace.getStage() !== 'inactive') {
+          activeWorld.northPoleTrainPalace.resetToInactive();
+          callbacksRef.current.onTrainPalaceStageChange?.('inactive');
+        }
         prevCinemaStage = 'inactive';
         const gy = activeWorld.groundHeightAt(0, 14.5);
         playerPos.set(0, gy + currentEyeHeight, 14.5);
@@ -3983,18 +4048,16 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
         const isCinemaSeatedBeforeWalk =
           cinemaStageBeforeWalk === 'seated_loading' || cinemaStageBeforeWalk === 'watching';
         const trainStageBeforeWalk = activeWorld.northPoleTrainPalace.getStage();
-        const inTrainOrSlideBeforeWalk =
+        const inTrainViewBeforeWalk =
           trainStageBeforeWalk === 'train_ride' ||
-          trainStageBeforeWalk === 'ridge_stop' ||
-          trainStageBeforeWalk === 'snow_slide';
+          trainStageBeforeWalk === 'movie_hall_stop';
         const inSnowGlobeNow =
           snowGlobeActiveRef.current && rideStageBeforeWalk === 'idle' && !inCinemaNow;
         const onIceNow =
           rideStageBeforeWalk === 'idle' &&
           !inCinemaNow &&
           !inSnowGlobeNow &&
-          !inTrainOrSlideBeforeWalk &&
-          trainStageBeforeWalk !== 'palace_courtyard' &&
+          !inTrainViewBeforeWalk &&
           activeWorld.isOnIceRink(playerPos.x, playerPos.z);
         let isMoving = false;
         let currentSpeed = 0;
@@ -4002,7 +4065,7 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
           exploringRef.current &&
           rideStageBeforeWalk === 'idle' &&
           !inSnowGlobeNow &&
-          !inTrainOrSlideBeforeWalk &&
+          !inTrainViewBeforeWalk &&
           !isCinemaSeatedBeforeWalk
         ) {
           const wi = walkInputRef.current;
@@ -4216,30 +4279,21 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
           (nextStage) => {
             if (nextStage === 'train_waiting') {
               sfx.playTrainWhistle();
-            } else if (nextStage === 'ridge_stop') {
-              sfx.playSleighBells();
+            } else if (nextStage === 'movie_hall_stop') {
+              sfx.playBoardingPassReady();
               userLookedDuringRide = false;
-              trainWindowLookMode = 'ahead';
-              callbacksRef.current.onTrainLookModeChange?.('ahead');
-            } else if (nextStage === 'palace_courtyard') {
-              activeWorld.northPoleTrainPalace.getCourtyardSpawnPos(playerPos);
-              playerPos.y = activeWorld.groundHeightAt(playerPos.x, playerPos.z) + currentEyeHeight;
-              yaw = Math.PI;
-              pitch = 0.06;
-              targetYaw = Math.PI;
-              targetPitch = 0.06;
-              sfx.playPartyPalaceArrival();
-              activeFireworks.launchSalvo(4, 205, 224);
+              trainWindowLookMode = 'left';
+              callbacksRef.current.onTrainLookModeChange?.('left');
+              activeFireworks.launchSalvo(3, 4, CINEMA_THEATER_WORLD_Z + 12);
             }
             callbacksRef.current.onTrainPalaceStageChange?.(nextStage);
           },
           () => sfx.playTrainWhistle(),
         );
         const trainStageNow = activeWorld.northPoleTrainPalace.getStage();
-        const inTrainOrSlideNow =
-          trainStageNow === 'train_ride' ||
-          trainStageNow === 'ridge_stop' ||
-          trainStageNow === 'snow_slide';
+        const inTrainViewNow =
+          trainStageNow === 'train_ride' || trainStageNow === 'movie_hall_stop';
+        activeWorld.cinemaTheater.setStationBackdropVisible(inTrainViewNow);
         const cinemaStageNow = activeWorld.cinemaTheater.getStage();
         if (cinemaStageNow !== prevCinemaStage) {
           prevCinemaStage = cinemaStageNow;
@@ -4385,8 +4439,8 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
                 : resolvedSkyMoodNow === 'dusk'
                   ? 0.0118
                   : 0.0132;
-          if (inTrainOrSlideNow || trainStageNow === 'palace_courtyard') {
-            desiredFog = trainStageNow === 'palace_courtyard' ? 0.0048 : 0.0044;
+          if (inTrainViewNow) {
+            desiredFog = 0.0044;
           } else if (rideStageNow !== 'idle' && camera.position.y > 4.0) {
             desiredFog =
               camera.position.y >= 38 && camera.position.y <= 48 ? 0.0068 : 0.0018;
@@ -4486,7 +4540,7 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
           }
         }
 
-        if (rideStageNow === 'idle' && inTrainOrSlideNow) {
+        if (rideStageNow === 'idle' && inTrainViewNow) {
           lanternGroup.visible = false;
           povLight.intensity = 0;
           activeWorld.northPoleTrainPalace.getCameraPos(_seatPos);
@@ -4497,22 +4551,16 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
             document.pointerLockElement !== canvasEl &&
             !gyroEnabledRef.current
           ) {
-            if (trainStageNow === 'train_ride') {
-              if (trainWindowLookMode !== 'free') {
-                activeWorld.northPoleTrainPalace.getForwardYawPitch(_fwdYawPitch);
-                const yawOffset =
-                  trainWindowLookMode === 'left'
-                    ? Math.PI * 0.46
-                    : trainWindowLookMode === 'right'
-                      ? -Math.PI * 0.46
-                      : 0;
-                targetYaw = _fwdYawPitch.yaw + yawOffset;
-                targetPitch = trainWindowLookMode === 'ahead' ? _fwdYawPitch.pitch : -0.04;
-              }
-            } else if (!userLookedDuringRide) {
+            if (trainWindowLookMode !== 'free') {
               activeWorld.northPoleTrainPalace.getForwardYawPitch(_fwdYawPitch);
-              targetYaw = _fwdYawPitch.yaw;
-              targetPitch = _fwdYawPitch.pitch;
+              const yawOffset =
+                trainWindowLookMode === 'left'
+                  ? Math.PI * 0.46
+                  : trainWindowLookMode === 'right'
+                    ? -Math.PI * 0.46
+                    : 0;
+              targetYaw = _fwdYawPitch.yaw + yawOffset;
+              targetPitch = trainWindowLookMode === 'ahead' ? _fwdYawPitch.pitch : -0.04;
             }
           }
         } else if (rideStageNow === 'idle' && inSnowGlobeNow) {
@@ -4608,7 +4656,19 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
             _audioZonesBuf.iceGlideSpeed = 0;
           }
 
-          camera.position.copy(playerPos);
+          if (disembarkGlideElapsed >= 0) {
+            disembarkGlideElapsed += delta;
+            const u = THREE.MathUtils.clamp(disembarkGlideElapsed / disembarkGlideDuration, 0, 1);
+            const smoothU = u * u * (3 - 2 * u);
+            camera.position.lerpVectors(_disembarkStartPos, playerPos, smoothU);
+            camera.position.y += Math.sin(smoothU * Math.PI) * 0.14;
+            if (u >= 1) {
+              disembarkGlideElapsed = -1;
+              camera.position.copy(playerPos);
+            }
+          } else {
+            camera.position.copy(playerPos);
+          }
         } else {
           lanternGroup.visible = false;
           povLight.intensity = 0;
@@ -4694,20 +4754,18 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
           camera.position.copy(rideCameraPos);
         }
 
-        // Dynamic FOV thrill cue during scenic flight, Snow Slide & Telescope zoom
+        // Dynamic FOV thrill cue during scenic flight, Express Train & Telescope zoom
         const portraitSkyBoost =
-          (rideStageNow !== 'idle' || inTrainOrSlideNow) && camera.aspect < 0.85
+          (rideStageNow !== 'idle' || inTrainViewNow) && camera.aspect < 0.85
             ? THREE.MathUtils.clamp((0.85 - camera.aspect) * 20, 0, 8)
             : 0;
         const desiredFov = inSnowGlobeNow
           ? 56
           : telescopeActive
             ? 24
-            : trainStageNow === 'snow_slide'
-              ? 80 + portraitSkyBoost
-              : trainStageNow === 'train_ride'
-                ? 73 + portraitSkyBoost
-                : rideStageNow === 'park_tour' ||
+            : trainStageNow === 'train_ride'
+              ? 73 + portraitSkyBoost
+              : rideStageNow === 'park_tour' ||
                     rideStageNow === 'ascending' ||
                     rideStageNow === 'ascending_upper' ||
                     rideStageNow === 'ascending_star'
@@ -4851,12 +4909,8 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
             nearTrainBoard:
               rideStageNow === 'idle' &&
               activeWorld.northPoleTrainPalace.isPlayerNearTrainBoard(playerPos),
-            nearPalaceExit:
-              rideStageNow === 'idle' &&
-              activeWorld.northPoleTrainPalace.isPlayerNearPalaceExit(playerPos),
-            inPalaceHall:
-              rideStageNow === 'idle' &&
-              activeWorld.northPoleTrainPalace.isPlayerInPalaceHall(playerPos),
+            nearMovieHallPlatform:
+              trainStageNow === 'movie_hall_stop' || trainStageNow === 'movie_hall_docked',
             starCollected: activeWorld.isSkyStarCollected(),
             treeStarPlaced: activeWorld.isTreeStarPlaced(),
             giftRoomRoofOpen: activeWorld.isRoofOpen(),
@@ -4877,12 +4931,8 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
             sleighDropGoal: activeWorld.getSleighDropState().goal,
             carillonMatchedCount: activeWorld.getCarillonMatchedCount(),
             resolvedSkyMood: resolvedSkyMoodNow,
-            nearCinemaBooth:
-              rideStageNow === 'idle' &&
-              !inSnowGlobeNow &&
-              !insideRoomNow &&
-              !inCinemaActiveNow &&
-              activeWorld.isPlayerNearCinemaBooth(playerPos),
+            nearCinemaTicketKiosk:
+              inCinemaActiveNow && activeWorld.cinemaTheater.isPlayerNearTicketKiosk(playerPos),
             cinemaStage: cinemaStageNow,
             nearCinemaGate:
               inCinemaActiveNow && activeWorld.cinemaTheater.isPlayerNearGate(playerPos),
@@ -5177,6 +5227,20 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
                         : 'Scan Movie Ticket at Gate'}
                     </span>
                   </button>
+                  {(onOpenTicketWalletFallback || onCinemaBoothSelected) && (
+                    <button
+                      type="button"
+                      onClick={onOpenTicketWalletFallback || onCinemaBoothSelected}
+                      className="rf-control-btn inline-flex min-h-[42px] w-full items-center justify-center gap-1.5 rounded-full border-[#fbbf24]/45 bg-[#fbbf24]/15 px-4 py-2 text-xs font-semibold text-[#fde68a]"
+                    >
+                      <Ticket className="h-3.5 w-3.5 text-[#fbbf24]" aria-hidden="true" />
+                      <span>
+                        {movieTicketOwned
+                          ? 'View Active Movie Ticket'
+                          : 'Movie Hall Box Office · Buy Ticket'}
+                      </span>
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => callbacksRef.current.onCinemaStageChange?.('inactive')}
@@ -5257,26 +5321,15 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
                       </span>
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <div className="flex flex-col gap-2">
                       {onCoinCollected && (
                         <button
                           type="button"
                           onClick={onCoinCollected}
-                          className="rf-control-btn inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-full border-[#fbbf24]/45 bg-[#fbbf24]/16 px-3.5 text-xs font-semibold text-[#fde68a]"
+                          className="rf-control-btn inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-full border-[#fbbf24]/45 bg-[#fbbf24]/16 px-3.5 text-xs font-semibold text-[#fde68a]"
                         >
                           <Coins className="h-3.5 w-3.5 text-[#fbbf24]" aria-hidden="true" />
                           <span>Catch Coin (+1)</span>
-                        </button>
-                      )}
-
-                      {(onOpenTicketWalletFallback || onCinemaBoothSelected) && (
-                        <button
-                          type="button"
-                          onClick={onOpenTicketWalletFallback || onCinemaBoothSelected}
-                          className="rf-control-btn inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-full border-[#34d399]/45 bg-[#34d399]/16 px-3.5 text-xs font-semibold text-[#a7f3d0]"
-                        >
-                          <Ticket className="h-3.5 w-3.5 text-[#34d399]" aria-hidden="true" />
-                          <span>{movieTicketOwned ? 'View Ticket' : 'Ticket Booth'}</span>
                         </button>
                       )}
                     </div>
@@ -5287,7 +5340,7 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
                       className="rf-control-btn inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-full border-[#7dd3fc]/45 bg-[#7dd3fc]/14 px-4 text-xs font-semibold text-[#bae6fd]"
                     >
                       <Film className="h-3.5 w-3.5 text-[#7dd3fc]" aria-hidden="true" />
-                      <span>Enter Movie Theater</span>
+                      <span>Enter Movie Theater Hall</span>
                     </button>
                   </div>
                 )}

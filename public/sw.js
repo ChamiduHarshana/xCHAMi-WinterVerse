@@ -1,5 +1,5 @@
-const CACHE_NAME = 'rainyfocus-xmas-park-v4';
-const PRECACHE_URLS = ['./manifest.json', './icon.svg', './pwa-192x192.png'];
+const CACHE_NAME = 'rainyfocus-xmas-park-v5';
+const PRECACHE_URLS = ['./', './manifest.json', './icon.svg', './pwa-192x192.png'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(

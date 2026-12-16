@@ -16,6 +16,7 @@ import {
   type CinemaTheaterConfig,
   type CountdownLockMode,
   type CreatorGreetingConfig,
+  type ForestQuestBossTier,
   type GhostWaypoint,
   type GraphicsQualityMode,
   type MovieTicketRecord,
@@ -131,7 +132,7 @@ export function loadActiveVisitor(): ActiveVisitorInfo | null {
     const raw = window.localStorage.getItem(ACTIVE_VISITOR_STORAGE_KEY);
     if (!raw) return memoryActiveVisitor;
     const parsed = JSON.parse(raw) as Partial<ActiveVisitorInfo>;
-    if (!parsed || typeof parsed !== 'object') return memoryActiveVisitor;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return memoryActiveVisitor;
     const info: ActiveVisitorInfo = {
       name: typeof parsed.name === 'string' ? parsed.name.trim().slice(0, 48) : '',
       phone: typeof parsed.phone === 'string' ? normalizePhoneInput(parsed.phone) : '',
@@ -226,9 +227,15 @@ export function loadDailyMysteryState(): DailyMysteryState {
     const raw = window.localStorage.getItem(DAILY_MYSTERY_STORAGE_KEY);
     if (!raw) return { lastOpenedDate: '', openCount: 0 };
     const parsed = JSON.parse(raw) as Partial<DailyMysteryState>;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return { lastOpenedDate: '', openCount: 0 };
+    }
     return {
-      lastOpenedDate: typeof parsed?.lastOpenedDate === 'string' ? parsed.lastOpenedDate : '',
-      openCount: typeof parsed?.openCount === 'number' ? parsed.openCount : 0,
+      lastOpenedDate: typeof parsed.lastOpenedDate === 'string' ? parsed.lastOpenedDate : '',
+      openCount:
+        typeof parsed.openCount === 'number' && Number.isFinite(parsed.openCount) && parsed.openCount >= 0
+          ? Math.floor(parsed.openCount)
+          : 0,
     };
   } catch {
     return { lastOpenedDate: '', openCount: 0 };
@@ -389,8 +396,11 @@ export function loadPassportState(): PassportState {
     const raw = window.localStorage.getItem(HOLIDAY_PASSPORT_KEY);
     if (!raw) return { stamps: {} };
     const parsed = JSON.parse(raw) as Partial<PassportState>;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return { stamps: {} };
+    }
     const cleanStamps: Partial<Record<PassportStampId, number>> = {};
-    if (parsed?.stamps && typeof parsed.stamps === 'object') {
+    if (parsed.stamps && typeof parsed.stamps === 'object' && !Array.isArray(parsed.stamps)) {
       Object.entries(parsed.stamps).forEach(([k, v]) => {
         if (typeof v === 'number' && Number.isFinite(v)) {
           cleanStamps[k as PassportStampId] = v;
@@ -654,10 +664,11 @@ export function loadVrClueChainProgress(): VrClueChainProgress {
     const raw = window.localStorage.getItem(VR_CLUE_CHAIN_PROGRESS_KEY);
     if (!raw) return empty;
     const parsed = JSON.parse(raw) as Partial<VrClueChainProgress>;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return empty;
     return {
-      clockTowerFound: Boolean(parsed?.clockTowerFound),
-      cabinTrackFound: Boolean(parsed?.cabinTrackFound),
-      castleBookFound: Boolean(parsed?.castleBookFound),
+      clockTowerFound: Boolean(parsed.clockTowerFound),
+      cabinTrackFound: Boolean(parsed.cabinTrackFound),
+      castleBookFound: Boolean(parsed.castleBookFound),
     };
   } catch {
     return empty;
@@ -691,7 +702,9 @@ export function loadTimeCapsule(): TimeCapsuleEntry | null {
     const raw = window.localStorage.getItem(TIME_CAPSULE_STORAGE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<TimeCapsuleEntry>;
-    if (!parsed || typeof parsed.letter !== 'string' || !parsed.letter.trim()) return null;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed) || typeof parsed.letter !== 'string' || !parsed.letter.trim()) {
+      return null;
+    }
     return {
       letter: parsed.letter.trim().slice(0, 600),
       author: typeof parsed.author === 'string' && parsed.author.trim() ? parsed.author.trim().slice(0, 48) : 'Holiday Explorer',
@@ -786,13 +799,15 @@ function readJsonFromStorage<T>(key: string): T | null {
   try {
     const raw = window.localStorage.getItem(key);
     if (!raw) return null;
-    return JSON.parse(raw) as T;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+    return parsed as T;
   } catch {
     return null;
   }
 }
 
-function sanitizeCreatorGreeting(
+export function sanitizeCreatorGreeting(
   raw: Partial<CreatorGreetingConfig> | null | undefined,
 ): CreatorGreetingConfig {
   return {
@@ -819,7 +834,7 @@ function sanitizeCreatorGreeting(
   };
 }
 
-function sanitizeVrGiftConfig(raw: Partial<VrGiftConfig> | null | undefined): VrGiftConfig {
+export function sanitizeVrGiftConfig(raw: Partial<VrGiftConfig> | null | undefined): VrGiftConfig {
   return {
     secretWord:
       typeof raw?.secretWord === 'string' && raw.secretWord.trim()
@@ -985,6 +1000,10 @@ function sanitizeMovieSlot(
       typeof raw?.editionBadge === 'string' && raw.editionBadge.trim()
         ? raw.editionBadge.trim().slice(0, 32)
         : fallback.editionBadge,
+    durationLabel:
+      typeof raw?.durationLabel === 'string'
+        ? raw.durationLabel.trim().slice(0, 28)
+        : fallback.durationLabel || '',
     videoSource:
       typeof raw?.videoSource === 'string' ? raw.videoSource.trim().slice(0, 512) : '',
     posterImage: sanitizePosterImage(raw?.posterImage),
@@ -1040,6 +1059,62 @@ export function applyMovieSlotPatch(
     : nextConfig;
 }
 
+export function reorderCinemaMovieSlots(
+  config: CinemaTheaterConfig,
+  fromIndex: 0 | 1 | 2,
+  toIndex: 0 | 1 | 2,
+): CinemaTheaterConfig {
+  const safeFrom = sanitizeMovieIndex(fromIndex);
+  const safeTo = sanitizeMovieIndex(toIndex);
+  if (safeFrom === safeTo) return config;
+
+  const base = config.movies || [
+    { ...DEFAULT_CINEMA_MOVIES[0] },
+    { ...DEFAULT_CINEMA_MOVIES[1] },
+    { ...DEFAULT_CINEMA_MOVIES[2] },
+  ];
+  const swapped = [...base];
+  const temp = swapped[safeFrom];
+  swapped[safeFrom] = swapped[safeTo];
+  swapped[safeTo] = temp;
+
+  const reindexed: [CinemaMovieSlot, CinemaMovieSlot, CinemaMovieSlot] = [
+    { ...swapped[0], id: 'movie-1' },
+    { ...swapped[1], id: 'movie-2' },
+    { ...swapped[2], id: 'movie-3' },
+  ];
+
+  const currentActive = sanitizeMovieIndex(config.activeMovieIndex);
+  let nextActive: 0 | 1 | 2 = currentActive;
+  if (currentActive === safeFrom) nextActive = safeTo;
+  else if (currentActive === safeTo) nextActive = safeFrom;
+
+  return withActiveCinemaMovie(
+    {
+      ...config,
+      movies: reindexed,
+    },
+    nextActive,
+  );
+}
+
+export function clearCinemaMovieSlot(
+  config: CinemaTheaterConfig,
+  slotIndex: 0 | 1 | 2,
+): CinemaTheaterConfig {
+  const safeIdx = sanitizeMovieIndex(slotIndex);
+  return applyMovieSlotPatch(config, safeIdx, {
+    movieTitle: `Open Screening Slot ${safeIdx + 1}`,
+    showtimeDate: 'Schedule TBD',
+    hallSeatLabel: 'General Hall · Open Seating',
+    specialNote: 'Slot cleared — ready for a new feature screening.',
+    editionBadge: 'STANDBY SLOT',
+    durationLabel: '',
+    videoSource: '',
+    posterImage: '',
+  });
+}
+
 export function sanitizeCinemaConfig(
   raw: Partial<CinemaTheaterConfig> | null | undefined,
 ): CinemaTheaterConfig {
@@ -1064,6 +1139,7 @@ export function sanitizeCinemaConfig(
         hallSeatLabel: raw?.hallSeatLabel,
         specialNote: raw?.specialNote,
         editionBadge: raw?.editionBadge,
+        durationLabel: DEFAULT_CINEMA_MOVIES[0].durationLabel,
         videoSource: raw?.videoSource,
         posterImage: raw?.posterImage,
       };
@@ -1109,7 +1185,7 @@ function sanitizeCountdownMode(mode: unknown): CountdownLockMode {
   return 'auto';
 }
 
-function sanitizeCountdownConfig(
+export function sanitizeCountdownConfig(
   raw: Partial<ParkCountdownConfig> | null | undefined,
 ): ParkCountdownConfig {
   return {
@@ -1133,6 +1209,10 @@ function sanitizeMovieTicket(
   if (!raw || typeof raw !== 'object') return null;
   if (typeof raw.serialCode !== 'string' || !raw.serialCode.trim()) return null;
   const status: MovieTicketStatus = raw.status === 'used' ? 'used' : 'unused';
+  const movieId: CinemaMovieSlotId | undefined =
+    raw.movieId === 'movie-1' || raw.movieId === 'movie-2' || raw.movieId === 'movie-3'
+      ? raw.movieId
+      : undefined;
   const usedForMovieId: CinemaMovieSlotId | undefined =
     raw.usedForMovieId === 'movie-1' ||
     raw.usedForMovieId === 'movie-2' ||
@@ -1148,6 +1228,11 @@ function sanitizeMovieTicket(
         ? raw.holderName.trim().slice(0, 48)
         : 'Holiday Guest',
     grantedByAdmin: Boolean(raw.grantedByAdmin),
+    movieId: movieId || usedForMovieId,
+    movieTitle:
+      typeof raw.movieTitle === 'string' && raw.movieTitle.trim()
+        ? raw.movieTitle.trim().slice(0, 64)
+        : undefined,
     status,
     usedAt: status === 'used' && typeof raw.usedAt === 'string' && raw.usedAt ? raw.usedAt : null,
     usedForMovieId: status === 'used' ? usedForMovieId : undefined,
@@ -1158,7 +1243,7 @@ function sanitizeMovieTicket(
   };
 }
 
-function sanitizeWorldOverrides(
+export function sanitizeWorldOverrides(
   raw: Partial<AdminWorldOverrides> | null | undefined,
 ): AdminWorldOverrides {
   const q: GraphicsQualityMode =
@@ -1193,6 +1278,13 @@ function sanitizeWorldOverrides(
     ? Math.max(1, Math.min(5, Math.round(multRaw)))
     : DEFAULT_ADMIN_WORLD_OVERRIDES.coinDropMultiplier;
 
+  const forestBossDifficulty: ForestQuestBossTier =
+    raw?.forestBossDifficulty === 'standard' ||
+    raw?.forestBossDifficulty === 'arcade' ||
+    raw?.forestBossDifficulty === 'hardcore'
+      ? raw.forestBossDifficulty
+      : DEFAULT_ADMIN_WORLD_OVERRIDES.forestBossDifficulty || 'arcade';
+
   return {
     qualityMode: q,
     skyAmbience: sky,
@@ -1211,6 +1303,7 @@ function sanitizeWorldOverrides(
         ? raw.luckyChestEnabled
         : DEFAULT_ADMIN_WORLD_OVERRIDES.luckyChestEnabled,
     coinDropMultiplier,
+    forestBossDifficulty,
   };
 }
 
@@ -1296,9 +1389,11 @@ export function loadUnifiedAdminStore(): UnifiedAdminStore {
     const rawUnified = window.localStorage.getItem(UNIFIED_ADMIN_STORE_KEY);
     if (rawUnified) {
       const parsed = JSON.parse(rawUnified) as Partial<UnifiedAdminStore>;
-      const sanitized = sanitizeUnifiedStore(parsed);
-      memoryUnifiedStore = sanitized;
-      return sanitized;
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        const sanitized = sanitizeUnifiedStore(parsed);
+        memoryUnifiedStore = sanitized;
+        return sanitized;
+      }
     }
 
     // One-time graceful hydration from legacy keys without overwriting any saved data
@@ -1373,6 +1468,44 @@ export function saveWorldOverrides(patch: Partial<AdminWorldOverrides>): Unified
     ...prev,
     world: sanitizeWorldOverrides({ ...prev.world, ...patch }),
   }));
+}
+
+/**
+ * Applies a fetched Global Config (GitHub Gist / ./winterverse-config.json) cleanly
+ * onto the shared store sections while STRICTLY preserving visitor personal state:
+ * economy.coinsBalance, economy.movieTicket, audio volume, and Forest Quest hero progress.
+ */
+export function applyRemoteGlobalConfigToStore(remoteConfig: {
+  publishedAt?: string | null;
+  countdown?: Partial<ParkCountdownConfig>;
+  cinema?: Partial<CinemaTheaterConfig>;
+  creatorGreeting?: Partial<CreatorGreetingConfig>;
+  vrGift?: Partial<VrGiftConfig>;
+  world?: Partial<AdminWorldOverrides>;
+}): UnifiedAdminStore {
+  const current = loadUnifiedAdminStore();
+  const next = sanitizeUnifiedStore({
+    ...current,
+    version: 1,
+    lastSavedAt:
+      typeof remoteConfig.publishedAt === 'string' && remoteConfig.publishedAt.trim()
+        ? remoteConfig.publishedAt.trim()
+        : current.lastSavedAt || new Date().toISOString(),
+    countdown: remoteConfig.countdown
+      ? sanitizeCountdownConfig(remoteConfig.countdown)
+      : current.countdown,
+    cinema: remoteConfig.cinema ? sanitizeCinemaConfig(remoteConfig.cinema) : current.cinema,
+    creatorGreeting: remoteConfig.creatorGreeting
+      ? sanitizeCreatorGreeting(remoteConfig.creatorGreeting)
+      : current.creatorGreeting,
+    vrGift: remoteConfig.vrGift ? sanitizeVrGiftConfig(remoteConfig.vrGift) : current.vrGift,
+    world: remoteConfig.world
+      ? sanitizeWorldOverrides({ ...current.world, ...remoteConfig.world })
+      : current.world,
+    economy: current.economy,
+  });
+  persistUnifiedStoreToStorage(next);
+  return next;
 }
 
 export function exportAdminConfigJson(): string {
@@ -1501,15 +1634,20 @@ export function consumeMovieTicket(
   if (!existing || existing.status !== 'unused') {
     return existing;
   }
+  const boundMovieId = existing.movieId || movieSlotId;
+  const boundMovieTitle =
+    existing.movieTitle ||
+    (typeof movieTitle === 'string' && movieTitle.trim()
+      ? movieTitle.trim().slice(0, 64)
+      : store.cinema.movieTitle);
   const consumed: MovieTicketRecord = {
     ...existing,
+    movieId: boundMovieId,
+    movieTitle: boundMovieTitle,
     status: 'used',
     usedAt: new Date().toISOString(),
-    usedForMovieId: movieSlotId,
-    usedForMovieTitle:
-      typeof movieTitle === 'string' && movieTitle.trim()
-        ? movieTitle.trim().slice(0, 64)
-        : store.cinema.movieTitle,
+    usedForMovieId: boundMovieId,
+    usedForMovieTitle: boundMovieTitle,
   };
   return saveMovieTicket(consumed);
 }
@@ -1520,11 +1658,14 @@ export function regenerateMovieTicketSerial(
 ): MovieTicketRecord {
   const store = loadUnifiedAdminStore();
   const existing = store.economy.movieTicket;
+  const activeSlot = store.cinema.movies?.[store.cinema.activeMovieIndex ?? 0];
   const nextTicket: MovieTicketRecord = {
     serialCode: generateTicketSerialCode(prefix || store.cinema.ticketSerialPrefix),
     issuedAt: new Date().toISOString(),
     holderName: existing?.holderName || fallbackHolder.trim().slice(0, 48) || 'Holiday Guest',
     grantedByAdmin: existing?.grantedByAdmin ?? true,
+    movieId: existing?.movieId || activeSlot?.id || 'movie-1',
+    movieTitle: existing?.movieTitle || activeSlot?.movieTitle || store.cinema.movieTitle,
     status: 'unused',
     usedAt: null,
     usedForMovieId: undefined,
@@ -1537,22 +1678,54 @@ export function regenerateMovieTicketSerial(
 export function redeemMovieTicket(
   holderName: string,
   costCoins: number,
-): { ok: true; coins: number; ticket: MovieTicketRecord } | { ok: false; coins: number; needed: number } {
+  movieSlotId?: CinemaMovieSlotId,
+  movieTitle?: string,
+):
+  | { ok: true; coins: number; ticket: MovieTicketRecord }
+  | {
+      ok: false;
+      reason: 'active-ticket-exists' | 'insufficient-coins';
+      coins: number;
+      needed?: number;
+      ticket?: MovieTicketRecord;
+    } {
   const store = loadUnifiedAdminStore();
   const currentCoins = store.economy.coinsBalance;
   const safeCost = Math.max(1, Math.min(999, Math.round(costCoins)));
   const existing = store.economy.movieTicket;
   if (existing && existing.status === 'unused') {
-    return { ok: true, coins: currentCoins, ticket: existing };
+    return {
+      ok: false,
+      reason: 'active-ticket-exists',
+      coins: currentCoins,
+      ticket: existing,
+    };
   }
   if (currentCoins < safeCost) {
-    return { ok: false, coins: currentCoins, needed: safeCost - currentCoins };
+    return {
+      ok: false,
+      reason: 'insufficient-coins',
+      coins: currentCoins,
+      needed: safeCost - currentCoins,
+    };
   }
+  const activeSlot = store.cinema.movies?.[store.cinema.activeMovieIndex ?? 0];
+  const targetMovieId = movieSlotId || activeSlot?.id || 'movie-1';
+  const targetMovieTitle = (
+    movieTitle ||
+    activeSlot?.movieTitle ||
+    store.cinema.movieTitle ||
+    'Holiday Screening'
+  )
+    .trim()
+    .slice(0, 64);
   const ticket: MovieTicketRecord = {
     serialCode: generateTicketSerialCode(store.cinema.ticketSerialPrefix),
     issuedAt: new Date().toISOString(),
     holderName: holderName.trim().slice(0, 48) || 'Holiday Guest',
     grantedByAdmin: false,
+    movieId: targetMovieId,
+    movieTitle: targetMovieTitle,
     status: 'unused',
     usedAt: null,
     usedForMovieId: undefined,
@@ -1572,10 +1745,25 @@ export function redeemMovieTicket(
   };
 }
 
-export function grantAdminMovieTicket(holderName: string): MovieTicketRecord {
+export function grantAdminMovieTicket(
+  holderName: string,
+  movieSlotId?: CinemaMovieSlotId,
+  movieTitle?: string,
+): MovieTicketRecord {
   const store = loadUnifiedAdminStore();
   const existing = store.economy.movieTicket;
   const keepExistingSerial = existing && existing.status === 'unused';
+  const activeSlot = store.cinema.movies?.[store.cinema.activeMovieIndex ?? 0];
+  const targetMovieId =
+    (keepExistingSerial ? existing.movieId : undefined) ||
+    movieSlotId ||
+    activeSlot?.id ||
+    'movie-1';
+  const targetMovieTitle =
+    (keepExistingSerial ? existing.movieTitle : undefined) ||
+    (movieTitle || activeSlot?.movieTitle || store.cinema.movieTitle || 'Holiday Screening')
+      .trim()
+      .slice(0, 64);
   const ticket: MovieTicketRecord = {
     serialCode: keepExistingSerial
       ? existing.serialCode
@@ -1583,6 +1771,8 @@ export function grantAdminMovieTicket(holderName: string): MovieTicketRecord {
     issuedAt: keepExistingSerial ? existing.issuedAt : new Date().toISOString(),
     holderName: holderName.trim().slice(0, 48) || existing?.holderName || 'Holiday Guest',
     grantedByAdmin: true,
+    movieId: targetMovieId,
+    movieTitle: targetMovieTitle,
     status: 'unused',
     usedAt: null,
     usedForMovieId: undefined,
@@ -1823,3 +2013,129 @@ export function isCountdownLockActive(
   const parts = getCountdownParts(config, nowMs);
   return !parts.reached;
 }
+
+// =========================================================================
+// Christmas Star Forest Quest & "Star Retriever Hero" Badge Persistence
+// =========================================================================
+
+const FOREST_HERO_BADGE_KEY = 'rainyfocus_star_retriever_hero_v1';
+
+export interface ForestHeroProgress {
+  heroUnlocked: boolean;
+  unlockedAt: string | null;
+  bestTimeSec: number | null;
+  completions: number;
+  bestCombo: number;
+  bestScore: number;
+  landmarksDiscovered: number;
+  championTitle: string;
+}
+
+const DEFAULT_FOREST_HERO_PROGRESS: ForestHeroProgress = {
+  heroUnlocked: false,
+  unlockedAt: null,
+  bestTimeSec: null,
+  completions: 0,
+  bestCombo: 0,
+  bestScore: 0,
+  landmarksDiscovered: 0,
+  championTitle: 'Star Forest Champion',
+};
+
+export function loadForestHeroProgress(): ForestHeroProgress {
+  if (typeof window === 'undefined') return { ...DEFAULT_FOREST_HERO_PROGRESS };
+  try {
+    const raw = window.localStorage.getItem(FOREST_HERO_BADGE_KEY);
+    if (!raw) return { ...DEFAULT_FOREST_HERO_PROGRESS };
+    const parsed = JSON.parse(raw) as Partial<ForestHeroProgress>;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return { ...DEFAULT_FOREST_HERO_PROGRESS };
+    }
+    return {
+      heroUnlocked: Boolean(parsed.heroUnlocked),
+      unlockedAt: typeof parsed.unlockedAt === 'string' ? parsed.unlockedAt : null,
+      bestTimeSec:
+        typeof parsed.bestTimeSec === 'number' && Number.isFinite(parsed.bestTimeSec) && parsed.bestTimeSec > 0
+          ? Math.round(parsed.bestTimeSec)
+          : null,
+      completions:
+        typeof parsed.completions === 'number' && Number.isFinite(parsed.completions) && parsed.completions >= 0
+          ? Math.round(parsed.completions)
+          : 0,
+      bestCombo:
+        typeof parsed.bestCombo === 'number' && Number.isFinite(parsed.bestCombo) && parsed.bestCombo >= 0
+          ? Math.round(parsed.bestCombo)
+          : 0,
+      bestScore:
+        typeof parsed.bestScore === 'number' && Number.isFinite(parsed.bestScore) && parsed.bestScore >= 0
+          ? Math.round(parsed.bestScore)
+          : 0,
+      landmarksDiscovered:
+        typeof parsed.landmarksDiscovered === 'number' &&
+        Number.isFinite(parsed.landmarksDiscovered) &&
+        parsed.landmarksDiscovered >= 0
+          ? Math.round(parsed.landmarksDiscovered)
+          : 0,
+      championTitle:
+        typeof parsed.championTitle === 'string' && parsed.championTitle.trim()
+          ? parsed.championTitle.trim().slice(0, 48)
+          : 'Star Forest Champion',
+    };
+  } catch {
+    return { ...DEFAULT_FOREST_HERO_PROGRESS };
+  }
+}
+
+export function loadStarRetrieverHero(): boolean {
+  return loadForestHeroProgress().heroUnlocked;
+}
+
+export function recordForestQuestVictory(
+  completionTimeSec: number,
+  extras?: { bestCombo?: number; score?: number; landmarksDiscovered?: number },
+): ForestHeroProgress {
+  const prev = loadForestHeroProgress();
+  const safeTime = Math.max(1, Math.round(Number.isFinite(completionTimeSec) ? completionTimeSec : 1));
+  const safeCombo = Math.max(
+    prev.bestCombo,
+    Math.round(Number.isFinite(extras?.bestCombo) ? Number(extras?.bestCombo) : 0),
+  );
+  const safeScore = Math.max(
+    prev.bestScore,
+    Math.round(Number.isFinite(extras?.score) ? Number(extras?.score) : 0),
+  );
+  const safeLandmarks = Math.max(
+    prev.landmarksDiscovered,
+    Math.round(Number.isFinite(extras?.landmarksDiscovered) ? Number(extras?.landmarksDiscovered) : 0),
+  );
+  const next: ForestHeroProgress = {
+    heroUnlocked: true,
+    unlockedAt: prev.unlockedAt || new Date().toISOString(),
+    bestTimeSec: prev.bestTimeSec === null ? safeTime : Math.min(prev.bestTimeSec, safeTime),
+    completions: prev.completions + 1,
+    bestCombo: safeCombo,
+    bestScore: safeScore,
+    landmarksDiscovered: safeLandmarks,
+    championTitle: 'Star Forest Champion',
+  };
+  if (typeof window !== 'undefined') {
+    try {
+      window.localStorage.setItem(FOREST_HERO_BADGE_KEY, JSON.stringify(next));
+    } catch {
+      // Ignore storage failures
+    }
+  }
+  return next;
+}
+
+export function resetForestHeroProgress(): ForestHeroProgress {
+  if (typeof window !== 'undefined') {
+    try {
+      window.localStorage.removeItem(FOREST_HERO_BADGE_KEY);
+    } catch {
+      // Ignore storage failures
+    }
+  }
+  return { ...DEFAULT_FOREST_HERO_PROGRESS };
+}
+

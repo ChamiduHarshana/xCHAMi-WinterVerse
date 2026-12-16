@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { CINEMA_THEATER_WORLD_Z } from './buildCinemaTheaterHall';
 import type { ProceduralTextures } from './materials';
 import type { ResolvedQualityTier, TrainPalaceStage } from './types';
 
@@ -7,18 +8,14 @@ export interface NorthPoleTrainPalaceController {
   setStageTicketChoice: () => void;
   startTrainArrival: () => void;
   boardTrain: () => boolean;
-  startSnowSlide: () => boolean;
-  jumpToPalaceCourtyardAdmin: () => void;
+  disembarkAtMovieHall: () => boolean;
+  jumpToMovieHallStopAdmin: () => void;
   resetToInactive: () => void;
   getCameraPos: (out: THREE.Vector3) => void;
   getForwardYawPitch: (out: { yaw: number; pitch: number }) => void;
   getTrainPos: (out: THREE.Vector3) => void;
+  getDisembarkDoorPos: (out: THREE.Vector3) => void;
   isPlayerNearTrainBoard: (pos: THREE.Vector3) => boolean;
-  isPlayerNearPalaceExit: (pos: THREE.Vector3) => boolean;
-  isPlayerInPalaceHall: (pos: THREE.Vector3) => boolean;
-  groundHeightAtPalace: (x: number, z: number) => number;
-  clampPalacePosition: (pos: THREE.Vector3) => void;
-  getCourtyardSpawnPos: (out: THREE.Vector3) => void;
   setVisitorName: (name: string) => void;
   update: (
     elapsed: number,
@@ -46,10 +43,14 @@ const _tmpColor = new THREE.Color();
 
 // Spatial anchor constants
 const TRAIN_STOP_POS = new THREE.Vector3(0, 0, 22.8);
-const PALACE_CENTER_X = 205;
-const PALACE_CENTER_Z = 240;
-const PALACE_EXIT_X = PALACE_CENTER_X;
-const PALACE_EXIT_Z = 258.5;
+export const MOVIE_HALL_TRAIN_TRACK_X = 12.9;
+export const MOVIE_HALL_TRAIN_STOP_Z = CINEMA_THEATER_WORLD_Z + 8.35;
+const MOVIE_HALL_STOP_POS = new THREE.Vector3(
+  MOVIE_HALL_TRAIN_TRACK_X,
+  0,
+  MOVIE_HALL_TRAIN_STOP_Z,
+);
+const MOVIE_HALL_TRACK_END_Z = CINEMA_THEATER_WORLD_Z - 3.6;
 
 function createBannerTexture(title: string, subtitle: string, accentHex: string): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
@@ -170,11 +171,10 @@ export function buildNorthPoleTrainPalace(
   scene.add(rootGroup);
 
   const trackAndForestGroup = new THREE.Group();
-  const valleyPalaceGroup = new THREE.Group();
-  rootGroup.add(trackAndForestGroup, valleyPalaceGroup);
+  rootGroup.add(trackAndForestGroup);
 
   // =========================================================================
-  // 1. Railway Curves (Plaza Arrival -> Scenic Pine Forest -> Mountain Ridge)
+  // 1. Railway Curves (Plaza Station -> Scenic Pine & Cabin Forest -> Movie Hall Platform)
   // =========================================================================
   const arrivalCurve = new THREE.CatmullRomCurve3([
     new THREE.Vector3(-36, 0, 22.8),
@@ -185,35 +185,35 @@ export function buildNorthPoleTrainPalace(
 
   const rideCurve = new THREE.CatmullRomCurve3([
     TRAIN_STOP_POS.clone(),
-    new THREE.Vector3(16, 0.25, 23.2),
-    new THREE.Vector3(36, 2.0, 34.0),
-    new THREE.Vector3(58, 6.8, 60.0),
-    new THREE.Vector3(82, 14.5, 92.0),
-    new THREE.Vector3(108, 23.5, 124.0),
-    new THREE.Vector3(132, 31.2, 149.0),
-    new THREE.Vector3(145, 35.0, 168.0),
+    new THREE.Vector3(22, 0.2, 22.8),
+    new THREE.Vector3(46, 0.9, 10.0),
+    new THREE.Vector3(58, 2.0, -32.0),
+    new THREE.Vector3(62, 2.8, -90.0),
+    new THREE.Vector3(54, 2.5, -152.0),
+    new THREE.Vector3(40, 1.6, -214.0),
+    new THREE.Vector3(24, 0.65, -266.0),
+    new THREE.Vector3(14.8, 0.12, CINEMA_THEATER_WORLD_Z + 26.0),
+    new THREE.Vector3(MOVIE_HALL_TRAIN_TRACK_X, 0.0, CINEMA_THEATER_WORLD_Z + 14.5),
+    MOVIE_HALL_STOP_POS.clone(),
   ]);
 
-  const slideCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(147, 35.2, 171.0),
-    new THREE.Vector3(158, 27.2, 179.0),
-    new THREE.Vector3(174, 17.5, 185.0),
-    new THREE.Vector3(190, 7.6, 193.0),
-    new THREE.Vector3(201, 1.8, 200.5),
-    new THREE.Vector3(PALACE_CENTER_X, 0.15, 206.0),
+  const tailTrackCurve = new THREE.CatmullRomCurve3([
+    MOVIE_HALL_STOP_POS.clone(),
+    new THREE.Vector3(MOVIE_HALL_TRAIN_TRACK_X, 0, MOVIE_HALL_TRACK_END_Z),
   ]);
 
-  // Build railway rails & sleepers along arrival + ride curve
+  // Build railway rails & sleepers along arrival + ride + station overrun track
   const fullTrackPoints = [
     ...arrivalCurve.getPoints(28),
-    ...rideCurve.getPoints(96).slice(1),
+    ...rideCurve.getPoints(130).slice(1),
+    ...tailTrackCurve.getPoints(8).slice(1),
   ];
   const fullTrackSpline = new THREE.CatmullRomCurve3(fullTrackPoints);
 
   const railLeftPts: THREE.Vector3[] = [];
   const railRightPts: THREE.Vector3[] = [];
   const bedPts: THREE.Vector3[] = [];
-  const railSamples = 110;
+  const railSamples = 160;
   for (let i = 0; i <= railSamples; i++) {
     const u = i / railSamples;
     const p = fullTrackSpline.getPointAt(u);
@@ -224,9 +224,9 @@ export function buildNorthPoleTrainPalace(
     bedPts.push(p.clone().add(new THREE.Vector3(0, 0.04, 0)));
   }
 
-  const railLeftGeo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(railLeftPts), 120, 0.055, 6, false);
-  const railRightGeo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(railRightPts), 120, 0.055, 6, false);
-  const trackBedGeo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(bedPts), 110, 0.92, 6, false);
+  const railLeftGeo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(railLeftPts), 160, 0.055, 6, false);
+  const railRightGeo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(railRightPts), 160, 0.055, 6, false);
+  const trackBedGeo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(bedPts), 150, 0.92, 6, false);
   trackBedGeo.scale(1, 0.18, 1);
 
   const steelMat = new THREE.MeshStandardMaterial({
@@ -248,7 +248,7 @@ export function buildNorthPoleTrainPalace(
   const trackBedMesh = new THREE.Mesh(trackBedGeo, snowBedMat);
   trackAndForestGroup.add(railLeftMesh, railRightMesh, trackBedMesh);
 
-  const sleeperCount = 135;
+  const sleeperCount = 210;
   const sleeperInst = new THREE.InstancedMesh(sleeperGeo, sleeperMat, sleeperCount);
   const dummy = new THREE.Object3D();
   for (let i = 0; i < sleeperCount; i++) {
@@ -279,7 +279,7 @@ export function buildNorthPoleTrainPalace(
   const cabinSpots: CabinSpot[] = [];
   const cabinTotal = 14;
   for (let i = 0; i < cabinTotal; i++) {
-    const u = 0.15 + (i / (cabinTotal - 1)) * 0.71;
+    const u = 0.13 + (i / (cabinTotal - 1)) * 0.66;
     rideCurve.getPointAt(u, _tmpVecA);
     rideCurve.getTangentAt(u, _tmpTan).normalize();
     _tmpSide.crossVectors(_tmpTan, _tmpUp).normalize();
@@ -294,7 +294,7 @@ export function buildNorthPoleTrainPalace(
     cabinSpots.push({ x: cx, y: cy, z: cz, rotY, scale, sideSign });
   }
 
-  // Snow-Dusted Pine Forest (cleared neatly around cabin footprints)
+  // Snow-Dusted Pine Forest (cleared neatly around cabin footprints and Movie Hall plaza)
   const forestPineCount = 210;
   const fTrunkGeo = new THREE.CylinderGeometry(0.18, 0.28, 2.2, 7);
   const fLowGeo = new THREE.ConeGeometry(1.75, 3.6, 8);
@@ -312,16 +312,16 @@ export function buildNorthPoleTrainPalace(
   const fSnowInst = new THREE.InstancedMesh(fSnowGeo, fSnowMat, forestPineCount);
 
   for (let i = 0; i < forestPineCount; i++) {
-    const u = 0.12 + ((i * 0.6180339887) % 1) * 0.86;
+    const u = 0.1 + ((i * 0.6180339887) % 1) * 0.76;
     rideCurve.getPointAt(u, _tmpVecA);
     rideCurve.getTangentAt(u, _tmpTan).normalize();
     _tmpSide.crossVectors(_tmpTan, _tmpUp).normalize();
     const sideSign = i % 2 === 0 ? 1 : -1;
-    let lateralMag = 4.4 + ((i * 7) % 16) * 1.15;
+    let lateralMag = 4.6 + ((i * 7) % 16) * 1.15;
     let px = _tmpVecA.x + _tmpSide.x * lateralMag * sideSign;
     let pz = _tmpVecA.z + _tmpSide.z * lateralMag * sideSign;
 
-    // Keep pine trees cleanly outside every wooden cabin clearing
+    // Keep pine trees cleanly outside every wooden cabin clearing & Movie Hall plaza
     for (let c = 0; c < cabinSpots.length; c++) {
       const cb = cabinSpots[c];
       const dx = px - cb.x;
@@ -331,6 +331,9 @@ export function buildNorthPoleTrainPalace(
         px = _tmpVecA.x + _tmpSide.x * lateralMag * sideSign;
         pz = _tmpVecA.z + _tmpSide.z * lateralMag * sideSign;
       }
+    }
+    if (pz < CINEMA_THEATER_WORLD_Z + 32 && px > -22 && px < 19) {
+      px = 20 + (i % 7) * 1.4;
     }
 
     const py = Math.max(0, _tmpVecA.y - 0.6 - Math.max(0, (lateralMag - 6) * 0.16));
@@ -691,87 +694,46 @@ export function buildNorthPoleTrainPalace(
   trackAndForestGroup.add(cabinSmokePoints);
 
   // =========================================================================
-  // 3. Ridge Summit Platform & Glowing Snow Slide Chute
+  // 3. Movie Hall Approach Station Banner & Railway Track End Bumper
   // =========================================================================
-  const ridgeDeckGeo = new THREE.CylinderGeometry(7.2, 8.8, 2.4, 16);
-  const ridgeDeckMat = new THREE.MeshStandardMaterial({ color: 0xdbeafe, roughness: 0.72 });
-  const ridgeSignGeo = new THREE.BoxGeometry(5.2, 1.5, 0.24);
-  const ridgeBannerTex = createBannerTexture('SUMMIT SLIDE', 'GLIDE DOWN TO PARTY PALACE', '#7dd3fc');
-  const ridgeSignMat = new THREE.MeshBasicMaterial({ map: ridgeBannerTex });
-  disposableTextures.push(ridgeBannerTex);
-  geometries.push(ridgeDeckGeo, ridgeSignGeo);
-  materials.push(ridgeDeckMat, ridgeSignMat);
+  const stationArchGroup = new THREE.Group();
+  stationArchGroup.position.set(MOVIE_HALL_TRAIN_TRACK_X, 0, CINEMA_THEATER_WORLD_Z + 22.0);
+  trackAndForestGroup.add(stationArchGroup);
 
-  const ridgeDeck = new THREE.Mesh(ridgeDeckGeo, ridgeDeckMat);
-  ridgeDeck.position.set(146, 33.8, 169);
-  const ridgeSign = new THREE.Mesh(ridgeSignGeo, ridgeSignMat);
-  ridgeSign.position.set(148.5, 37.8, 173.5);
-  ridgeSign.rotation.y = Math.PI * 0.72;
-  trackAndForestGroup.add(ridgeDeck, ridgeSign);
-
-  // Sculpted Glowing Snow Slide Chute
-  const slideLeftPts: THREE.Vector3[] = [];
-  const slideRightPts: THREE.Vector3[] = [];
-  const slideBedPts: THREE.Vector3[] = [];
-  const slideSamples = 64;
-  for (let i = 0; i <= slideSamples; i++) {
-    const u = i / slideSamples;
-    const p = slideCurve.getPointAt(u);
-    const t = slideCurve.getTangentAt(u).normalize();
-    const side = new THREE.Vector3().crossVectors(t, _tmpUp).normalize();
-    slideBedPts.push(p.clone());
-    slideLeftPts.push(p.clone().addScaledVector(side, 1.65).add(new THREE.Vector3(0, 0.42, 0)));
-    slideRightPts.push(p.clone().addScaledVector(side, -1.65).add(new THREE.Vector3(0, 0.42, 0)));
-  }
-  const slideBedGeo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(slideBedPts), 72, 1.68, 8, false);
-  slideBedGeo.scale(1, 0.24, 1);
-  const slideRailLGeo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(slideLeftPts), 72, 0.14, 6, false);
-  const slideRailRGeo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(slideRightPts), 72, 0.14, 6, false);
-  const slideBedMat = new THREE.MeshStandardMaterial({
-    color: 0xe0f2fe,
-    emissive: 0x0c4a6e,
-    emissiveIntensity: 0.35,
-    roughness: 0.22,
-    metalness: 0.12,
+  const stPostGeo = new THREE.CylinderGeometry(0.14, 0.18, 4.6, 10);
+  const stPostMat = new THREE.MeshStandardMaterial({
+    color: 0xfbbf24,
+    metalness: 0.72,
+    roughness: 0.28,
   });
-  const slideRailMat = new THREE.MeshStandardMaterial({
-    color: 0x7dd3fc,
-    emissive: 0x38bdf8,
-    emissiveIntensity: 1.25,
-    roughness: 0.2,
-  });
-  geometries.push(slideBedGeo, slideRailLGeo, slideRailRGeo);
-  materials.push(slideBedMat, slideRailMat);
-
-  trackAndForestGroup.add(
-    new THREE.Mesh(slideBedGeo, slideBedMat),
-    new THREE.Mesh(slideRailLGeo, slideRailMat),
-    new THREE.Mesh(slideRailRGeo, slideRailMat),
+  const stSignGeo = new THREE.BoxGeometry(4.4, 1.15, 0.24);
+  const stBannerTex = createBannerTexture(
+    'MOVIE HALL STOP',
+    'DIRECT NORTH POLE EXPRESS ARRIVAL',
+    '#fbbf24',
   );
+  const stSignMat = new THREE.MeshBasicMaterial({ map: stBannerTex });
+  disposableTextures.push(stBannerTex);
 
-  // Glowing Snow Slide Guide Rings (InstancedMesh)
-  const slideArchCount = 12;
-  const slideArchGeo = new THREE.TorusGeometry(1.78, 0.08, 6, 18, Math.PI);
-  const slideArchMat = new THREE.MeshStandardMaterial({
-    color: 0xfef08a,
-    emissive: 0xfbbf24,
-    emissiveIntensity: 1.4,
-  });
-  geometries.push(slideArchGeo);
-  materials.push(slideArchMat);
-  const slideArchInst = new THREE.InstancedMesh(slideArchGeo, slideArchMat, slideArchCount);
-  for (let i = 0; i < slideArchCount; i++) {
-    const u = 0.06 + (i / (slideArchCount - 1)) * 0.88;
-    slideCurve.getPointAt(u, _tmpVecA);
-    slideCurve.getTangentAt(u, _tmpTan).normalize();
-    dummy.position.set(_tmpVecA.x, _tmpVecA.y + 0.3, _tmpVecA.z);
-    dummy.lookAt(_tmpVecA.x + _tmpTan.x, _tmpVecA.y + _tmpTan.y + 0.3, _tmpVecA.z + _tmpTan.z);
-    dummy.updateMatrix();
-    slideArchInst.setMatrixAt(i, dummy.matrix);
-  }
-  slideArchInst.instanceMatrix.needsUpdate = true;
-  slideArchInst.computeBoundingSphere();
-  trackAndForestGroup.add(slideArchInst);
+  const bumperTimberGeo = new THREE.BoxGeometry(2.3, 0.72, 0.55);
+  const bumperPlateGeo = new THREE.BoxGeometry(1.9, 0.36, 0.16);
+  const bumperMat = new THREE.MeshStandardMaterial({ color: 0x7f1d1d, roughness: 0.65 });
+  geometries.push(stPostGeo, stSignGeo, bumperTimberGeo, bumperPlateGeo);
+  materials.push(stPostMat, stSignMat, bumperMat);
+
+  const stPostL = new THREE.Mesh(stPostGeo, stPostMat);
+  stPostL.position.set(-2.05, 2.3, 0);
+  const stPostR = new THREE.Mesh(stPostGeo, stPostMat);
+  stPostR.position.set(2.05, 2.3, 0);
+  const stSign = new THREE.Mesh(stSignGeo, stSignMat);
+  stSign.position.set(0, 4.35, 0);
+  stationArchGroup.add(stPostL, stPostR, stSign);
+
+  const trackBumper = new THREE.Mesh(bumperTimberGeo, bumperMat);
+  trackBumper.position.set(MOVIE_HALL_TRAIN_TRACK_X, 0.42, MOVIE_HALL_TRACK_END_Z);
+  const trackBumperGold = new THREE.Mesh(bumperPlateGeo, stPostMat);
+  trackBumperGold.position.set(MOVIE_HALL_TRAIN_TRACK_X, 0.45, MOVIE_HALL_TRACK_END_Z + 0.3);
+  trackAndForestGroup.add(trackBumper, trackBumperGold);
 
   // =========================================================================
   // 4. Grand North Pole Express Train (Locomotive + VIP Coach)
@@ -1167,463 +1129,8 @@ export function buildNorthPoleTrainPalace(
   steamPoints.frustumCulled = false;
   rootGroup.add(steamPoints);
 
-  // Wind speed streaks during Snow Slide
-  const windCount = 54;
-  const windPos = new Float32Array(windCount * 3);
-  const windGeo = new THREE.BufferGeometry();
-  windGeo.setAttribute('position', new THREE.BufferAttribute(windPos, 3));
-  const windMat = new THREE.PointsMaterial({
-    size: 0.42,
-    map: textures.snowflakeSprite,
-    color: 0xe0f2fe,
-    transparent: true,
-    opacity: 0.8,
-    depthWrite: false,
-    blending: THREE.AdditiveBlending,
-  });
-  geometries.push(windGeo);
-  materials.push(windMat);
-  const windPoints = new THREE.Points(windGeo, windMat);
-  windPoints.visible = false;
-  windPoints.frustumCulled = false;
-  rootGroup.add(windPoints);
-
   // =========================================================================
-  // 5. Mountain-Ringed Santa's Christmas Party Palace Valley
-  // =========================================================================
-  // Valley snow ground disc
-  const valleyGroundGeo = new THREE.CircleGeometry(94, 48);
-  valleyGroundGeo.rotateX(-Math.PI * 0.5);
-  const valleyGroundMat = new THREE.MeshStandardMaterial({
-    map: textures.snowAlbedo,
-    bumpMap: textures.snowAlbedo,
-    bumpScale: 0.04,
-    roughness: 0.82,
-    color: 0xdbeafe,
-  });
-  geometries.push(valleyGroundGeo);
-  materials.push(valleyGroundMat);
-  const valleyGround = new THREE.Mesh(valleyGroundGeo, valleyGroundMat);
-  valleyGround.position.set(PALACE_CENTER_X, -0.02, PALACE_CENTER_Z - 6);
-  valleyPalaceGroup.add(valleyGround);
-
-  // Courtyard glowing walk path from slide landing (z=206) -> Palace Front (z=227) -> Exit (z=260)
-  const walkwayGeo = new THREE.PlaneGeometry(7.2, 56);
-  walkwayGeo.rotateX(-Math.PI * 0.5);
-  const walkwayMat = new THREE.MeshStandardMaterial({
-    color: 0x7f1d1d,
-    emissive: 0x450a0a,
-    emissiveIntensity: 0.45,
-    roughness: 0.65,
-  });
-  geometries.push(walkwayGeo);
-  materials.push(walkwayMat);
-  const walkway = new THREE.Mesh(walkwayGeo, walkwayMat);
-  walkway.position.set(PALACE_CENTER_X, 0.04, 234);
-  valleyPalaceGroup.add(walkway);
-
-  // 28 Towering Snow-Capped Mountain Peaks ringing the valley (InstancedMesh)
-  const mountainCount = 28;
-  const mtnRockGeo = new THREE.ConeGeometry(18, 48, 7);
-  const mtnCapGeo = new THREE.ConeGeometry(8.8, 22, 7);
-  const mtnRockMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.92, flatShading: true });
-  const mtnCapMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.72, flatShading: true });
-  geometries.push(mtnRockGeo, mtnCapGeo);
-  materials.push(mtnRockMat, mtnCapMat);
-
-  const mtnRockInst = new THREE.InstancedMesh(mtnRockGeo, mtnRockMat, mountainCount);
-  const mtnCapInst = new THREE.InstancedMesh(mtnCapGeo, mtnCapMat, mountainCount);
-  for (let i = 0; i < mountainCount; i++) {
-    const ang = (i / mountainCount) * Math.PI * 2;
-    const rad = 58 + (i % 4) * 8.5;
-    let mx = PALACE_CENTER_X + Math.cos(ang) * rad;
-    let mz = PALACE_CENTER_Z + Math.sin(ang) * rad;
-    // Leave an opening on the NW side for the incoming snow slide chute
-    if (mx < PALACE_CENTER_X - 8 && mz < PALACE_CENTER_Z - 26) {
-      rad > 62 ? (mx -= 14) : (mz -= 14);
-    }
-    const hScale = 0.8 + ((i * 13) % 10) * 0.085;
-    const wScale = 0.9 + (i % 3) * 0.25;
-
-    dummy.rotation.set(0, i * 0.55, 0);
-    dummy.scale.set(wScale, hScale, wScale);
-    dummy.position.set(mx, 21 * hScale, mz);
-    dummy.updateMatrix();
-    mtnRockInst.setMatrixAt(i, dummy.matrix);
-
-    dummy.position.set(mx, 36.2 * hScale, mz);
-    dummy.updateMatrix();
-    mtnCapInst.setMatrixAt(i, dummy.matrix);
-  }
-  [mtnRockInst, mtnCapInst].forEach((inst) => {
-    inst.instanceMatrix.needsUpdate = true;
-    inst.computeBoundingSphere();
-    valleyPalaceGroup.add(inst);
-  });
-
-  // =========================================================================
-  // 6. Santa's Grand Christmas Party Palace (Open Front & Rear Exit Archways)
-  // =========================================================================
-  const palaceGroup = new THREE.Group();
-  palaceGroup.position.set(PALACE_CENTER_X, 0, PALACE_CENTER_Z);
-  valleyPalaceGroup.add(palaceGroup);
-
-  const palaceWallMat = new THREE.MeshStandardMaterial({ color: 0x991b1b, roughness: 0.45, metalness: 0.15 });
-  const palaceTrimMat = new THREE.MeshStandardMaterial({
-    color: 0xfbbf24,
-    emissive: 0x92400e,
-    emissiveIntensity: 0.35,
-    metalness: 0.7,
-    roughness: 0.28,
-  });
-  const palaceFloorMat = new THREE.MeshStandardMaterial({
-    color: 0x1e293b,
-    roughness: 0.25,
-    metalness: 0.35,
-  });
-  const stainedWindowMat = new THREE.MeshStandardMaterial({
-    color: 0xfef08a,
-    emissive: 0xf59e0b,
-    emissiveIntensity: 1.4,
-    roughness: 0.15,
-  });
-
-  // Floor slab (24m x 26m)
-  const pFloorGeo = new THREE.BoxGeometry(24, 0.18, 26);
-  const pSideWallGeo = new THREE.BoxGeometry(0.9, 10.2, 26);
-  const pFrontSegmentGeo = new THREE.BoxGeometry(8.8, 10.2, 1.0);
-  const pArchHeaderGeo = new THREE.BoxGeometry(6.6, 3.6, 1.2);
-  const pColumnGeo = new THREE.CylinderGeometry(0.55, 0.65, 10.6, 12);
-  const pDomeGeo = new THREE.SphereGeometry(12.2, 24, 14, 0, Math.PI * 2, 0, Math.PI * 0.46);
-  const pWinGeo = new THREE.BoxGeometry(0.3, 5.2, 2.8);
-  const pSpireGeo = new THREE.ConeGeometry(1.1, 4.5, 10);
-
-  geometries.push(
-    pFloorGeo,
-    pSideWallGeo,
-    pFrontSegmentGeo,
-    pArchHeaderGeo,
-    pColumnGeo,
-    pDomeGeo,
-    pWinGeo,
-    pSpireGeo,
-  );
-  materials.push(palaceWallMat, palaceTrimMat, palaceFloorMat, stainedWindowMat);
-
-  const pFloor = new THREE.Mesh(pFloorGeo, palaceFloorMat);
-  pFloor.position.set(0, 0.08, 0);
-  palaceGroup.add(pFloor);
-
-  // Side walls (x = -12, +12) with 3 glowing stained glass windows each
-  [-12, 12].forEach((wx) => {
-    const wall = new THREE.Mesh(pSideWallGeo, palaceWallMat);
-    wall.position.set(wx, 5.1, 0);
-    palaceGroup.add(wall);
-    [-7.5, 0, 7.5].forEach((wz) => {
-      const win = new THREE.Mesh(pWinGeo, stainedWindowMat);
-      win.position.set(wx + (wx > 0 ? -0.42 : 0.42), 5.0, wz);
-      palaceGroup.add(win);
-    });
-  });
-
-  // Front (z = -13) & Rear Exit (z = +13) walls with wide open 6.4m center archways
-  [-13, 13].forEach((wz) => {
-    const leftSeg = new THREE.Mesh(pFrontSegmentGeo, palaceWallMat);
-    leftSeg.position.set(-7.6, 5.1, wz);
-    const rightSeg = new THREE.Mesh(pFrontSegmentGeo, palaceWallMat);
-    rightSeg.position.set(7.6, 5.1, wz);
-    const header = new THREE.Mesh(pArchHeaderGeo, palaceTrimMat);
-    header.position.set(0, 8.4, wz);
-    const colL = new THREE.Mesh(pColumnGeo, palaceTrimMat);
-    colL.position.set(-3.4, 5.3, wz);
-    const colR = new THREE.Mesh(pColumnGeo, palaceTrimMat);
-    colR.position.set(3.4, 5.3, wz);
-    palaceGroup.add(leftSeg, rightSeg, header, colL, colR);
-  });
-
-  // Front & Exit Archway overhead banners
-  const entryBannerGeo = new THREE.BoxGeometry(6.8, 1.5, 0.28);
-  const entryTex = createBannerTexture("SANTA'S PARTY PALACE", 'WELCOME INSIDE TO CELEBRATE', '#fbbf24');
-  const entryBannerMat = new THREE.MeshBasicMaterial({ map: entryTex });
-  const exitTex = createBannerTexture('PALACE EXIT', 'STEP THROUGH TO FINISH & EXIT', '#34d399');
-  const exitBannerMat = new THREE.MeshBasicMaterial({ map: exitTex });
-  disposableTextures.push(entryTex, exitTex);
-  geometries.push(entryBannerGeo);
-  materials.push(entryBannerMat, exitBannerMat);
-
-  const frontBanner = new THREE.Mesh(entryBannerGeo, entryBannerMat);
-  frontBanner.rotation.y = Math.PI;
-  frontBanner.position.set(0, 8.2, -13.7);
-  const rearBanner = new THREE.Mesh(entryBannerGeo, exitBannerMat);
-  rearBanner.rotation.y = Math.PI;
-  rearBanner.position.set(0, 8.2, 12.3);
-  palaceGroup.add(frontBanner, rearBanner);
-
-  // Grand Vaulted Dome Roof (DoubleSide so interior looking up shows twinkling festive ceiling)
-  const domeMat = new THREE.MeshStandardMaterial({
-    color: 0x0f172a,
-    emissive: 0x1e3a8a,
-    emissiveIntensity: 0.45,
-    roughness: 0.4,
-    side: THREE.DoubleSide,
-  });
-  materials.push(domeMat);
-  const dome = new THREE.Mesh(pDomeGeo, domeMat);
-  dome.position.set(0, 9.8, 0);
-  const spire = new THREE.Mesh(pSpireGeo, palaceTrimMat);
-  spire.position.set(0, 21.8, 0);
-  palaceGroup.add(dome, spire);
-
-  // Warm Palace Party Lighting (2 pooled lights only for crisp 60 FPS)
-  const palaceCenterLight = new THREE.PointLight(0xfbbf24, 38, 38, 1.4);
-  palaceCenterLight.position.set(0, 8.5, 0);
-  const courtyardWelcomeLight = new THREE.PointLight(0x7dd3fc, 22, 32, 1.4);
-  courtyardWelcomeLight.position.set(0, 5.5, -18.5);
-  palaceGroup.add(palaceCenterLight, courtyardWelcomeLight);
-
-  // =========================================================================
-  // 7. Giant Palace Christmas Tree + Instanced Twinkling Ornaments
-  // =========================================================================
-  const pTreeGroup = new THREE.Group();
-  palaceGroup.add(pTreeGroup);
-
-  const ptTrunkGeo = new THREE.CylinderGeometry(0.45, 0.7, 2.2, 10);
-  const ptTier1Geo = new THREE.ConeGeometry(4.2, 3.8, 12);
-  const ptTier2Geo = new THREE.ConeGeometry(3.3, 3.3, 12);
-  const ptTier3Geo = new THREE.ConeGeometry(2.35, 2.9, 12);
-  const ptTier4Geo = new THREE.ConeGeometry(1.45, 2.3, 12);
-  const ptStarGeo = new THREE.OctahedronGeometry(0.75, 0);
-  const ptStarMat = new THREE.MeshStandardMaterial({
-    color: 0xfef08a,
-    emissive: 0xfbbf24,
-    emissiveIntensity: 2.2,
-    roughness: 0.15,
-  });
-  geometries.push(ptTrunkGeo, ptTier1Geo, ptTier2Geo, ptTier3Geo, ptTier4Geo, ptStarGeo);
-  materials.push(ptStarMat);
-
-  const ptTrunk = new THREE.Mesh(ptTrunkGeo, fTrunkMat);
-  ptTrunk.position.y = 1.1;
-  const pt1 = new THREE.Mesh(ptTier1Geo, fLeafMat);
-  pt1.position.y = 3.2;
-  const pt2 = new THREE.Mesh(ptTier2Geo, fLeafMat);
-  pt2.position.y = 5.4;
-  const pt3 = new THREE.Mesh(ptTier3Geo, fLeafMat);
-  pt3.position.y = 7.3;
-  const pt4 = new THREE.Mesh(ptTier4Geo, fLeafMat);
-  pt4.position.y = 9.0;
-  const ptTopStar = new THREE.Mesh(ptStarGeo, ptStarMat);
-  ptTopStar.position.y = 10.65;
-  pTreeGroup.add(ptTrunk, pt1, pt2, pt3, pt4, ptTopStar);
-
-  // 110 Instanced Ornaments / Fairy Bulbs on the Giant Palace Tree
-  const bulbCount = 110;
-  const pBulbGeo = new THREE.SphereGeometry(0.14, 8, 6);
-  const pBulbMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
-  geometries.push(pBulbGeo);
-  materials.push(pBulbMat);
-  const pBulbInst = new THREE.InstancedMesh(pBulbGeo, pBulbMat, bulbCount);
-  const bulbPalette = [0xff5a5f, 0xfbbf24, 0x34d399, 0x7dd3fc, 0xfde047, 0xc4b5fd];
-  const bulbBaseColors: THREE.Color[] = [];
-  for (let i = 0; i < bulbCount; i++) {
-    const frac = i / bulbCount;
-    const h = 2.0 + frac * 7.8;
-    const maxR = THREE.MathUtils.lerp(4.0, 0.75, frac);
-    const angle = i * 2.39996;
-    dummy.position.set(Math.cos(angle) * maxR, h, Math.sin(angle) * maxR);
-    dummy.scale.setScalar(0.85 + (i % 3) * 0.25);
-    dummy.rotation.set(0, 0, 0);
-    dummy.updateMatrix();
-    pBulbInst.setMatrixAt(i, dummy.matrix);
-    const col = new THREE.Color(bulbPalette[i % bulbPalette.length]);
-    bulbBaseColors.push(col);
-    pBulbInst.setColorAt(i, col);
-  }
-  pBulbInst.instanceMatrix.needsUpdate = true;
-  if (pBulbInst.instanceColor) pBulbInst.instanceColor.needsUpdate = true;
-  pTreeGroup.add(pBulbInst);
-
-  // =========================================================================
-  // 8. Piles of Colorful Wrapped Gifts (InstancedMesh)
-  // =========================================================================
-  const giftBoxCount = 72;
-  const giftCubeGeo = new THREE.BoxGeometry(0.95, 0.78, 0.95);
-  const giftRibGeo = new THREE.BoxGeometry(1.0, 0.82, 0.18);
-  const giftCubeMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.42 });
-  geometries.push(giftCubeGeo, giftRibGeo);
-  materials.push(giftCubeMat);
-  const giftCubeInst = new THREE.InstancedMesh(giftCubeGeo, giftCubeMat, giftBoxCount);
-  const giftRibInst = new THREE.InstancedMesh(giftRibGeo, goldTrimMat, giftBoxCount);
-  const giftPalette = [0xef4444, 0x10b981, 0x38bdf8, 0xf59e0b, 0xa855f7, 0xec4899];
-
-  for (let i = 0; i < giftBoxCount; i++) {
-    let gx = 0;
-    let gy = 0.45;
-    let gz = 0;
-    if (i < 38) {
-      // Pile around the Giant Palace Tree
-      const ring = i < 22 ? 4.4 : 3.2;
-      const ang = (i / 22) * Math.PI * 2 + (i % 3) * 0.25;
-      gx = Math.cos(ang) * ring;
-      gz = Math.sin(ang) * ring;
-      gy = i >= 22 ? 1.15 : 0.48;
-    } else if (i < 58) {
-      // Gift Piles along Palace Interior Alcoves (East & West sides)
-      const side = i % 2 === 0 ? -9.4 : 9.4;
-      const row = Math.floor((i - 38) / 2);
-      gx = side + ((i % 3) - 1) * 0.85;
-      gz = -8 + (row % 5) * 4.0;
-      gy = row >= 5 ? 1.18 : 0.48;
-    } else {
-      // Courtyard welcome gift stacks flanking the entrance archway
-      const side = i % 2 === 0 ? -5.2 : 5.2;
-      const idx = i - 58;
-      gx = side + (idx % 3) * 0.9 - 0.9;
-      gz = -16.5 - Math.floor(idx / 3) * 1.1;
-      gy = idx >= 9 ? 1.15 : 0.48;
-    }
-    const sc = 0.72 + (i % 4) * 0.16;
-    dummy.position.set(gx, gy, gz);
-    dummy.rotation.set(0, i * 0.6, 0);
-    dummy.scale.set(sc, sc, sc);
-    dummy.updateMatrix();
-    giftCubeInst.setMatrixAt(i, dummy.matrix);
-    giftRibInst.setMatrixAt(i, dummy.matrix);
-    _tmpColor.setHex(giftPalette[i % giftPalette.length]);
-    giftCubeInst.setColorAt(i, _tmpColor);
-  }
-  [giftCubeInst, giftRibInst].forEach((inst) => {
-    inst.instanceMatrix.needsUpdate = true;
-    if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
-    inst.computeBoundingSphere();
-    palaceGroup.add(inst);
-  });
-
-  // =========================================================================
-  // 9. Animated Festive Elves (Shared Geometry & Zero-GC Dance Animation)
-  // =========================================================================
-  const elfBodyGeo = new THREE.CylinderGeometry(0.24, 0.34, 0.78, 10);
-  const elfHeadGeo = new THREE.SphereGeometry(0.22, 10, 8);
-  const elfHatGeo = new THREE.ConeGeometry(0.24, 0.56, 10);
-  const elfPomGeo = new THREE.SphereGeometry(0.07, 8, 6);
-  const elfArmGeo = new THREE.CylinderGeometry(0.065, 0.065, 0.48, 8);
-  const elfLegGeo = new THREE.CylinderGeometry(0.08, 0.08, 0.42, 8);
-
-  const elfGreenMat = new THREE.MeshStandardMaterial({ color: 0x059669, roughness: 0.55 });
-  const elfRedMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.55 });
-  const elfSkinMat = new THREE.MeshStandardMaterial({ color: 0xfde6d2, roughness: 0.65 });
-  const elfWhiteMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.6 });
-  geometries.push(elfBodyGeo, elfHeadGeo, elfHatGeo, elfPomGeo, elfArmGeo, elfLegGeo);
-  materials.push(elfGreenMat, elfRedMat, elfSkinMat, elfWhiteMat);
-
-  interface AnimatedElf {
-    root: THREE.Group;
-    leftArm: THREE.Mesh;
-    rightArm: THREE.Mesh;
-    head: THREE.Group;
-    baseY: number;
-    phase: number;
-  }
-  const elves: AnimatedElf[] = [];
-  const elfSpots: Array<{ x: number; z: number; rotY: number; red: boolean }> = [
-    { x: -3.2, z: -15.5, rotY: Math.PI * 0.85, red: false },
-    { x: 3.2, z: -15.5, rotY: -Math.PI * 0.85, red: true },
-    { x: -5.4, z: -4.2, rotY: Math.PI * 0.35, red: true },
-    { x: 5.4, z: -4.2, rotY: -Math.PI * 0.35, red: false },
-    { x: -6.2, z: 3.5, rotY: Math.PI * 0.5, red: false },
-    { x: 6.2, z: 3.5, rotY: -Math.PI * 0.5, red: true },
-    { x: -3.6, z: 10.5, rotY: Math.PI * 0.75, red: true },
-    { x: 3.6, z: 10.5, rotY: -Math.PI * 0.75, red: false },
-  ];
-
-  elfSpots.forEach((sp, idx) => {
-    const eRoot = new THREE.Group();
-    eRoot.position.set(sp.x, 0.16, sp.z);
-    eRoot.rotation.y = sp.rotY;
-
-    const suitMat = sp.red ? elfRedMat : elfGreenMat;
-    const trimSuitMat = sp.red ? elfGreenMat : elfRedMat;
-
-    const legL = new THREE.Mesh(elfLegGeo, chassisMat);
-    legL.position.set(-0.12, 0.21, 0);
-    const legR = new THREE.Mesh(elfLegGeo, chassisMat);
-    legR.position.set(0.12, 0.21, 0);
-
-    const torso = new THREE.Mesh(elfBodyGeo, suitMat);
-    torso.position.y = 0.76;
-
-    const headGroup = new THREE.Group();
-    headGroup.position.y = 1.32;
-    const headMesh = new THREE.Mesh(elfHeadGeo, elfSkinMat);
-    const hatMesh = new THREE.Mesh(elfHatGeo, trimSuitMat);
-    hatMesh.position.y = 0.34;
-    const pomMesh = new THREE.Mesh(elfPomGeo, elfWhiteMat);
-    pomMesh.position.y = 0.64;
-    headGroup.add(headMesh, hatMesh, pomMesh);
-
-    const armL = new THREE.Mesh(elfArmGeo, trimSuitMat);
-    armL.position.set(-0.34, 0.96, 0);
-    const armR = new THREE.Mesh(elfArmGeo, trimSuitMat);
-    armR.position.set(0.34, 0.96, 0);
-
-    eRoot.add(legL, legR, torso, headGroup, armL, armR);
-    palaceGroup.add(eRoot);
-    elves.push({
-      root: eRoot,
-      leftArm: armL,
-      rightArm: armR,
-      head: headGroup,
-      baseY: 0.16,
-      phase: idx * 0.95,
-    });
-  });
-
-  // =========================================================================
-  // 10. Glowing Palace Exit Archway Portal (z = PALACE_EXIT_Z = 258.5)
-  // =========================================================================
-  const exitPortalGroup = new THREE.Group();
-  exitPortalGroup.position.set(PALACE_EXIT_X, 0, PALACE_EXIT_Z);
-  valleyPalaceGroup.add(exitPortalGroup);
-
-  const exitRingGeo = new THREE.TorusGeometry(2.15, 0.16, 10, 28);
-  const exitRingMat = new THREE.MeshStandardMaterial({
-    color: 0x34d399,
-    emissive: 0x10b981,
-    emissiveIntensity: 1.65,
-    roughness: 0.2,
-  });
-  const exitFloorDiscGeo = new THREE.CircleGeometry(2.4, 24);
-  exitFloorDiscGeo.rotateX(-Math.PI * 0.5);
-  const exitFloorDiscMat = new THREE.MeshBasicMaterial({
-    color: 0x34d399,
-    transparent: true,
-    opacity: 0.34,
-  });
-  const exitSignGeo = new THREE.BoxGeometry(3.4, 1.05, 0.18);
-  const exitBtnTex = createBannerTexture('EXIT PALACE', 'TAP OR WALK HERE TO FINISH', '#34d399');
-  const exitBtnMat = new THREE.MeshBasicMaterial({ map: exitBtnTex });
-  disposableTextures.push(exitBtnTex);
-  geometries.push(exitRingGeo, exitFloorDiscGeo, exitSignGeo);
-  materials.push(exitRingMat, exitFloorDiscMat, exitBtnMat);
-
-  const exitRingMesh = new THREE.Mesh(exitRingGeo, exitRingMat);
-  exitRingMesh.position.y = 2.4;
-  const exitDiscMesh = new THREE.Mesh(exitFloorDiscGeo, exitFloorDiscMat);
-  exitDiscMesh.position.y = 0.07;
-  const exitSignMesh = new THREE.Mesh(exitSignGeo, exitBtnMat);
-  exitSignMesh.rotation.y = Math.PI;
-  exitSignMesh.position.set(0, 4.75, 0);
-
-  exitPortalGroup.add(exitRingMesh, exitDiscMesh, exitSignMesh);
-  exitPortalGroup.traverse((child) => {
-    if ((child as THREE.Mesh).isMesh) {
-      child.userData = { interactiveType: 'palace-exit' };
-      interactiveObjects.push(child);
-    }
-  });
-
-  // =========================================================================
-  // 11. State Machine & Animation Update Loop
+  // 5. State Machine & Animation Update Loop (Direct to Movie Hall)
   // =========================================================================
   let stage: TrainPalaceStage = 'inactive';
   let stageProgress = 0; // 0..1 progress for timed animations
@@ -1657,8 +1164,6 @@ export function buildNorthPoleTrainPalace(
     totalTrainDist = 0;
     rootGroup.visible = true;
     trackAndForestGroup.visible = true;
-    valleyPalaceGroup.visible = true;
-    windPoints.visible = false;
     arrivalCurve.getPointAt(0, currentTrainPos);
     arrivalCurve.getTangentAt(0, _tmpTan);
     currentTrainLook.copy(currentTrainPos).add(_tmpTan);
@@ -1675,8 +1180,6 @@ export function buildNorthPoleTrainPalace(
     coachGroup.rotation.z = 0;
     rootGroup.visible = true;
     trackAndForestGroup.visible = true;
-    valleyPalaceGroup.visible = true;
-    windPoints.visible = false;
     rideCurve.getPointAt(0, currentTrainPos);
     rideCurve.getTangentAt(0, _tmpTan).normalize();
     currentTrainLook.copy(currentTrainPos).add(_tmpTan);
@@ -1692,38 +1195,41 @@ export function buildNorthPoleTrainPalace(
     return true;
   }
 
-  function startSnowSlide(): boolean {
-    if (stage !== 'ridge_stop') return false;
-    stage = 'snow_slide';
-    stageProgress = 0;
+  function disembarkAtMovieHall(): boolean {
+    if (stage !== 'movie_hall_stop' && !(stage === 'train_ride' && stageProgress >= 0.85)) {
+      return false;
+    }
+    stage = 'movie_hall_docked';
+    stageProgress = 1;
+    coachGroup.position.y = COACH_BASE_Y;
+    coachGroup.rotation.z = 0;
     rootGroup.visible = true;
     trackAndForestGroup.visible = true;
-    valleyPalaceGroup.visible = true;
-    windPoints.visible = true;
-    // Seed wind streaks around start of slide
-    const wAttr = windGeo.attributes.position as THREE.BufferAttribute;
-    const wArr = wAttr.array as Float32Array;
-    slideCurve.getPointAt(0, _tmpVecA);
-    for (let i = 0; i < windCount; i++) {
-      wArr[i * 3] = _tmpVecA.x + (Math.random() - 0.5) * 6;
-      wArr[i * 3 + 1] = _tmpVecA.y + (Math.random() - 0.5) * 3;
-      wArr[i * 3 + 2] = _tmpVecA.z + (Math.random() - 0.5) * 6;
-    }
-    wAttr.needsUpdate = true;
+    rideCurve.getPointAt(1, currentTrainPos);
+    rideCurve.getTangentAt(1, _tmpTan).normalize();
+    currentTrainLook.copy(currentTrainPos).add(_tmpTan);
+    orientTrainAlong(currentTrainPos, currentTrainLook);
+    trainGroup.updateMatrixWorld(true);
     return true;
   }
 
-  function jumpToPalaceCourtyardAdmin() {
-    stage = 'palace_courtyard';
+  function jumpToMovieHallStopAdmin() {
+    stage = 'movie_hall_stop';
     stageProgress = 1;
+    coachGroup.position.y = COACH_BASE_Y;
+    coachGroup.rotation.z = 0;
     rootGroup.visible = true;
     trackAndForestGroup.visible = true;
-    valleyPalaceGroup.visible = true;
-    windPoints.visible = false;
     rideCurve.getPointAt(1, currentTrainPos);
-    rideCurve.getTangentAt(1, _tmpTan);
+    rideCurve.getTangentAt(1, _tmpTan).normalize();
     currentTrainLook.copy(currentTrainPos).add(_tmpTan);
     orientTrainAlong(currentTrainPos, currentTrainLook);
+    trainGroup.updateMatrixWorld(true);
+    currentCameraPos.set(0.44, 1.92, -0.18).applyMatrix4(coachGroup.matrixWorld);
+    _tmpLook.set(0, 3.6, CINEMA_THEATER_WORLD_Z + 5.2);
+    _tmpVecB.subVectors(_tmpLook, currentCameraPos).normalize();
+    currentForwardYawPitch.yaw = Math.atan2(-_tmpVecB.x, -_tmpVecB.z);
+    currentForwardYawPitch.pitch = 0.06;
   }
 
   function resetToInactive() {
@@ -1732,7 +1238,6 @@ export function buildNorthPoleTrainPalace(
     coachGroup.position.y = COACH_BASE_Y;
     coachGroup.rotation.z = 0;
     rootGroup.visible = false;
-    windPoints.visible = false;
   }
 
   function getCameraPos(out: THREE.Vector3) {
@@ -1748,76 +1253,14 @@ export function buildNorthPoleTrainPalace(
     out.copy(currentTrainPos);
   }
 
+  function getDisembarkDoorPos(out: THREE.Vector3) {
+    trainGroup.updateMatrixWorld(true);
+    out.set(1.25, 1.72, 0).applyMatrix4(coachGroup.matrixWorld);
+  }
+
   function isPlayerNearTrainBoard(pos: THREE.Vector3): boolean {
     if (stage !== 'train_waiting' && stage !== 'train_arriving') return false;
     return Math.hypot(pos.x - currentTrainPos.x, pos.z - currentTrainPos.z) <= 13.5;
-  }
-
-  function isPlayerNearPalaceExit(pos: THREE.Vector3): boolean {
-    if (stage !== 'palace_courtyard') return false;
-    return Math.hypot(pos.x - PALACE_EXIT_X, pos.z - PALACE_EXIT_Z) <= 5.5;
-  }
-
-  function isPlayerInPalaceHall(pos: THREE.Vector3): boolean {
-    if (stage !== 'palace_courtyard') return false;
-    return (
-      Math.abs(pos.x - PALACE_CENTER_X) <= 12.0 &&
-      pos.z >= PALACE_CENTER_Z - 13.0 &&
-      pos.z <= PALACE_CENTER_Z + 13.0
-    );
-  }
-
-  function groundHeightAtPalace(x: number, z: number): number {
-    if (
-      Math.abs(x - PALACE_CENTER_X) <= 12.2 &&
-      z >= PALACE_CENTER_Z - 13.2 &&
-      z <= PALACE_CENTER_Z + 13.2
-    ) {
-      return 0.16;
-    }
-    return 0.04;
-  }
-
-  function clampPalacePosition(pos: THREE.Vector3) {
-    // Keep within courtyard + palace hall + exit terrace footprint
-    pos.x = THREE.MathUtils.clamp(pos.x, PALACE_CENTER_X - 24, PALACE_CENTER_X + 24);
-    pos.z = THREE.MathUtils.clamp(pos.z, 198, 265);
-
-    const relX = pos.x - PALACE_CENTER_X;
-    const relZ = pos.z - PALACE_CENTER_Z;
-    const wallMargin = 0.75;
-
-    // Front wall collision at relZ = -13 (open doorway for |relX| < 2.65)
-    if (relZ > -13 - wallMargin && relZ < -13 + wallMargin && Math.abs(relX) >= 2.65) {
-      pos.z = relZ < -13 ? PALACE_CENTER_Z - 13 - wallMargin : PALACE_CENTER_Z - 13 + wallMargin;
-    }
-
-    // Rear exit wall collision at relZ = +13 (open doorway for |relX| < 2.65)
-    if (relZ > 13 - wallMargin && relZ < 13 + wallMargin && Math.abs(relX) >= 2.65) {
-      pos.z = relZ < 13 ? PALACE_CENTER_Z + 13 - wallMargin : PALACE_CENTER_Z + 13 + wallMargin;
-    }
-
-    // Side walls inside palace depth (relZ between -13.2 and +13.2)
-    if (relZ > -13.2 && relZ < 13.2) {
-      if (Math.abs(relX) > 11.2 && Math.abs(relX) < 12.9) {
-        pos.x = PALACE_CENTER_X + (relX >= 0 ? 11.2 : -11.2);
-      }
-    }
-
-    // Giant Palace Tree & Gift Ring collider at center (205, 240)
-    const treeDx = pos.x - PALACE_CENTER_X;
-    const treeDz = pos.z - PALACE_CENTER_Z;
-    const treeDistSq = treeDx * treeDx + treeDz * treeDz;
-    const minTreeR = 3.9;
-    if (treeDistSq < minTreeR * minTreeR) {
-      const d = Math.max(0.01, Math.sqrt(treeDistSq));
-      pos.x = PALACE_CENTER_X + (treeDx / d) * minTreeR;
-      pos.z = PALACE_CENTER_Z + (treeDz / d) * minTreeR;
-    }
-  }
-
-  function getCourtyardSpawnPos(out: THREE.Vector3) {
-    out.set(PALACE_CENTER_X, 1.72, 206.5);
   }
 
   function setVisitorName(name: string) {
@@ -1834,6 +1277,8 @@ export function buildNorthPoleTrainPalace(
     onStageChange?: (nextStage: TrainPalaceStage) => void,
     onWhistleCue?: () => void,
   ) {
+    void qualityTier;
+    void cameraPos;
     if (stage === 'inactive' || stage === 'ticket_choice') {
       rootGroup.visible = false;
       return;
@@ -1867,12 +1312,13 @@ export function buildNorthPoleTrainPalace(
       currentTrainLook.copy(currentTrainPos).add(_tmpTan);
       orientTrainAlong(currentTrainPos, currentTrainLook);
     } else if (stage === 'train_ride') {
-      const dur = 21.0;
+      const dur = 16.5;
       stageProgress = Math.min(1, stageProgress + dt / dur);
-      // Gentle ease-in and ease-out along the scenic forest cabin & mountain ascent
-      const sm = stageProgress < 0.5
-        ? 2 * stageProgress * stageProgress
-        : 1 - Math.pow(-2 * stageProgress + 2, 2) / 2;
+      // Smooth ease-in and ease-out straight to Movie Hall Station Platform
+      const sm =
+        stageProgress < 0.5
+          ? 2 * stageProgress * stageProgress
+          : 1 - Math.pow(-2 * stageProgress + 2, 2) / 2;
       rideCurve.getPointAt(sm, _tmpVecA);
       trainMovingSpeed = currentTrainPos.distanceTo(_tmpVecA) / Math.max(0.001, dt);
       currentTrainPos.copy(_tmpVecA);
@@ -1890,7 +1336,7 @@ export function buildNorthPoleTrainPalace(
       }
       trainGroup.updateMatrixWorld(true);
 
-      // Seat camera comfortably on the cozy left window bench at eye level aligned with framed windows
+      // Seat camera comfortably on the cozy left window bench aligned with Movie Hall platform
       currentCameraPos.set(0.44, 1.92, -0.18).applyMatrix4(coachGroup.matrixWorld);
 
       currentForwardYawPitch.yaw = Math.atan2(-_tmpTan.x, -_tmpTan.z);
@@ -1900,76 +1346,37 @@ export function buildNorthPoleTrainPalace(
         0.44,
       );
 
-      if (!midRideWhistleFired && stageProgress >= 0.48) {
+      if (!midRideWhistleFired && stageProgress >= 0.72) {
         midRideWhistleFired = true;
         onWhistleCue?.();
       }
       if (stageProgress >= 1) {
         coachGroup.position.y = COACH_BASE_Y;
         coachGroup.rotation.z = 0;
-        stage = 'ridge_stop';
-        onStageChange?.('ridge_stop');
+        stage = 'movie_hall_stop';
+        spawnSparkleBurst(
+          new THREE.Vector3(10.4, 1.5, CINEMA_THEATER_WORLD_Z + 12.2),
+          0xfbbf24,
+        );
+        onStageChange?.('movie_hall_stop');
       }
-    } else if (stage === 'ridge_stop') {
+    } else if (stage === 'movie_hall_stop' || stage === 'movie_hall_docked') {
       rideCurve.getPointAt(1, currentTrainPos);
       rideCurve.getTangentAt(1, _tmpTan).normalize();
       currentTrainLook.copy(currentTrainPos).add(_tmpTan);
       orientTrainAlong(currentTrainPos, currentTrainLook);
+      trainGroup.updateMatrixWorld(true);
 
-      // Camera looks slightly toward the valley & glowing slide chute below
-      currentCameraPos.set(146.5, 37.1, 170.0);
-      _tmpLook.set(PALACE_CENTER_X, 6.0, PALACE_CENTER_Z - 14);
+      // Look directly from left carriage window across platform at glowing Movie Hall entrance & 3-movie prism
+      currentCameraPos.set(0.44, 1.92, -0.18).applyMatrix4(coachGroup.matrixWorld);
+      _tmpLook.set(0, 3.6, CINEMA_THEATER_WORLD_Z + 5.2);
       _tmpVecB.subVectors(_tmpLook, currentCameraPos).normalize();
       currentForwardYawPitch.yaw = Math.atan2(-_tmpVecB.x, -_tmpVecB.z);
       currentForwardYawPitch.pitch = THREE.MathUtils.clamp(
         Math.atan2(_tmpVecB.y, Math.hypot(_tmpVecB.x, _tmpVecB.z)),
-        -0.65,
-        0.3,
+        -0.35,
+        0.35,
       );
-    } else if (stage === 'snow_slide') {
-      const dur = 10.5;
-      stageProgress = Math.min(1, stageProgress + dt / dur);
-      // Fast exciting middle glide, smooth cushion landing at the courtyard
-      const eased = stageProgress < 0.78
-        ? (stageProgress / 0.78) * 0.84
-        : 0.84 + Math.sin(((stageProgress - 0.78) / 0.22) * (Math.PI * 0.5)) * 0.16;
-
-      slideCurve.getPointAt(THREE.MathUtils.clamp(eased, 0, 1), _tmpVecA);
-      slideCurve.getTangentAt(THREE.MathUtils.clamp(eased, 0, 1), _tmpTan).normalize();
-      currentCameraPos.copy(_tmpVecA);
-      currentCameraPos.y += 1.55;
-
-      currentForwardYawPitch.yaw = Math.atan2(-_tmpTan.x, -_tmpTan.z);
-      currentForwardYawPitch.pitch = THREE.MathUtils.clamp(
-        Math.atan2(_tmpTan.y, Math.hypot(_tmpTan.x, _tmpTan.z)) - 0.03,
-        -0.55,
-        0.25,
-      );
-
-      // Animate rushing wind streak particles ahead of camera
-      const wAttr = windGeo.attributes.position as THREE.BufferAttribute;
-      const wArr = wAttr.array as Float32Array;
-      for (let i = 0; i < windCount; i++) {
-        wArr[i * 3] -= _tmpTan.x * 24 * dt;
-        wArr[i * 3 + 1] -= _tmpTan.y * 24 * dt;
-        wArr[i * 3 + 2] -= _tmpTan.z * 24 * dt;
-        const dx = wArr[i * 3] - currentCameraPos.x;
-        const dy = wArr[i * 3 + 1] - currentCameraPos.y;
-        const dz = wArr[i * 3 + 2] - currentCameraPos.z;
-        if (dx * dx + dy * dy + dz * dz > 160) {
-          wArr[i * 3] = currentCameraPos.x + _tmpTan.x * (6 + Math.random() * 6) + (Math.random() - 0.5) * 5;
-          wArr[i * 3 + 1] = currentCameraPos.y + _tmpTan.y * 5 + (Math.random() - 0.5) * 3;
-          wArr[i * 3 + 2] = currentCameraPos.z + _tmpTan.z * (6 + Math.random() * 6) + (Math.random() - 0.5) * 5;
-        }
-      }
-      wAttr.needsUpdate = true;
-
-      if (stageProgress >= 1) {
-        stage = 'palace_courtyard';
-        windPoints.visible = false;
-        spawnSparkleBurst(new THREE.Vector3(PALACE_CENTER_X, 2.2, 212), 0xfbbf24);
-        onStageChange?.('palace_courtyard');
-      }
     }
 
     // Rotate train wheels & chug rhythm + chimney steam puffs
@@ -1986,9 +1393,13 @@ export function buildNorthPoleTrainPalace(
       }
     }
 
-    // Warm interior carriage lantern glow during arrival, waiting & train ride
+    // Warm interior carriage lantern glow while active
     const wantCoachLight =
-      stage === 'train_arriving' || stage === 'train_waiting' || stage === 'train_ride';
+      stage === 'train_arriving' ||
+      stage === 'train_waiting' ||
+      stage === 'train_ride' ||
+      stage === 'movie_hall_stop' ||
+      stage === 'movie_hall_docked';
     coachInteriorLight.intensity = THREE.MathUtils.damp(
       coachInteriorLight.intensity,
       wantCoachLight ? 14.5 : 0,
@@ -2003,7 +1414,7 @@ export function buildNorthPoleTrainPalace(
       (stage === 'train_arriving' ||
         stage === 'train_waiting' ||
         stage === 'train_ride' ||
-        stage === 'ridge_stop');
+        stage === 'movie_hall_stop');
     cabinSmokePoints.visible = showCabinSmoke;
     if (showCabinSmoke) {
       const cAttr = cabinSmokeGeo.attributes.position as THREE.BufferAttribute;
@@ -2022,8 +1433,8 @@ export function buildNorthPoleTrainPalace(
       cAttr.needsUpdate = true;
     }
 
-    // Animate chimney steam plume when train is visible
-    const activeSteam = !reducedMotion && (stage === 'train_arriving' || stage === 'train_waiting' || stage === 'train_ride');
+    // Animate chimney steam plume whenever train is visible
+    const activeSteam = !reducedMotion && wantCoachLight;
     steamPoints.visible = activeSteam;
     if (activeSteam) {
       trainGroup.getWorldDirection(_tmpTan);
@@ -2050,33 +1461,6 @@ export function buildNorthPoleTrainPalace(
       sAttr.needsUpdate = true;
     }
 
-    // Animate Palace Giant Tree bulbs, Star topper, Elves, and Exit Ring when near/inside valley
-    const nearValley = cameraPos.z > 135 || stage === 'snow_slide' || stage === 'palace_courtyard' || stage === 'ridge_stop';
-    if (nearValley && !reducedMotion) {
-      ptTopStar.rotation.y = elapsed * 1.4;
-      const twinkleStep = qualityTier === 'smooth' ? 2 : 1;
-      if (Math.floor(elapsed * 60) % twinkleStep === 0) {
-        for (let i = 0; i < bulbCount; i++) {
-          const pulse = 0.65 + 0.45 * Math.sin(elapsed * 3.8 + i * 0.75);
-          _tmpColor.copy(bulbBaseColors[i]).multiplyScalar(pulse);
-          pBulbInst.setColorAt(i, _tmpColor);
-        }
-        if (pBulbInst.instanceColor) pBulbInst.instanceColor.needsUpdate = true;
-      }
-
-      for (let i = 0; i < elves.length; i++) {
-        const elf = elves[i];
-        const t = elapsed * 4.2 + elf.phase;
-        elf.root.position.y = elf.baseY + Math.abs(Math.sin(t)) * 0.14;
-        elf.leftArm.rotation.z = -0.35 + Math.sin(t * 1.4) * 0.55;
-        elf.rightArm.rotation.z = 0.35 - Math.cos(t * 1.4) * 0.55;
-        elf.head.rotation.y = Math.sin(t * 0.5) * 0.28;
-      }
-
-      exitRingMesh.rotation.z = Math.sin(elapsed * 1.2) * 0.08;
-      exitRingMat.emissiveIntensity = 1.4 + Math.sin(elapsed * 3.2) * 0.35;
-    }
-
     // Keep unused references cleanly bound for visitor personalization
     void visitorDisplayName;
     void _tmpMat;
@@ -2084,6 +1468,7 @@ export function buildNorthPoleTrainPalace(
   }
 
   function dispose() {
+    scene.remove(rootGroup);
     geometries.forEach((g) => g.dispose());
     materials.forEach((m) => m.dispose());
     disposableTextures.forEach((t) => t.dispose());
@@ -2094,18 +1479,14 @@ export function buildNorthPoleTrainPalace(
     setStageTicketChoice,
     startTrainArrival,
     boardTrain,
-    startSnowSlide,
-    jumpToPalaceCourtyardAdmin,
+    disembarkAtMovieHall,
+    jumpToMovieHallStopAdmin,
     resetToInactive,
     getCameraPos,
     getForwardYawPitch,
     getTrainPos,
+    getDisembarkDoorPos,
     isPlayerNearTrainBoard,
-    isPlayerNearPalaceExit,
-    isPlayerInPalaceHall,
-    groundHeightAtPalace,
-    clampPalacePosition,
-    getCourtyardSpawnPos,
     setVisitorName,
     update,
     dispose,

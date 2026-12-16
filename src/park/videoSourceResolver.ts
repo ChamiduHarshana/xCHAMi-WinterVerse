@@ -1,4 +1,4 @@
-export type ResolvedVideoSourceKind = 'empty' | 'local' | 'https' | 'youtube' | 'invalid';
+export type ResolvedVideoSourceKind = 'empty' | 'local' | 'https' | 'youtube' | 'gdrive' | 'invalid';
 
 export interface ResolvedVideoSource {
   kind: ResolvedVideoSourceKind;
@@ -6,10 +6,12 @@ export interface ResolvedVideoSource {
   normalizedUrl: string;
   embedUrl?: string;
   youtubeId?: string;
+  gdriveId?: string;
   reason?: string;
 }
 
 const YOUTUBE_ID_REGEX = /^[A-Za-z0-9_-]{11}$/;
+const GDRIVE_ID_REGEX = /^[A-Za-z0-9_-]{10,80}$/;
 
 function extractYouTubeId(url: URL): string | null {
   const host = url.hostname.replace(/^www\./, '').toLowerCase();
@@ -34,6 +36,26 @@ function extractYouTubeId(url: URL): string | null {
       return segments[1];
     }
   }
+  return null;
+}
+
+function extractGoogleDriveId(url: URL): string | null {
+  const host = url.hostname.replace(/^www\./, '').toLowerCase();
+  if (host !== 'drive.google.com') return null;
+
+  const segments = url.pathname.split('/').filter(Boolean);
+  // /file/d/<ID>/view or /file/d/<ID>/preview
+  const fileIdx = segments.indexOf('d');
+  if (fileIdx >= 0 && segments[fileIdx + 1] && GDRIVE_ID_REGEX.test(segments[fileIdx + 1])) {
+    return segments[fileIdx + 1];
+  }
+
+  // /open?id=<ID> or /uc?id=<ID>
+  const idParam = url.searchParams.get('id') || '';
+  if (GDRIVE_ID_REGEX.test(idParam)) {
+    return idParam;
+  }
+
   return null;
 }
 
@@ -79,7 +101,7 @@ export function resolveVideoSource(rawInput: string | undefined | null): Resolve
     };
   }
 
-  // Full URL handling (YouTube Unlisted/Public or direct HTTPS / Cloudflare R2 stream)
+  // Full URL handling (YouTube, Google Drive /preview, or direct HTTPS / R2 / pomf.lain.la stream)
   try {
     const parsed = new URL(raw);
     if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
@@ -117,18 +139,37 @@ export function resolveVideoSource(rawInput: string | undefined | null): Resolve
       };
     }
 
+    if (host === 'drive.google.com') {
+      const driveId = extractGoogleDriveId(parsed);
+      if (!driveId) {
+        return {
+          kind: 'invalid',
+          label: 'Invalid Drive Link',
+          normalizedUrl: '',
+          reason: 'Use a Google Drive share link like https://drive.google.com/file/d/FILE_ID/view.',
+        };
+      }
+      return {
+        kind: 'gdrive',
+        label: 'Google Drive Preview',
+        normalizedUrl: parsed.toString(),
+        gdriveId: driveId,
+        embedUrl: `https://drive.google.com/file/d/${driveId}/preview`,
+      };
+    }
+
     if (parsed.protocol === 'http:') {
       return {
         kind: 'invalid',
         label: 'HTTPS Required',
         normalizedUrl: '',
-        reason: 'External video streams must use https:// (e.g. Cloudflare R2 public URL).',
+        reason: 'External video streams must use https:// (e.g. Cloudflare R2, pomf.lain.la, or Drive).',
       };
     }
 
     return {
       kind: 'https',
-      label: 'Cloudflare R2 / HTTPS Stream',
+      label: 'HTTPS Video Stream',
       normalizedUrl: parsed.toString(),
     };
   } catch {
@@ -136,7 +177,7 @@ export function resolveVideoSource(rawInput: string | undefined | null): Resolve
       kind: 'invalid',
       label: 'Invalid Source',
       normalizedUrl: '',
-      reason: 'Enter a relative path like ./cinema.mp4, an HTTPS MP4 URL, or a YouTube link.',
+      reason: 'Enter ./cinema.mp4, an HTTPS MP4 URL, YouTube link, or Google Drive link.',
     };
   }
 }

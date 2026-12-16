@@ -112,7 +112,10 @@ export const CountdownLockScreen: React.FC<CountdownLockScreenProps> = ({
     e.preventDefault();
     song.unlockPlay();
 
-    if (trimmedName.toLowerCase() === 'chamidu' && trimmedPhone === '3522') {
+    if (
+      trimmedName.toLowerCase() === 'chamidu' &&
+      (trimmedPhone === '1975' || trimmedPhone === '3522')
+    ) {
       setErrorMsg(null);
       setReservedBanner(null);
       onUnlockSpecialAccess();
@@ -144,7 +147,7 @@ export const CountdownLockScreen: React.FC<CountdownLockScreenProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-30 overflow-y-auto overflow-x-hidden touch-pan-y bg-[#050a18] text-[#f8fafc] select-text">
+    <div className="fixed inset-0 z-30 overflow-y-auto overflow-x-hidden touch-pan-y bg-[#030610] text-[#f8fafc] select-text">
       <LandingSnowCanvas />
 
       <div
@@ -156,17 +159,22 @@ export const CountdownLockScreen: React.FC<CountdownLockScreenProps> = ({
           paddingRight: 'max(1rem, env(safe-area-inset-right))',
         }}
       >
-        <header className="flex items-center justify-between gap-3 py-2">
-          <span className="font-display text-xl sm:text-2xl font-bold tracking-tight text-[#f8fafc] whitespace-nowrap shrink-0">
-            Christmas Park VR
-          </span>
+        <header className="flex items-center justify-between gap-3 border-b border-white/[0.08] py-3">
+          <div className="flex items-baseline gap-2.5 min-w-0">
+            <span className="font-display text-xl sm:text-2xl font-bold tracking-tight text-[#f8fafc] whitespace-nowrap shrink-0">
+              Christmas Park VR
+            </span>
+            <span className="hidden sm:inline font-mono-num text-[10px] uppercase tracking-[0.2em] text-[#94a3b8]">
+              / {PARK_CREATOR_INFO.studioName}
+            </span>
+          </div>
 
           <div className="flex items-center gap-2 shrink-0">
             {showPreviewReturn && onExitPreview && (
               <button
                 type="button"
                 onClick={onExitPreview}
-                className="rf-control-btn inline-flex min-h-[40px] items-center gap-1.5 rounded-full border-[#7dd3fc]/50 bg-[#7dd3fc]/14 px-3.5 py-1.5 text-xs font-semibold text-[#bae6fd] whitespace-nowrap"
+                className="rf-control-btn inline-flex min-h-[40px] items-center gap-1.5 rounded-full border-[#67e8f9]/45 bg-[#67e8f9]/12 px-3.5 py-1.5 text-xs font-semibold text-[#bae6fd] whitespace-nowrap"
               >
                 <span>Exit Preview</span>
               </button>
@@ -177,7 +185,7 @@ export const CountdownLockScreen: React.FC<CountdownLockScreenProps> = ({
               data-audio-toggle="true"
               onClick={song.togglePlay}
               aria-pressed={song.isPlaying}
-              className="rf-control-btn inline-flex min-h-[42px] items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-medium text-[#e0f2fe] whitespace-nowrap shrink-0"
+              className="rf-control-btn inline-flex min-h-[40px] items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-medium text-[#e0f2fe] whitespace-nowrap shrink-0"
             >
               {song.isPlaying ? (
                 <>
@@ -186,7 +194,7 @@ export const CountdownLockScreen: React.FC<CountdownLockScreenProps> = ({
                 </>
               ) : (
                 <>
-                  <VolumeX className="h-3.5 w-3.5 text-[#cbd5e1]" aria-hidden="true" />
+                  <VolumeX className="h-3.5 w-3.5 text-[#94a3b8]" aria-hidden="true" />
                   <span>Play Music</span>
                 </>
               )}
@@ -194,12 +202,12 @@ export const CountdownLockScreen: React.FC<CountdownLockScreenProps> = ({
           </div>
         </header>
 
-        <main className="my-auto flex w-full flex-col items-center gap-5 py-4 sm:py-7">
+        <main className="my-auto flex w-full flex-col items-center gap-6 py-5 sm:py-8">
           {greeting && (greeting.recipient || greeting.sender || greeting.wish) && (
             <div
-              className="rf-glass-panel w-full max-w-2xl rounded-2xl border px-4 py-2.5 text-center"
+              className="rf-glass-panel w-full max-w-2xl rounded-2xl border px-4 py-3 text-center"
               style={{
-                borderColor: `${greeting.accent || '#fbbf24'}55`,
+                borderColor: `${greeting.accent || '#fbbf24'}44`,
               }}
             >
               <p className="text-xs sm:text-sm font-semibold text-[#ffd166]">
@@ -216,25 +224,27 @@ export const CountdownLockScreen: React.FC<CountdownLockScreenProps> = ({
             </div>
           )}
 
-          {/* Sleek Dark-Glass December 23 Countdown Hero */}
+          {/* Editorial Obsidian December 23 Countdown Stage */}
           <section
             aria-label="Opening countdown"
-            className="rf-glass-panel rf-modal-enter relative w-full max-w-2xl overflow-hidden rounded-[28px] p-5 sm:p-8 text-center"
+            className="rf-glass-panel rf-modal-enter relative w-full max-w-2xl overflow-hidden rounded-[22px] p-5 sm:p-8 text-center"
           >
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute -top-24 inset-x-0 h-48 bg-[radial-gradient(ellipse_at_50%_0%,rgba(255,209,102,0.18),rgba(103,232,249,0.12)_48%,transparent_76%)]"
+              className="pointer-events-none absolute -top-24 inset-x-0 h-44 bg-[radial-gradient(ellipse_at_50%_0%,rgba(255,209,102,0.12),rgba(103,232,249,0.08)_50%,transparent_76%)]"
             />
 
-            <div className="relative space-y-4">
-              <div className="inline-flex items-center gap-2 rounded-full border border-[#ffd166]/35 bg-[#ffd166]/10 px-3.5 py-1 text-[11px] font-semibold tracking-wider text-[#ffd166] uppercase">
+            <div className="relative space-y-5">
+              <div className="inline-flex items-center justify-center gap-2 font-mono-num text-[11px] font-semibold tracking-[0.2em] text-[#ffd166] uppercase">
                 <Calendar className="h-3.5 w-3.5 text-[#67e8f9]" aria-hidden="true" />
                 <span>Opening {targetDateLabel}</span>
+                <span className="text-white/25" aria-hidden="true">·</span>
+                <span className="text-[#94a3b8]">2027 Season</span>
               </div>
 
               <h1
-                className="font-display font-bold leading-[1.06] tracking-tight text-[#f8fafc] text-balance"
-                style={{ fontSize: 'clamp(1.9rem, 4.2vw, 3.1rem)' }}
+                className="font-display font-bold leading-[1.04] tracking-tight text-[#f8fafc] text-balance"
+                style={{ fontSize: 'clamp(2rem, 4.5vw, 3.25rem)' }}
               >
                 {config.headline}
               </h1>
@@ -243,24 +253,21 @@ export const CountdownLockScreen: React.FC<CountdownLockScreenProps> = ({
                 {config.subtext}
               </p>
 
-              {/* Live Days / Hours / Minutes / Seconds Grid */}
-              <div className="grid grid-cols-4 gap-2 sm:gap-3.5 pt-2">
+              {/* Architectural Hairline Countdown Matrix */}
+              <div className="grid grid-cols-4 divide-x divide-white/10 overflow-hidden rounded-2xl border border-white/12 bg-[#030610]/70">
                 {[
                   { label: 'Days', value: padTwo(parts.days), accent: 'text-[#ffd166]' },
                   { label: 'Hours', value: padTwo(parts.hours), accent: 'text-[#67e8f9]' },
                   { label: 'Minutes', value: padTwo(parts.minutes), accent: 'text-[#34d399]' },
-                  { label: 'Seconds', value: padTwo(parts.seconds), accent: 'text-[#e0f2fe]' },
+                  { label: 'Seconds', value: padTwo(parts.seconds), accent: 'text-[#f8fafc]' },
                 ].map((unit) => (
-                  <div
-                    key={unit.label}
-                    className="rounded-2xl border border-white/14 bg-[#050a18]/72 px-2 py-3 sm:px-4 sm:py-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]"
-                  >
+                  <div key={unit.label} className="px-2 py-3.5 sm:px-4 sm:py-5">
                     <p
                       className={`font-mono-num text-2xl sm:text-4xl font-bold tracking-tight ${unit.accent}`}
                     >
                       {unit.value}
                     </p>
-                    <p className="mt-1 text-[10px] sm:text-xs font-medium uppercase tracking-wider text-[#94a3b8]">
+                    <p className="mt-1 font-mono-num text-[9.5px] sm:text-[10.5px] font-medium uppercase tracking-[0.18em] text-[#94a3b8]">
                       {unit.label}
                     </p>
                   </div>
@@ -279,21 +286,21 @@ export const CountdownLockScreen: React.FC<CountdownLockScreenProps> = ({
             id="visitor-login-card"
             onSubmit={handleSubmit}
             noValidate
-            className="rf-glass-panel relative w-full max-w-md overflow-hidden rounded-[26px] p-5 sm:p-6"
+            className="rf-glass-panel relative w-full max-w-md overflow-hidden rounded-[22px] p-5 sm:p-6"
           >
             <div className="space-y-4">
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex items-end justify-between gap-2 border-b border-white/[0.08] pb-3.5">
                 <div>
-                  <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#34d399]">
+                  <div className="inline-flex items-center gap-1.5 font-mono-num text-[10.5px] font-semibold uppercase tracking-[0.2em] text-[#34d399]">
                     <Trees className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>North Pole Pass</span>
                   </div>
-                  <h2 className="font-display mt-0.5 text-2xl font-bold tracking-tight text-[#f8fafc]">
+                  <h2 className="font-display mt-1 text-2xl font-bold tracking-tight text-[#f8fafc]">
                     Visitor Check-In
                   </h2>
                 </div>
-                <span className="rounded-full border border-white/14 bg-white/[0.04] px-2.5 py-1 text-[10.5px] text-[#cbd5e1]">
-                  2027 Season
+                <span className="font-mono-num text-[10.5px] uppercase tracking-wider text-[#94a3b8]">
+                  Early Access
                 </span>
               </div>
 
@@ -325,7 +332,7 @@ export const CountdownLockScreen: React.FC<CountdownLockScreenProps> = ({
                         if (errorMsg) setErrorMsg(null);
                       }}
                       placeholder="Enter your name"
-                      className="rf-input min-h-[46px] w-full rounded-2xl border border-white/18 bg-[#050a18]/75 py-2.5 pr-10 pl-10 text-sm text-[#f8fafc] placeholder:text-[#94a3b8]"
+                      className="rf-input min-h-[46px] w-full rounded-xl border border-white/14 bg-[#030610]/85 py-2.5 pr-10 pl-10 text-sm text-[#f8fafc] placeholder:text-[#64748b]"
                     />
                     {nameValid && (
                       <Check
@@ -360,7 +367,7 @@ export const CountdownLockScreen: React.FC<CountdownLockScreenProps> = ({
                         if (errorMsg) setErrorMsg(null);
                       }}
                       placeholder="e.g. +94 77 123 4567"
-                      className="rf-input min-h-[46px] w-full rounded-2xl border border-white/18 bg-[#050a18]/75 py-2.5 pr-10 pl-10 font-mono-num text-sm text-[#f8fafc] placeholder:font-sans placeholder:text-[#94a3b8]"
+                      className="rf-input min-h-[46px] w-full rounded-xl border border-white/14 bg-[#030610]/85 py-2.5 pr-10 pl-10 font-mono-num text-sm text-[#f8fafc] placeholder:font-sans placeholder:text-[#64748b]"
                     />
                     {phoneValid && (
                       <Check
@@ -384,16 +391,16 @@ export const CountdownLockScreen: React.FC<CountdownLockScreenProps> = ({
                         aria-label={`Select ${label} scarf accent`}
                         className={`flex min-h-[42px] items-center gap-2 rounded-xl border px-2.5 py-1.5 text-left text-[11px] font-medium transition-all ${
                           chosen
-                            ? 'border-[#67e8f9]/75 bg-white/[0.11] text-[#f8fafc] shadow-[0_0_16px_rgba(103,232,249,0.18)]'
-                            : 'border-white/14 bg-white/[0.04] text-[#cbd5e1] hover:bg-white/[0.08]'
+                            ? 'border-[#67e8f9]/70 bg-white/[0.10] text-[#f8fafc]'
+                            : 'border-white/10 bg-white/[0.03] text-[#cbd5e1] hover:bg-white/[0.07]'
                         }`}
                       >
                         <span
-                          className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full border border-white/40 shadow-sm"
+                          className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full border border-white/40"
                           style={{ backgroundColor: sw.color }}
                         >
                           {chosen && (
-                            <Check className="h-2.5 w-2.5 text-[#050a18] stroke-[3]" aria-hidden="true" />
+                            <Check className="h-2.5 w-2.5 text-[#030610] stroke-[3]" aria-hidden="true" />
                           )}
                         </span>
                         <span className="truncate">{label.split(' ')[0]}</span>
@@ -406,7 +413,7 @@ export const CountdownLockScreen: React.FC<CountdownLockScreenProps> = ({
               {errorMsg && (
                 <p
                   role="alert"
-                  className="rounded-xl border border-[#fb7185]/40 bg-[#e11d48]/15 px-3.5 py-2 text-xs font-medium text-[#fecdd3]"
+                  className="rounded-xl border border-[#fb7185]/40 bg-[#e11d48]/14 px-3.5 py-2 text-xs font-medium text-[#fecdd3]"
                 >
                   {errorMsg}
                 </p>
@@ -415,7 +422,7 @@ export const CountdownLockScreen: React.FC<CountdownLockScreenProps> = ({
               {reservedBanner && (
                 <p
                   role="status"
-                  className="rounded-xl border border-[#34d399]/45 bg-[#34d399]/15 px-3.5 py-2.5 text-xs font-medium text-[#a7f3d0]"
+                  className="rounded-xl border border-[#34d399]/40 bg-[#34d399]/14 px-3.5 py-2.5 text-xs font-medium text-[#a7f3d0]"
                 >
                   {reservedBanner}
                 </p>
@@ -423,7 +430,7 @@ export const CountdownLockScreen: React.FC<CountdownLockScreenProps> = ({
 
               <button
                 type="submit"
-                className="rf-cta-luminous flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#ffd166] via-[#f59e0b] to-[#fbbf24] px-5 py-2.5 text-sm font-bold text-[#050a18] shadow-[0_14px_34px_rgba(245,158,11,0.32)]"
+                className="rf-cta-luminous flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#ffd166] via-[#f59e0b] to-[#fbbf24] px-5 py-2.5 text-sm font-bold text-[#030610] shadow-[0_12px_30px_rgba(245,158,11,0.28)]"
               >
                 <Sparkles className="h-4 w-4 shrink-0" aria-hidden="true" />
                 <span>Reserve Entry Pass</span>
@@ -432,7 +439,7 @@ export const CountdownLockScreen: React.FC<CountdownLockScreenProps> = ({
           </form>
         </main>
 
-        <footer className="py-2 text-center text-[11px] sm:text-xs text-[#94a3b8]">
+        <footer className="border-t border-white/[0.08] py-3 text-center text-[11px] sm:text-xs text-[#94a3b8]">
           Crafted by {PARK_CREATOR_INFO.creatorName} · {PARK_CREATOR_INFO.studioName} · Saved locally in your browser
         </footer>
       </div>

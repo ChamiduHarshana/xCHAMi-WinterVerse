@@ -31,8 +31,10 @@ import {
   Search,
   ShieldCheck,
   Sparkles,
+  Star,
   Ticket,
   Trash2,
+  Trees,
   Unlock,
   Upload,
   Users,
@@ -77,15 +79,18 @@ import {
   type VrGiftTheme,
   type VrGiftType,
 } from '../park/types';
+import type { ForestBossDifficulty } from '../forest/types';
 import type { LocalSongState } from '../park/useLocalSong';
 import { resolveVideoSource } from '../park/videoSourceResolver';
 import {
   applyMovieSlotPatch,
+  clearCinemaMovieSlot,
   compressPosterImageFile,
   DEFAULT_AUDIO_VOLUME_PCT,
   exportAdminConfigJson,
   getCountdownParts,
   loadUnifiedAdminStore,
+  reorderCinemaMovieSlots,
   sanitizePosterImage,
   sanitizeSerialPrefix,
   withActiveCinemaMovie,
@@ -93,9 +98,21 @@ import {
   type ParkVisitorRecord,
   type VrGiftClaimRecord,
 } from '../park/visitorStorage';
+import {
+  applyFetchedGlobalConfig,
+  clearStoredGithubToken,
+  extractValidGistId,
+  fetchGlobalConfigWithFallback,
+  GLOBAL_CONFIG_FILENAME,
+  loadGlobalSyncCredentials,
+  publishGlobalConfigToGist,
+  saveGlobalSyncCredentials,
+  serializeGlobalConfigJson,
+} from '../park/globalConfigSync';
+import type { UnifiedAdminStore } from '../park/types';
 import { LuxuryMovieTicketCard } from './LuxuryMovieTicketCard';
 
-type AdminTab = 'visitors' | 'cinema' | 'economy' | 'visuals' | 'content' | 'audio';
+type AdminTab = 'visitors' | 'cinema' | 'global' | 'economy' | 'visuals' | 'content';
 
 interface ReadinessCheckItem {
   id: string;
@@ -193,15 +210,31 @@ export interface AdminPanelModalProps {
   }) => void;
   onImportAdminConfig: (jsonText: string) => { ok: boolean; error?: string };
   onResetAllAdminConfig: () => void;
+  forestHeroBadge?: boolean;
+  forestBestTimeSec?: number | null;
+  forestBestCombo?: number;
+  forestBestScore?: number;
+  forestLandmarksDiscovered?: number;
+  forestUnlimitedMilk?: boolean;
+  forestBossDifficulty?: ForestBossDifficulty;
+  onChangeForestBossDifficulty?: (difficulty: ForestBossDifficulty) => void;
+  onToggleForestUnlimitedMilk?: () => void;
+  onRefillForestMilk?: () => void;
+  onSetForestBossHpPct?: (pct: number) => void;
+  onGrantForestGreenCandy?: () => void;
+  onSetForestPlayerHp?: (hp: number) => void;
+  onResetForestQuest?: () => void;
+  globalSyncStatusLabel?: string;
+  onApplyRemoteGlobalStore?: (store: UnifiedAdminStore) => void;
 }
 
 const TABS: { id: AdminTab; label: string; shortTag: string }[] = [
   { id: 'visitors', label: 'Visitors & Gate', shortTag: '01' },
-  { id: 'cinema', label: 'Cinema & Ticket', shortTag: '02' },
-  { id: 'economy', label: 'Coins & Quests', shortTag: '03' },
-  { id: 'visuals', label: 'Visuals & 3D', shortTag: '04' },
-  { id: 'content', label: 'Wishes & VR Gift', shortTag: '05' },
-  { id: 'audio', label: 'Audio & Backup', shortTag: '06' },
+  { id: 'cinema', label: 'Movies & Ticket', shortTag: '02' },
+  { id: 'global', label: 'Global Sync', shortTag: '03' },
+  { id: 'economy', label: 'Coins & Quests', shortTag: '04' },
+  { id: 'visuals', label: 'Visuals & Audio', shortTag: '05' },
+  { id: 'content', label: 'Wishes & VR Gift', shortTag: '06' },
 ];
 
 function formatSavedTime(iso: string | null): string {
@@ -298,6 +331,22 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   onSaveAllAdminChanges,
   onImportAdminConfig,
   onResetAllAdminConfig,
+  forestHeroBadge = false,
+  forestBestTimeSec = null,
+  forestBestCombo = 0,
+  forestBestScore = 0,
+  forestLandmarksDiscovered = 0,
+  forestUnlimitedMilk = false,
+  forestBossDifficulty = 'arcade',
+  onChangeForestBossDifficulty,
+  onToggleForestUnlimitedMilk,
+  onRefillForestMilk,
+  onSetForestBossHpPct,
+  onGrantForestGreenCandy,
+  onSetForestPlayerHp,
+  onResetForestQuest,
+  globalSyncStatusLabel,
+  onApplyRemoteGlobalStore,
 }) => {
   const [activeTab, setActiveTab] = useState<AdminTab>('visitors');
   const [toolSearchQuery, setToolSearchQuery] = useState('');
@@ -332,6 +381,20 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   const [importFeedback, setImportFeedback] = useState<{ ok: boolean; msg: string } | null>(null);
   const [copiedJsonBackup, setCopiedJsonBackup] = useState(false);
 
+  // Global Sync (GitHub Gist) Admin-only local credentials & live publish state
+  const [gistIdInput, setGistIdInput] = useState<string>(() => loadGlobalSyncCredentials().gistId);
+  const [githubTokenInput, setGithubTokenInput] = useState<string>(
+    () => loadGlobalSyncCredentials().githubToken,
+  );
+  const [showGithubToken, setShowGithubToken] = useState(false);
+  const [globalSyncBusy, setGlobalSyncBusy] = useState<'idle' | 'publishing' | 'pulling'>('idle');
+  const [globalSyncFeedback, setGlobalSyncFeedback] = useState<{
+    ok: boolean;
+    msg: string;
+    url?: string;
+  } | null>(null);
+  const [copiedGlobalJson, setCopiedGlobalJson] = useState(false);
+
   const wasOpenRef = useRef(false);
 
   // Sync local drafts ONLY when modal opens (false -> true) so unrelated prop updates never wipe edits!
@@ -340,6 +403,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
       setDraftGreeting(creatorGreeting);
       setDraftVrGift(vrGiftConfig);
       setDraftCinema(cinemaConfig);
+      draftCinemaRef.current = cinemaConfig;
       setEditingMovieIndex(cinemaConfig.activeMovieIndex ?? 0);
       setPosterUploadNotice(null);
       setDraftCountdown(countdownConfig);
@@ -348,6 +412,11 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
       setConfirmClearWishes(false);
       setConfirmResetAll(false);
       setImportFeedback(null);
+      const creds = loadGlobalSyncCredentials();
+      setGistIdInput(creds.gistId);
+      setGithubTokenInput(creds.githubToken);
+      setShowGithubToken(false);
+      setGlobalSyncFeedback(null);
     }
     wasOpenRef.current = isOpen;
   }, [isOpen, creatorGreeting, vrGiftConfig, cinemaConfig, countdownConfig, coinsBalance]);
@@ -390,12 +459,18 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
 
   const flushAllDrafts = useCallback(
     (force = false) => {
-      if (!force && !hasUnsavedChanges) return;
+      const latestCinema = draftCinemaRef.current;
+      const latestUnsaved =
+        JSON.stringify(draftCountdown) !== JSON.stringify(countdownConfig) ||
+        JSON.stringify(latestCinema) !== JSON.stringify(cinemaConfig) ||
+        JSON.stringify(draftGreeting) !== JSON.stringify(creatorGreeting) ||
+        JSON.stringify(draftVrGift) !== JSON.stringify(vrGiftConfig);
+      if (!force && !latestUnsaved) return;
       onSaveAllAdminChanges({
         countdown: draftCountdown,
         cinema: {
-          ...draftCinema,
-          ticketSerialPrefix: sanitizeSerialPrefix(draftCinema.ticketSerialPrefix),
+          ...latestCinema,
+          ticketSerialPrefix: sanitizeSerialPrefix(latestCinema.ticketSerialPrefix),
         },
         creatorGreeting: draftGreeting,
         vrGift: draftVrGift,
@@ -408,15 +483,18 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
           festiveLightingBoost,
           luckyChestEnabled,
           coinDropMultiplier,
+          forestBossDifficulty,
         },
       });
-      flashSavedBanner('All Admin Settings Saved & Synced');
+      flashSavedBanner('All Admin Settings Saved Locally');
     },
     [
-      hasUnsavedChanges,
+      countdownConfig,
+      cinemaConfig,
+      creatorGreeting,
+      vrGiftConfig,
       onSaveAllAdminChanges,
       draftCountdown,
-      draftCinema,
       draftGreeting,
       draftVrGift,
       skyAmbience,
@@ -427,6 +505,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
       festiveLightingBoost,
       luckyChestEnabled,
       coinDropMultiplier,
+      forestBossDifficulty,
       flashSavedBanner,
     ],
   );
@@ -555,7 +634,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   }, [isInPark, diagnostics.fps]);
 
   useEffect(() => {
-    if (isOpen && activeTab === 'audio' && readinessChecks.length === 0) {
+    if (isOpen && activeTab === 'global' && readinessChecks.length === 0) {
       void runReadinessDiagnostics();
     }
   }, [isOpen, activeTab, readinessChecks.length, runReadinessDiagnostics]);
@@ -625,8 +704,11 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
     flashSavedBanner('Cinema & 3-Movie Studio Saved');
   };
 
-  const updateDraftSlot = (patch: Partial<CinemaMovieSlot>, commitImmediately = false) => {
-    const updated = applyMovieSlotPatch(draftCinemaRef.current, editingMovieIndex, patch);
+  const updateDraftCinema = (
+    updater: (prev: CinemaTheaterConfig) => CinemaTheaterConfig,
+    commitImmediately = false,
+  ) => {
+    const updated = updater(draftCinemaRef.current);
     setDraftCinema(updated);
     draftCinemaRef.current = updated;
     if (commitImmediately) {
@@ -634,10 +716,39 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
     }
   };
 
+  const updateDraftSlot = (patch: Partial<CinemaMovieSlot>, commitImmediately = false) => {
+    updateDraftCinema(
+      (prev) => applyMovieSlotPatch(prev, editingMovieIndex, patch),
+      commitImmediately,
+    );
+  };
+
   const handleSelectActiveMovieInAdmin = (idx: 0 | 1 | 2) => {
     const updated = withActiveCinemaMovie(draftCinemaRef.current, idx);
     commitCinema(updated);
     flashSavedBanner(`Featured Movie set to Movie ${idx + 1}`);
+  };
+
+  const handleReorderMovieSlot = (direction: -1 | 1) => {
+    const target = editingMovieIndex + direction;
+    if (target < 0 || target > 2) return;
+    const toIdx = target as 0 | 1 | 2;
+    const reordered = reorderCinemaMovieSlots(draftCinemaRef.current, editingMovieIndex, toIdx);
+    commitCinema(reordered);
+    setEditingMovieIndex(toIdx);
+    setPosterUploadNotice({
+      ok: true,
+      msg: `Moved Movie slot to position ${toIdx + 1}.`,
+    });
+  };
+
+  const handleClearMovieSlot = () => {
+    const cleared = clearCinemaMovieSlot(draftCinemaRef.current, editingMovieIndex);
+    commitCinema(cleared);
+    setPosterUploadNotice({
+      ok: true,
+      msg: `Cleared Movie ${editingMovieIndex + 1} slot to clean standby.`,
+    });
   };
 
   const handleUploadPosterImage = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -655,6 +766,159 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
       ok: true,
       msg: `Custom poster saved cleanly to Movie ${editingMovieIndex + 1}!`,
     });
+  };
+
+  const buildCurrentStoreForGlobalSync = (): UnifiedAdminStore => {
+    flushAllDrafts(true);
+    const current = loadUnifiedAdminStore();
+    return {
+      ...current,
+      countdown: draftCountdown,
+      cinema: {
+        ...draftCinemaRef.current,
+        ticketSerialPrefix: sanitizeSerialPrefix(draftCinemaRef.current.ticketSerialPrefix),
+      },
+      creatorGreeting: draftGreeting,
+      vrGift: draftVrGift,
+      world: {
+        skyAmbience,
+        ambiencePreset,
+        qualityMode,
+        sfxEnabled,
+        snowIntensity,
+        festiveLightingBoost,
+        luckyChestEnabled,
+        coinDropMultiplier,
+        forestBossDifficulty,
+      },
+    };
+  };
+
+  const handlePublishGlobalConfig = async () => {
+    const cleanToken = githubTokenInput.trim();
+    if (!cleanToken) {
+      setActiveTab('global');
+      setToolSearchQuery('');
+      setGlobalSyncFeedback({
+        ok: false,
+        msg: 'Enter your GitHub Personal Access Token (gist scope) below to publish live.',
+      });
+      return;
+    }
+
+    setGlobalSyncBusy('publishing');
+    setGlobalSyncFeedback(null);
+    const latestStore = buildCurrentStoreForGlobalSync();
+    saveGlobalSyncCredentials({ gistId: gistIdInput, githubToken: cleanToken });
+
+    const res = await publishGlobalConfigToGist({
+      gistId: gistIdInput,
+      token: cleanToken,
+      store: latestStore,
+    });
+    setGlobalSyncBusy('idle');
+
+    if (res.ok) {
+      setGistIdInput(res.gistId);
+      setGlobalSyncFeedback({
+        ok: true,
+        msg: res.createdNew
+          ? `Created & Published New Public Gist (${res.gistId.slice(0, 8)}...) Live to All Visitors!`
+          : `Published Live to All Visitors! (${new Date(res.publishedAt).toLocaleTimeString()})`,
+        url: res.htmlUrl,
+      });
+      flashSavedBanner('Published Live to All Visitors!');
+    } else {
+      setActiveTab('global');
+      setGlobalSyncFeedback({ ok: false, msg: res.error });
+    }
+  };
+
+  const handlePullGlobalConfigNow = async () => {
+    setGlobalSyncBusy('pulling');
+    setGlobalSyncFeedback(null);
+    const savedCreds = saveGlobalSyncCredentials({
+      gistId: gistIdInput,
+      githubToken: githubTokenInput,
+    });
+    const res = await fetchGlobalConfigWithFallback(savedCreds.gistId);
+    setGlobalSyncBusy('idle');
+
+    if (!res.ok) {
+      setGlobalSyncFeedback({ ok: false, msg: res.error });
+      return;
+    }
+
+    const applied = applyFetchedGlobalConfig(res.payload);
+    onApplyRemoteGlobalStore?.(applied);
+    setDraftCountdown(applied.countdown);
+    setDraftCinema(applied.cinema);
+    draftCinemaRef.current = applied.cinema;
+    setDraftGreeting(applied.creatorGreeting);
+    setDraftVrGift(applied.vrGift);
+    if (res.gistId) {
+      setGistIdInput(res.gistId);
+      saveGlobalSyncCredentials({ gistId: res.gistId });
+    }
+    const sourceText =
+      res.source === 'gist-api'
+        ? 'GitHub Gist API'
+        : res.source === 'gist-raw'
+          ? 'GitHub Gist Raw CDN'
+          : './winterverse-config.json fallback';
+    setGlobalSyncFeedback({
+      ok: true,
+      msg: `Pulled latest Global Config from ${sourceText}!`,
+    });
+    flashSavedBanner('Pulled Global Config');
+  };
+
+  const handleDownloadWinterverseConfigJson = () => {
+    try {
+      const store = buildCurrentStoreForGlobalSync();
+      const json = serializeGlobalConfigJson(store, extractValidGistId(gistIdInput));
+      const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = GLOBAL_CONFIG_FILENAME;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      flashSavedBanner(`Downloaded ${GLOBAL_CONFIG_FILENAME}`);
+    } catch {
+      flashSavedBanner('Download blocked — use Copy Config instead');
+    }
+  };
+
+  const handleCopyWinterverseConfigJson = async () => {
+    const store = buildCurrentStoreForGlobalSync();
+    const json = serializeGlobalConfigJson(store, extractValidGistId(gistIdInput));
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(json);
+        setCopiedGlobalJson(true);
+        window.setTimeout(() => setCopiedGlobalJson(false), 2400);
+        return;
+      }
+    } catch {
+      // Fallback below
+    }
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = json;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+      setCopiedGlobalJson(true);
+      window.setTimeout(() => setCopiedGlobalJson(false), 2400);
+    } catch {
+      // Ignore copy fallback error
+    }
   };
 
   const commitCountdown = (next: ParkCountdownConfig) => {
@@ -760,37 +1024,35 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
       onClick={(e) => {
         if (e.target === e.currentTarget) handleCloseSafely();
       }}
-      className="pointer-events-auto fixed inset-0 z-50 flex items-center justify-center bg-[#040711]/82 backdrop-blur-md p-2 sm:p-5 select-text"
+      className="pointer-events-auto fixed inset-0 z-[70] flex items-center justify-center bg-[#030610]/86 backdrop-blur-md p-2 sm:p-4 select-text"
       role="dialog"
       aria-modal="true"
       aria-label="xCHAMi WinterVerse Admin Console"
     >
-      <div className="rf-glass-panel rf-modal-enter flex max-h-[94dvh] w-full max-w-5xl flex-col overflow-hidden rounded-[26px] border border-[#fbbf24]/35 text-[#f8fafc] shadow-2xl">
-        {/* Sticky Top Header with Live Sync Badge & Save Now Button */}
-        <header className="flex flex-wrap items-center justify-between gap-2.5 border-b border-white/12 bg-[#070b17]/90 px-4 py-3 sm:px-6 sm:py-3.5">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border border-[#fbbf24]/45 bg-gradient-to-br from-[#fbbf24]/25 to-[#7dd3fc]/20">
-              <ShieldCheck className="h-5 w-5 text-[#fbbf24]" aria-hidden="true" />
+      <div className="rf-glass-panel rf-spatial-card rf-modal-enter flex h-[92dvh] max-h-[92dvh] min-h-0 w-full max-w-5xl flex-col overflow-hidden rounded-[20px] sm:rounded-[24px] border border-[#fbbf24]/28 text-[#f8fafc] shadow-2xl">
+        {/* Sticky Top Header (shrink-0 so controls never collapse/clip) */}
+        <header className="shrink-0 flex flex-wrap items-center justify-between gap-2 border-b border-white/10 bg-[#030610]/92 px-3.5 py-2.5 sm:px-6 sm:py-3">
+          <div className="flex items-center gap-2.5 min-w-0 flex-1">
+            <div className="flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-xl border border-[#fbbf24]/35 bg-[#fbbf24]/10">
+              <ShieldCheck className="h-4.5 w-4.5 sm:h-5 sm:w-5 text-[#fbbf24]" aria-hidden="true" />
             </div>
             <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="font-display text-lg sm:text-2xl font-bold tracking-tight text-[#f8fafc] truncate">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                <h2 className="font-display text-base sm:text-xl font-bold tracking-tight text-[#f8fafc] truncate">
                   Admin Console
                 </h2>
-                <span className="rounded-full border border-[#fbbf24]/40 bg-[#fbbf24]/14 px-2 py-0.5 font-mono-num text-[10px] font-semibold text-[#fde68a]">
-                  chamidu · 3522
+                <span className="font-mono-num text-[10px] uppercase tracking-[0.14em] text-[#fde68a]">
+                  chamidu · 1975
                 </span>
-                {/* Live Synced Status Pill */}
+                <span className="text-white/25" aria-hidden="true">·</span>
                 <span
-                  className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono-num text-[10px] font-semibold transition-colors ${
-                    hasUnsavedChanges
-                      ? 'border-[#fbbf24]/55 bg-[#fbbf24]/16 text-[#fde68a]'
-                      : 'border-[#34d399]/50 bg-[#34d399]/16 text-[#a7f3d0]'
+                  className={`inline-flex items-center gap-1.5 font-mono-num text-[10px] uppercase tracking-[0.12em] font-semibold transition-colors ${
+                    hasUnsavedChanges ? 'text-[#fde68a]' : 'text-[#a7f3d0]'
                   }`}
                 >
                   <span
                     className={`h-1.5 w-1.5 rounded-full ${
-                      hasUnsavedChanges ? 'bg-[#fbbf24] animate-pulse' : 'bg-[#34d399]'
+                      hasUnsavedChanges ? 'bg-[#fbbf24]' : 'bg-[#34d399]'
                     }`}
                   />
                   <span>
@@ -802,33 +1064,20 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                   </span>
                 </span>
               </div>
-              <p className="text-[11px] text-[#94a3b8] truncate">
-                22+ Live Park, Ticket Studio, Smart Cinema, Economy &amp; GitHub Pages Tools
+              <p className="hidden sm:block text-[11px] text-[#94a3b8] truncate">
+                Movies, GitHub Gist Global Sync, Countdown Gate, FrostBlitz Quest &amp; Economy Controls
               </p>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => flushAllDrafts(true)}
-              className={`rf-control-btn inline-flex min-h-[38px] items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold transition-all ${
-                hasUnsavedChanges
-                  ? 'border-[#34d399]/75 bg-[#34d399]/24 text-[#a7f3d0] shadow-[0_0_16px_rgba(52,211,153,0.3)]'
-                  : 'border-[#34d399]/40 bg-[#34d399]/12 text-[#a7f3d0]'
-              }`}
-            >
-              <Save className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span>Save &amp; Apply Now</span>
-            </button>
-
+          <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={() => {
                 flushAllDrafts(false);
                 onEnterParkAsAdmin();
               }}
-              className="rf-cta-luminous inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-gradient-to-r from-[#fbbf24] via-[#f59e0b] to-[#34d399] px-3.5 py-1.5 text-xs font-bold text-[#050814]"
+              className="rf-cta-luminous inline-flex min-h-[36px] items-center gap-1.5 rounded-full bg-gradient-to-r from-[#fbbf24] via-[#f59e0b] to-[#34d399] px-3 sm:px-3.5 py-1.5 text-xs font-bold text-[#030610] whitespace-nowrap"
             >
               <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span>{isInPark ? 'Resume Park' : 'Enter 3D Park'}</span>
@@ -838,38 +1087,40 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
               type="button"
               onClick={handleCloseSafely}
               aria-label="Save & Close Admin Console"
-              className="rf-control-btn flex h-9 w-9 items-center justify-center rounded-full text-[#cbd5e1]"
+              title="Save & Close Admin"
+              className="rf-control-btn inline-flex h-9 items-center gap-1 rounded-full px-2.5 sm:px-3 text-xs font-semibold text-[#e2e8f0] whitespace-nowrap"
             >
-              <X className="h-4 w-4" aria-hidden="true" />
+              <X className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span className="hidden sm:inline">Close</span>
             </button>
           </div>
         </header>
 
-        {/* Live Telemetry Summary Strip */}
-        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 border-b border-white/10 bg-[#050814]/55 px-4 py-2 sm:px-6 text-[11px]">
-          <div className="flex items-center justify-between rounded-xl border border-white/10 bg-white/[0.04] px-2.5 py-1.5">
+        {/* Compact Telemetry Strip (shrink-0, horizontally scrollable on 360px mobile) */}
+        <div className="shrink-0 flex sm:grid sm:grid-cols-5 items-center gap-1.5 sm:gap-2 overflow-x-auto border-b border-white/10 bg-[#030610]/75 px-3.5 py-1.5 sm:px-6 text-[11px]">
+          <div className="flex shrink-0 items-center justify-between gap-2 rounded-lg border border-white/10 bg-[#030610]/85 px-2.5 py-1 whitespace-nowrap">
             <span className="text-[#94a3b8]">Visitors</span>
             <span className="font-mono-num font-semibold text-[#fbbf24]">
               {visitorRecords.length}
             </span>
           </div>
-          <div className="flex items-center justify-between rounded-xl border border-white/10 bg-white/[0.04] px-2.5 py-1.5">
+          <div className="flex shrink-0 items-center justify-between gap-2 rounded-lg border border-white/10 bg-[#030610]/85 px-2.5 py-1 whitespace-nowrap">
             <span className="text-[#94a3b8]">Coins</span>
             <span className="font-mono-num font-semibold text-[#fde047]">{coinsBalance}</span>
           </div>
-          <div className="flex items-center justify-between rounded-xl border border-white/10 bg-white/[0.04] px-2.5 py-1.5">
+          <div className="flex shrink-0 items-center justify-between gap-2 rounded-lg border border-white/10 bg-[#030610]/85 px-2.5 py-1 whitespace-nowrap">
             <span className="text-[#94a3b8]">S-A-N-T-A</span>
             <span className="font-mono-num font-semibold text-[#34d399]">
               {collectedLettersCount}/5
             </span>
           </div>
-          <div className="flex items-center justify-between rounded-xl border border-white/10 bg-white/[0.04] px-2.5 py-1.5">
-            <span className="text-[#94a3b8]">FPS / Tier</span>
+          <div className="flex shrink-0 items-center justify-between gap-2 rounded-lg border border-white/10 bg-[#030610]/85 px-2.5 py-1 whitespace-nowrap">
+            <span className="text-[#94a3b8]">FPS</span>
             <span className="font-mono-num font-semibold text-[#7dd3fc]">
               {diagnostics.fps} · {resolvedQuality.toUpperCase()}
             </span>
           </div>
-          <div className="col-span-2 sm:col-span-1 flex items-center justify-between rounded-xl border border-white/10 bg-white/[0.04] px-2.5 py-1.5">
+          <div className="flex shrink-0 items-center justify-between gap-2 rounded-lg border border-white/10 bg-[#030610]/85 px-2.5 py-1 whitespace-nowrap">
             <span className="text-[#94a3b8]">./song.mp3</span>
             <span className="font-mono-num font-semibold text-[#e0f2fe]">
               {song.isPlaying ? `${song.volumePct}%` : 'Paused'}
@@ -877,11 +1128,11 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
           </div>
         </div>
 
-        {/* Tool Search + Scrollable Tabs (Mobile 360px+ safe) */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-white/10 px-4 py-2 sm:px-6">
+        {/* Tool Search + Scrollable Tabs (shrink-0, Mobile 360px+ safe) */}
+        <div className="shrink-0 flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-white/10 bg-[#030610]/55 px-3.5 py-2 sm:px-6">
           <nav
             aria-label="Admin sections"
-            className="flex items-center gap-1.5 overflow-x-auto pb-0.5 sm:pb-0"
+            className="flex items-center gap-1.5 overflow-x-auto pb-0.5 sm:pb-0 min-w-0"
           >
             {TABS.map((tab) => {
               const active = !isSearchActive && activeTab === tab.id;
@@ -907,7 +1158,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
             })}
           </nav>
 
-          <div className="relative shrink-0 sm:w-56">
+          <div className="relative shrink-0 sm:w-52">
             <Search
               className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#94a3b8]"
               aria-hidden="true"
@@ -916,9 +1167,9 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
               type="text"
               value={toolSearchQuery}
               onChange={(e) => setToolSearchQuery(e.target.value)}
-              placeholder="Search tools (ticket, snow, json)..."
+              placeholder="Search tools (movie, gist, milk)..."
               aria-label="Filter Admin tools"
-              className="rf-input min-h-[34px] w-full rounded-full border border-white/15 bg-[#050814]/85 py-1 pr-7 pl-8 text-[11px] text-[#f8fafc] placeholder:text-[#94a3b8]"
+              className="rf-input min-h-[34px] w-full rounded-full border border-white/15 bg-[#030610]/85 py-1 pr-7 pl-8 text-[11px] text-[#f8fafc] placeholder:text-[#94a3b8]"
             />
             {toolSearchQuery && (
               <button
@@ -933,8 +1184,8 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
           </div>
         </div>
 
-        {/* Scrollable Panel Body */}
-        <div className="flex-1 overflow-y-auto touch-pan-y p-4 sm:p-6 space-y-5">
+        {/* Scrollable Panel Body (min-h-0 + overscroll-contain guarantees zero clipping) */}
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y p-3.5 sm:p-5 space-y-4">
           {isSearchActive && (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#7dd3fc]/35 bg-[#7dd3fc]/10 px-3.5 py-2 text-xs text-[#bae6fd]">
               <span>
@@ -1109,7 +1360,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
 
                   <p className="text-xs text-[#cbd5e1]">
                     Regular visitors see the dark-glass December 23 Countdown screen prior to opening date. Admin credentials (
-                    <code className="font-mono-num text-[#fde68a]">chamidu / 3522</code>) always unlock silently.
+                    <code className="font-mono-num text-[#fde68a]">chamidu / 1975</code>) always unlock silently.
                   </p>
 
                   <div className="flex flex-wrap items-center gap-2">
@@ -1262,27 +1513,56 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                 </span>
               </div>
 
-              {/* 3-Movie Slot Selector + Active Screening Toggle */}
+              {/* 3-Movie Slot Selector + Reorder / Clear / Active Screening Controls */}
               <div className="rounded-2xl border border-white/12 bg-[#050814]/70 p-3 space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-[11px] font-semibold uppercase tracking-wider text-[#fde68a]">
                     Select Movie Slot to Customize (1–3)
                   </span>
-                  {draftCinema.activeMovieIndex === editingMovieIndex ? (
-                    <span className="inline-flex items-center gap-1 rounded-full border border-[#34d399]/55 bg-[#34d399]/18 px-2.5 py-0.5 font-mono-num text-[10px] font-bold text-[#a7f3d0]">
-                      <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
-                      <span>Currently Active Screening</span>
-                    </span>
-                  ) : (
+                  <div className="flex flex-wrap items-center gap-1.5">
                     <button
                       type="button"
-                      onClick={() => handleSelectActiveMovieInAdmin(editingMovieIndex)}
-                      className="rf-control-btn inline-flex min-h-[30px] items-center gap-1.5 rounded-full border-[#fbbf24]/60 bg-[#fbbf24]/18 px-3 text-[11px] font-bold text-[#fde68a]"
+                      disabled={editingMovieIndex === 0}
+                      onClick={() => handleReorderMovieSlot(-1)}
+                      title="Move slot left"
+                      className="rf-control-btn inline-flex min-h-[30px] items-center rounded-full px-2.5 text-[10.5px] font-semibold text-[#cbd5e1] disabled:opacity-35"
                     >
-                      <Sparkles className="h-3 w-3 text-[#fbbf24]" aria-hidden="true" />
-                      <span>Set Movie {editingMovieIndex + 1} as Featured Screening</span>
+                      &larr; Move Left
                     </button>
-                  )}
+                    <button
+                      type="button"
+                      disabled={editingMovieIndex === 2}
+                      onClick={() => handleReorderMovieSlot(1)}
+                      title="Move slot right"
+                      className="rf-control-btn inline-flex min-h-[30px] items-center rounded-full px-2.5 text-[10.5px] font-semibold text-[#cbd5e1] disabled:opacity-35"
+                    >
+                      Move Right &rarr;
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleClearMovieSlot}
+                      title="Reset this slot to an empty standby slot"
+                      className="rf-control-btn inline-flex min-h-[30px] items-center gap-1 rounded-full border-[#ff5a5f]/35 bg-[#ff5a5f]/10 px-2.5 text-[10.5px] font-semibold text-[#fecaca]"
+                    >
+                      <Trash2 className="h-3 w-3 text-[#ff5a5f]" aria-hidden="true" />
+                      <span>Clear Slot</span>
+                    </button>
+                    {draftCinema.activeMovieIndex === editingMovieIndex ? (
+                      <span className="inline-flex items-center gap-1 rounded-full border border-[#34d399]/55 bg-[#34d399]/18 px-2.5 py-0.5 font-mono-num text-[10px] font-bold text-[#a7f3d0]">
+                        <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+                        <span>Active</span>
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => handleSelectActiveMovieInAdmin(editingMovieIndex)}
+                        className="rf-control-btn inline-flex min-h-[30px] items-center gap-1.5 rounded-full border-[#fbbf24]/60 bg-[#fbbf24]/18 px-3 text-[11px] font-bold text-[#fde68a]"
+                      >
+                        <Sparkles className="h-3 w-3 text-[#fbbf24]" aria-hidden="true" />
+                        <span>Set Featured</span>
+                      </button>
+                    )}
+                  </div>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
@@ -1345,10 +1625,10 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                     e.preventDefault();
                     commitCinema(draftCinemaRef.current);
                   }}
-                  className="lg:col-span-7 space-y-3"
+                  className="lg:col-span-7 min-w-0 space-y-3"
                 >
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                    <div>
+                    <div className="min-w-0">
                       <label className="mb-1 block text-[11px] font-medium text-[#cbd5e1]">
                         Cinema / Venue Name (All Movies)
                       </label>
@@ -1357,13 +1637,13 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                         maxLength={64}
                         value={draftCinema.venueName}
                         onChange={(e) =>
-                          setDraftCinema((p) => ({ ...p, venueName: e.target.value }))
+                          updateDraftCinema((p) => ({ ...p, venueName: e.target.value }))
                         }
                         onBlur={() => commitCinema(draftCinemaRef.current)}
                         className="rf-input min-h-[38px] w-full rounded-xl border border-white/15 bg-[#050814]/80 px-3 py-1.5 text-xs text-[#f8fafc]"
                       />
                     </div>
-                    <div>
+                    <div className="min-w-0">
                       <label className="mb-1 block text-[11px] font-medium text-[#cbd5e1]">
                         Movie {editingMovieIndex + 1} Title
                       </label>
@@ -1376,7 +1656,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                         className="rf-input min-h-[38px] w-full rounded-xl border border-white/15 bg-[#050814]/80 px-3 py-1.5 text-xs text-[#f8fafc]"
                       />
                     </div>
-                    <div>
+                    <div className="min-w-0">
                       <label className="mb-1 block text-[11px] font-medium text-[#cbd5e1]">
                         Showtime &amp; Date (Movie {editingMovieIndex + 1})
                       </label>
@@ -1389,7 +1669,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                         className="rf-input min-h-[38px] w-full rounded-xl border border-white/15 bg-[#050814]/80 px-3 py-1.5 text-xs text-[#f8fafc]"
                       />
                     </div>
-                    <div>
+                    <div className="min-w-0">
                       <label className="mb-1 block text-[11px] font-medium text-[#cbd5e1]">
                         Hall / Seat Label (Movie {editingMovieIndex + 1})
                       </label>
@@ -1404,7 +1684,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2.5">
                     <div>
                       <label className="mb-1 block text-[11px] font-medium text-[#cbd5e1]">
                         Edition Badge
@@ -1420,6 +1700,20 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                     </div>
                     <div>
                       <label className="mb-1 block text-[11px] font-medium text-[#cbd5e1]">
+                        Duration / Runtime
+                      </label>
+                      <input
+                        type="text"
+                        maxLength={28}
+                        value={editingSlot.durationLabel || ''}
+                        onChange={(e) => updateDraftSlot({ durationLabel: e.target.value })}
+                        onBlur={() => commitCinema(draftCinemaRef.current)}
+                        placeholder="15m · Feature"
+                        className="rf-input font-mono-num min-h-[38px] w-full rounded-xl border border-white/15 bg-[#050814]/80 px-3 py-1.5 text-xs text-[#e2e8f0]"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-[11px] font-medium text-[#cbd5e1]">
                         Serial Prefix
                       </label>
                       <input
@@ -1427,7 +1721,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                         maxLength={14}
                         value={draftCinema.ticketSerialPrefix}
                         onChange={(e) =>
-                          setDraftCinema((p) => ({
+                          updateDraftCinema((p) => ({
                             ...p,
                             ticketSerialPrefix: e.target.value.toUpperCase(),
                           }))
@@ -1444,12 +1738,12 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                       <input
                         type="number"
                         min={1}
-                        max={99}
+                        max={999}
                         value={draftCinema.ticketCoinCost}
                         onChange={(e) =>
-                          setDraftCinema((p) => ({
+                          updateDraftCinema((p) => ({
                             ...p,
-                            ticketCoinCost: Math.max(1, Math.min(99, Number(e.target.value) || 5)),
+                            ticketCoinCost: Math.max(1, Math.min(999, Number(e.target.value) || 5)),
                           }))
                         }
                         onBlur={() => commitCinema(draftCinemaRef.current)}
@@ -1460,7 +1754,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
 
                   <div>
                     <label className="mb-1 block text-[11px] font-medium text-[#cbd5e1]">
-                      Special Note / Subtitle (Movie {editingMovieIndex + 1})
+                      Special Note / Description (Movie {editingMovieIndex + 1})
                     </label>
                     <input
                       type="text"
@@ -1518,13 +1812,23 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                       type="text"
                       maxLength={480_000}
                       value={editingSlot.posterImage}
-                      onChange={(e) => updateDraftSlot({ posterImage: e.target.value })}
-                      onBlur={() =>
-                        updateDraftSlot(
-                          { posterImage: sanitizePosterImage(draftCinemaRef.current.movies[editingMovieIndex]?.posterImage) },
-                          true,
-                        )
-                      }
+                      onChange={(e) => {
+                        setPosterUploadNotice(null);
+                        updateDraftSlot({ posterImage: e.target.value });
+                      }}
+                      onBlur={() => {
+                        const rawVal = (
+                          draftCinemaRef.current.movies[editingMovieIndex]?.posterImage || ''
+                        ).trim();
+                        const cleaned = sanitizePosterImage(rawVal);
+                        if (rawVal && !cleaned) {
+                          setPosterUploadNotice({
+                            ok: false,
+                            msg: 'Invalid artwork URL or image exceeds storage limit. Use ./poster.jpg, https://..., or Upload Image.',
+                          });
+                        }
+                        updateDraftSlot({ posterImage: cleaned }, true);
+                      }}
                       placeholder="./poster-1.jpg or https://... or upload image file"
                       className="rf-input font-mono-num min-h-[36px] w-full rounded-xl border border-white/15 bg-[#040711] px-3 py-1.5 text-[11px] text-[#e0f2fe]"
                     />
@@ -1587,7 +1891,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                 </form>
 
                 {/* Right: Real-time Live LuxuryMovieTicketCard Preview */}
-                <div className="lg:col-span-5 space-y-2 rounded-2xl border border-white/10 bg-[#040711]/75 p-3">
+                <div className="lg:col-span-5 min-w-0 space-y-2 rounded-2xl border border-white/10 bg-[#040711]/75 p-3">
                   <div className="flex items-center justify-between text-[10.5px] px-1">
                     <span className="font-mono-num uppercase tracking-wider text-[#fde68a]">
                       Live Preview · Movie {editingMovieIndex + 1}
@@ -1710,150 +2014,179 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                     YouTube URL
                   </button>
 
-                  <button
-                    type="button"
-                    onClick={() =>
-                      updateDraftSlot(
-                        {
-                          videoSource: '',
-                          editionBadge: DEFAULT_CINEMA_MOVIES[editingMovieIndex].editionBadge,
-                          specialNote: DEFAULT_CINEMA_MOVIES[editingMovieIndex].specialNote,
-                        },
-                        true,
-                      )
-                    }
-                    className="rf-control-btn rounded-full px-3 py-1.5 font-mono-num text-[11px] font-medium text-[#cbd5e1]"
-                  >
-                    Standby Card (Empty)
-                  </button>
-                </div>
-              </div>
-
-              <div>
-                <label className="mb-1 block text-[11px] font-medium text-[#cbd5e1]">
-                  Video Source URL / Relative Path (Movie {editingMovieIndex + 1})
-                </label>
-                <input
-                  type="text"
-                  maxLength={512}
-                  value={editingSlot.videoSource}
-                  onChange={(e) => updateDraftSlot({ videoSource: e.target.value })}
-                  onBlur={() => commitCinema(draftCinemaRef.current)}
-                  placeholder="./cinema.mp4 or https://pub-...r2.dev/movie.mp4 or https://youtu.be/..."
-                  className="rf-input font-mono-num min-h-[40px] w-full rounded-xl border border-white/15 bg-[#050814]/80 px-3 py-2 text-xs text-[#e0f2fe]"
-                />
-                <p className="mt-1 text-[10.5px] text-[#94a3b8]">
-                  Supports GitHub Pages relative paths (<code className="text-[#fde68a]">./movie.mp4</code>), HTTPS MP4/WebM streams, or YouTube links.
-                  {resolvedDraftVideo.reason ? ` — ${resolvedDraftVideo.reason}` : ''}
-                </p>
-              </div>
-
-              {/* Mini Loading Screen + Duration Slider */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-xl border border-white/10 bg-[#050814]/65 p-3">
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-semibold text-[#f8fafc]">
-                      Seat Mini Loading Sequence
-                    </span>
                     <button
                       type="button"
                       onClick={() =>
-                        commitCinema({
-                          ...draftCinema,
-                          miniLoadingEnabled: !draftCinema.miniLoadingEnabled,
-                        })
+                        updateDraftSlot(
+                          {
+                            videoSource: 'https://drive.google.com/file/d/YOUR_DRIVE_FILE_ID/view',
+                            editionBadge: 'GDRIVE STREAM',
+                            specialNote:
+                              'Google Drive /preview embed — paste your Drive share link above',
+                          },
+                          true,
+                        )
                       }
-                      aria-pressed={draftCinema.miniLoadingEnabled}
-                      className={`rounded-full border px-3 py-0.5 font-mono-num text-[10.5px] font-semibold ${
-                        draftCinema.miniLoadingEnabled
-                          ? 'border-[#34d399]/60 bg-[#34d399]/18 text-[#a7f3d0]'
-                          : 'border-white/15 bg-white/[0.04] text-[#94a3b8]'
-                      }`}
+                      className="rf-control-btn rounded-full border-[#a78bfa]/45 bg-[#a78bfa]/14 px-3 py-1.5 font-mono-num text-[11px] font-semibold text-[#ddd6fe]"
                     >
-                      {draftCinema.miniLoadingEnabled ? 'Enabled' : 'Instant Start'}
+                      Google Drive
                     </button>
-                  </div>
-                  <div className="space-y-1">
-                    <div className="flex justify-between text-[11px] text-[#94a3b8]">
-                      <span>Dimming Curtain Duration</span>
-                      <span className="font-mono-num text-[#fde68a]">
-                        {draftCinema.miniLoadingDurationSec.toFixed(1)}s
-                      </span>
-                    </div>
-                    <input
-                      type="range"
-                      min={0.5}
-                      max={5.0}
-                      step={0.1}
-                      disabled={!draftCinema.miniLoadingEnabled}
-                      value={draftCinema.miniLoadingDurationSec}
-                      onChange={(e) =>
-                        setDraftCinema((p) => ({
-                          ...p,
-                          miniLoadingDurationSec: Number(e.target.value),
-                        }))
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateDraftSlot(
+                          {
+                            videoSource: '',
+                            editionBadge: DEFAULT_CINEMA_MOVIES[editingMovieIndex].editionBadge,
+                            specialNote: DEFAULT_CINEMA_MOVIES[editingMovieIndex].specialNote,
+                          },
+                          true,
+                        )
                       }
-                      onMouseUp={() => commitCinema(draftCinema)}
-                      onTouchEnd={() => commitCinema(draftCinema)}
-                      className="rf-slider w-full disabled:opacity-45"
-                      style={
-                        {
-                          '--vol-fill': `${((draftCinema.miniLoadingDurationSec - 0.5) / 4.5) * 100}%`,
-                        } as React.CSSProperties
-                      }
-                    />
+                      className="rf-control-btn rounded-full px-3 py-1.5 font-mono-num text-[11px] font-medium text-[#cbd5e1]"
+                    >
+                      Standby Card (Empty)
+                    </button>
                   </div>
                 </div>
 
-                {/* Theater Crowd Level & Hall Lighting Ambience */}
-                <div className="space-y-2.5">
-                  <div>
-                    <span className="mb-1 block text-[11px] font-semibold text-[#cbd5e1]">
-                      Theater Audience Crowd Level
-                    </span>
-                    <div className="grid grid-cols-3 gap-1.5">
-                      {(
-                        [
-                          { id: 'full', label: 'Full Crowd' },
-                          { id: 'cozy', label: 'Cozy' },
-                          { id: 'private', label: 'Private VIP' },
-                        ] as { id: TheaterCrowdLevel; label: string }[]
-                      ).map((opt) => (
-                        <button
-                          key={opt.id}
-                          type="button"
-                          onClick={() => commitCinema({ ...draftCinema, theaterCrowdLevel: opt.id })}
-                          aria-pressed={draftCinema.theaterCrowdLevel === opt.id}
-                          className={`rounded-full border py-1 text-[11px] font-medium transition-colors ${
-                            draftCinema.theaterCrowdLevel === opt.id
-                              ? 'border-[#7dd3fc]/65 bg-[#7dd3fc]/20 text-[#e0f2fe]'
-                              : 'border-white/12 bg-white/[0.04] text-[#cbd5e1]'
-                          }`}
-                        >
-                          {opt.label}
-                        </button>
-                      ))}
+                <div>
+                  <label className="mb-1 block text-[11px] font-medium text-[#cbd5e1]">
+                    Video Source URL / Relative Path (Movie {editingMovieIndex + 1})
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={512}
+                    value={editingSlot.videoSource}
+                    onChange={(e) => updateDraftSlot({ videoSource: e.target.value })}
+                    onBlur={() => commitCinema(draftCinemaRef.current)}
+                    placeholder="./cinema.mp4, https://.../movie.mp4, https://youtu.be/..., or Google Drive link"
+                    className="rf-input font-mono-num min-h-[40px] w-full rounded-xl border border-white/15 bg-[#050814]/80 px-3 py-2 text-xs text-[#e0f2fe]"
+                  />
+                  <p className="mt-1 text-[10.5px] text-[#94a3b8]">
+                    Supports relative paths (<code className="text-[#fde68a]">./movie.mp4</code>), HTTPS MP4/WebM streams (R2 / pomf.lain.la), YouTube, and Google Drive links.
+                    {resolvedDraftVideo.reason ? ` — ${resolvedDraftVideo.reason}` : ''}
+                  </p>
+                </div>
+
+                {/* Mini Loading Screen + Duration Slider */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-xl border border-white/10 bg-[#050814]/65 p-3">
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-semibold text-[#f8fafc]">
+                        Seat Mini Loading Sequence
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updateDraftCinema(
+                            (p) => ({
+                              ...p,
+                              miniLoadingEnabled: !p.miniLoadingEnabled,
+                            }),
+                            true,
+                          )
+                        }
+                        aria-pressed={draftCinema.miniLoadingEnabled}
+                        className={`rounded-full border px-3 py-0.5 font-mono-num text-[10.5px] font-semibold ${
+                          draftCinema.miniLoadingEnabled
+                            ? 'border-[#34d399]/60 bg-[#34d399]/18 text-[#a7f3d0]'
+                            : 'border-white/15 bg-white/[0.04] text-[#94a3b8]'
+                        }`}
+                      >
+                        {draftCinema.miniLoadingEnabled ? 'Enabled' : 'Instant Start'}
+                      </button>
+                    </div>
+                    <div className="space-y-1">
+                      <div className="flex justify-between text-[11px] text-[#94a3b8]">
+                        <span>Dimming Curtain Duration</span>
+                        <span className="font-mono-num text-[#fde68a]">
+                          {draftCinema.miniLoadingDurationSec.toFixed(1)}s
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min={0.5}
+                        max={5.0}
+                        step={0.1}
+                        disabled={!draftCinema.miniLoadingEnabled}
+                        value={draftCinema.miniLoadingDurationSec}
+                        onChange={(e) =>
+                          updateDraftCinema((p) => ({
+                            ...p,
+                            miniLoadingDurationSec: Number(e.target.value),
+                          }))
+                        }
+                        onMouseUp={() => commitCinema(draftCinemaRef.current)}
+                        onTouchEnd={() => commitCinema(draftCinemaRef.current)}
+                        className="rf-slider w-full disabled:opacity-45"
+                        style={
+                          {
+                            '--vol-fill': `${((draftCinema.miniLoadingDurationSec - 0.5) / 4.5) * 100}%`,
+                          } as React.CSSProperties
+                        }
+                      />
                     </div>
                   </div>
 
-                  <div>
-                    <span className="mb-1 block text-[11px] font-semibold text-[#cbd5e1]">
-                      Hall Lighting Ambience
-                    </span>
-                    <div className="grid grid-cols-3 gap-1.5">
-                      {(
-                        [
-                          { id: 'classic', label: 'Classic Gold' },
-                          { id: 'candlelight', label: 'Candlelight' },
-                          { id: 'starlight', label: 'Starlight' },
-                        ] as { id: TheaterHallAmbience; label: string }[]
-                      ).map((opt) => (
-                        <button
-                          key={opt.id}
-                          type="button"
-                          onClick={() =>
-                            commitCinema({ ...draftCinema, theaterHallAmbience: opt.id })
-                          }
+                  {/* Theater Crowd Level & Hall Lighting Ambience */}
+                  <div className="space-y-2.5">
+                    <div>
+                      <span className="mb-1 block text-[11px] font-semibold text-[#cbd5e1]">
+                        Theater Audience Crowd Level
+                      </span>
+                      <div className="grid grid-cols-3 gap-1.5">
+                        {(
+                          [
+                            { id: 'full', label: 'Full Crowd' },
+                            { id: 'cozy', label: 'Cozy' },
+                            { id: 'private', label: 'Private VIP' },
+                          ] as { id: TheaterCrowdLevel; label: string }[]
+                        ).map((opt) => (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() =>
+                              updateDraftCinema(
+                                (p) => ({ ...p, theaterCrowdLevel: opt.id }),
+                                true,
+                              )
+                            }
+                            aria-pressed={draftCinema.theaterCrowdLevel === opt.id}
+                            className={`rounded-full border py-1 text-[11px] font-medium transition-colors ${
+                              draftCinema.theaterCrowdLevel === opt.id
+                                ? 'border-[#7dd3fc]/65 bg-[#7dd3fc]/20 text-[#e0f2fe]'
+                                : 'border-white/12 bg-white/[0.04] text-[#cbd5e1]'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div>
+                      <span className="mb-1 block text-[11px] font-semibold text-[#cbd5e1]">
+                        Hall Lighting Ambience
+                      </span>
+                      <div className="grid grid-cols-3 gap-1.5">
+                        {(
+                          [
+                            { id: 'classic', label: 'Classic Gold' },
+                            { id: 'candlelight', label: 'Candlelight' },
+                            { id: 'starlight', label: 'Starlight' },
+                          ] as { id: TheaterHallAmbience; label: string }[]
+                        ).map((opt) => (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() =>
+                              updateDraftCinema(
+                                (p) => ({ ...p, theaterHallAmbience: opt.id }),
+                                true,
+                              )
+                            }
                           aria-pressed={draftCinema.theaterHallAmbience === opt.id}
                           className={`rounded-full border py-1 text-[11px] font-medium transition-colors ${
                             draftCinema.theaterHallAmbience === opt.id
@@ -1876,7 +2209,23 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                   className="rf-cta-luminous inline-flex min-h-[36px] items-center gap-1.5 rounded-full bg-gradient-to-r from-[#fbbf24] to-[#34d399] px-4 text-xs font-bold text-[#050814]"
                 >
                   <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Save Cinema Settings</span>
+                  <span>Save Cinema Locally</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={globalSyncBusy !== 'idle'}
+                  onClick={() => void handlePublishGlobalConfig()}
+                  className="rf-control-btn inline-flex min-h-[36px] items-center gap-1.5 rounded-full border-[#7dd3fc]/55 bg-[#7dd3fc]/16 px-4 text-xs font-semibold text-[#e0f2fe] disabled:opacity-50"
+                >
+                  <Globe
+                    className={`h-3.5 w-3.5 text-[#7dd3fc] ${
+                      globalSyncBusy === 'publishing' ? 'animate-spin' : ''
+                    }`}
+                    aria-hidden="true"
+                  />
+                  <span>
+                    {globalSyncBusy === 'publishing' ? 'Publishing...' : 'Publish to All Visitors'}
+                  </span>
                 </button>
                 <button
                   type="button"
@@ -1894,6 +2243,17 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                   <span>Reset Theater Defaults</span>
                 </button>
               </div>
+              {globalSyncFeedback && (
+                <div
+                  className={`rounded-xl border px-3 py-2 text-xs ${
+                    globalSyncFeedback.ok
+                      ? 'border-[#34d399]/45 bg-[#34d399]/12 text-[#a7f3d0]'
+                      : 'border-[#ff5a5f]/45 bg-[#ff5a5f]/12 text-[#fecaca]'
+                  }`}
+                >
+                  {globalSyncFeedback.msg}
+                </div>
+              )}
             </section>
           )}
 
@@ -2027,7 +2387,182 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
 
           {showSection(
             'economy',
-            'santa letters secret castle door puzzle teleport jump landmark cinema booth ticket booth movie theater train aurora star summit time capsule',
+            'forest quest frostblitz star rush milk blaster gingerbread boss unlimited refill hp hero badge star difficulty',
+          ) && (
+            <section className="rounded-2xl border border-[#34d399]/35 bg-white/[0.03] p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Trees className="h-4 w-4 text-[#34d399]" aria-hidden="true" />
+                  <h3 className="text-sm font-semibold text-[#f8fafc]">
+                    FrostBlitz: Star Rush (Forest Quest) Controls
+                  </h3>
+                </div>
+                <span className="font-mono-num text-[11px] font-semibold text-[#a7f3d0]">
+                  {forestHeroBadge
+                    ? `Star Forest Champion${forestBestTimeSec ? ` · Best ${forestBestTimeSec}s` : ''}${forestBestCombo ? ` · x${forestBestCombo}` : ''}${forestBestScore ? ` · ${forestBestScore} pts` : ''}${forestLandmarksDiscovered ? ` · ${forestLandmarksDiscovered}/24` : ''}`
+                    : 'Champion Badge Locked'}
+                </span>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    flushAllDrafts(false);
+                    onJumpToScene('forest-quest');
+                  }}
+                  className="rf-control-btn inline-flex min-h-[36px] items-center gap-1.5 rounded-full border-[#34d399]/55 bg-[#34d399]/18 px-3.5 text-xs font-semibold text-[#a7f3d0]"
+                >
+                  <Trees className="h-3.5 w-3.5 text-[#34d399]" aria-hidden="true" />
+                  <span>Enter Forest Quest</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    flushAllDrafts(false);
+                    onJumpToScene('forest-boss-arena');
+                  }}
+                  className="rf-control-btn inline-flex min-h-[36px] items-center gap-1.5 rounded-full border-[#fbbf24]/55 bg-[#fbbf24]/18 px-3.5 text-xs font-semibold text-[#fde68a]"
+                >
+                  <Star className="h-3.5 w-3.5 text-[#fbbf24]" aria-hidden="true" />
+                  <span>Teleport to Boss Ring</span>
+                </button>
+
+                {onRefillForestMilk && (
+                  <button
+                    type="button"
+                    onClick={onRefillForestMilk}
+                    className="rf-control-btn inline-flex min-h-[36px] items-center gap-1.5 rounded-full border-[#7dd3fc]/50 bg-[#7dd3fc]/16 px-3.5 text-xs font-semibold text-[#e0f2fe]"
+                  >
+                    <span>Refill Milk (+10)</span>
+                  </button>
+                )}
+
+                {onToggleForestUnlimitedMilk && (
+                  <button
+                    type="button"
+                    onClick={onToggleForestUnlimitedMilk}
+                    aria-pressed={forestUnlimitedMilk}
+                    className={`rf-control-btn inline-flex min-h-[36px] items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold ${
+                      forestUnlimitedMilk
+                        ? 'border-[#34d399]/65 bg-[#34d399]/22 text-[#a7f3d0]'
+                        : 'text-[#cbd5e1]'
+                    }`}
+                  >
+                    <span>Unlimited Milk: {forestUnlimitedMilk ? 'ON' : 'OFF'}</span>
+                  </button>
+                )}
+              </div>
+
+              {onChangeForestBossDifficulty && (
+                <div className="flex flex-wrap items-center gap-2 border-t border-white/10 pt-2.5">
+                  <span className="text-[11px] font-medium text-[#94a3b8]">Boss Difficulty:</span>
+                  {(
+                    [
+                      { id: 'standard', label: 'Standard (140 HP)' },
+                      { id: 'arcade', label: 'Arcade (180 HP)' },
+                      { id: 'hardcore', label: 'Hard-Core (250 HP)' },
+                    ] as const
+                  ).map((tier) => {
+                    const active = forestBossDifficulty === tier.id;
+                    return (
+                      <button
+                        key={tier.id}
+                        type="button"
+                        onClick={() => onChangeForestBossDifficulty(tier.id)}
+                        aria-pressed={active}
+                        className={`rf-control-btn inline-flex min-h-[32px] items-center rounded-full px-3 text-[11px] font-semibold ${
+                          active
+                            ? 'border-[#fbbf24]/70 bg-[#fbbf24]/24 text-[#fde68a]'
+                            : 'text-[#cbd5e1]'
+                        }`}
+                      >
+                        {tier.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {onSetForestBossHpPct && (
+                <div className="flex flex-wrap items-center gap-2 border-t border-white/10 pt-2.5">
+                  <span className="text-[11px] font-medium text-[#94a3b8]">Boss HP:</span>
+                  {[100, 65, 30, 0].map((pct) => (
+                    <button
+                      key={pct}
+                      type="button"
+                      onClick={() => onSetForestBossHpPct(pct)}
+                      className="rf-control-btn inline-flex min-h-[32px] items-center rounded-full px-3 text-[11px] font-semibold text-[#fecdd3]"
+                    >
+                      {pct === 0
+                        ? 'Defeat (0%)'
+                        : pct === 65
+                          ? '65% (Phase 2)'
+                          : pct === 30
+                            ? '30% (Phase 3)'
+                            : `${pct}%`}
+                    </button>
+                  ))}
+
+                  {onResetForestQuest && (
+                    <button
+                      type="button"
+                      onClick={onResetForestQuest}
+                      className="rf-control-btn ml-auto inline-flex min-h-[32px] items-center gap-1 rounded-full px-3 text-[11px] font-medium text-[#fecaca]"
+                    >
+                      <RotateCcw className="h-3 w-3 text-[#ff5a5f]" aria-hidden="true" />
+                      <span>Reset Quest &amp; Badge</span>
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {(onGrantForestGreenCandy || onSetForestPlayerHp) && (
+                <div className="flex flex-wrap items-center gap-2 border-t border-white/10 pt-2.5">
+                  <span className="text-[11px] font-medium text-[#94a3b8]">Survival HP:</span>
+                  {onGrantForestGreenCandy && (
+                    <button
+                      type="button"
+                      onClick={onGrantForestGreenCandy}
+                      className="rf-control-btn inline-flex min-h-[32px] items-center gap-1 rounded-full border-[#34d399]/50 bg-[#34d399]/18 px-3 text-[11px] font-semibold text-[#a7f3d0]"
+                    >
+                      <span>Green Candy (+10 HP)</span>
+                    </button>
+                  )}
+                  {onSetForestPlayerHp && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => onSetForestPlayerHp(100)}
+                        className="rf-control-btn inline-flex min-h-[32px] items-center rounded-full px-3 text-[11px] font-semibold text-[#6ee7b7]"
+                      >
+                        Full HP (100)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onSetForestPlayerHp(20)}
+                        className="rf-control-btn inline-flex min-h-[32px] items-center rounded-full px-3 text-[11px] font-semibold text-[#fde68a]"
+                      >
+                        Test Low HP (20)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onSetForestPlayerHp(0)}
+                        className="rf-control-btn inline-flex min-h-[32px] items-center rounded-full px-3 text-[11px] font-semibold text-[#fda4af]"
+                      >
+                        Trigger Defeat (0 HP)
+                      </button>
+                    </>
+                  )}
+                </div>
+              )}
+            </section>
+          )}
+
+          {showSection(
+            'economy',
+            'santa letters secret castle door puzzle teleport jump landmark cinema booth ticket booth movie theater train aurora star summit time capsule forest',
           ) && (
             <div className="space-y-4">
               <section className="rounded-2xl border border-white/12 bg-white/[0.03] p-4 space-y-3">
@@ -2164,15 +2699,9 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                         accent: 'text-[#fbbf24]',
                       },
                       {
-                        target: 'cinema-booth',
-                        title: 'Cinema Ticket Booth',
-                        sub: 'Front Kiosk · Coin Redeem Counter',
-                        accent: 'text-[#f472b6]',
-                      },
-                      {
                         target: 'movie-theater',
-                        title: '3D Movie Theater Hall',
-                        sub: 'Exterior Gate → VIP Seat → Big Screen',
+                        title: '3D Movie Theater Hall & Box Office',
+                        sub: 'Rotating 3-Movie Posters · Hall Ticket Desk → Screen',
                         accent: 'text-[#fbbf24]',
                       },
                       {
@@ -2216,6 +2745,18 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                         title: 'North Pole Train & Palace',
                         sub: 'Train → Snow slide → Party Palace',
                         accent: 'text-[#ff5a5f]',
+                      },
+                      {
+                        target: 'forest-quest',
+                        title: 'FrostBlitz: Star Rush Start',
+                        sub: '20 Milk Bottles · 24 Snowy Landmarks',
+                        accent: 'text-[#34d399]',
+                      },
+                      {
+                        target: 'forest-boss-arena',
+                        title: 'Gingerbread Boss Ring',
+                        sub: '3-Phase Giant Gingerbread Boy Arena',
+                        accent: 'text-[#fda4af]',
                       },
                     ] as const
                   ).map((item) => (
@@ -2996,9 +3537,9 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
             </section>
           )}
 
-          {/* ================= TAB 6: AUDIO, PERSISTENCE BACKUP & GITHUB PAGES ================= */}
+          {/* ================= TAB 5: AUDIO (.song.mp3) & SOUND ZONES ================= */}
           {showSection(
-            'audio',
+            'visuals',
             'audio song mp3 music volume mute ducking theater sfx sound zones cues bells chime',
           ) && (
             <section className="rounded-2xl border border-white/12 bg-white/[0.03] p-4 space-y-3">
@@ -3149,7 +3690,206 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
           )}
 
           {showSection(
-            'audio',
+            'global',
+            'global sync github gist publish visitors remote winterverse-config json token pull',
+          ) && (
+            <section className="rounded-2xl border border-[#7dd3fc]/40 bg-gradient-to-br from-[#0c1630]/80 to-[#081022]/80 p-4 space-y-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <Globe className="h-4 w-4 text-[#7dd3fc] shrink-0" aria-hidden="true" />
+                  <h3 className="text-sm font-semibold text-[#f8fafc]">
+                    Global Sync (GitHub Gist + ./winterverse-config.json)
+                  </h3>
+                </div>
+                <span className="rounded-full border border-[#34d399]/40 bg-[#34d399]/14 px-2.5 py-0.5 font-mono-num text-[10px] font-semibold text-[#a7f3d0]">
+                  {globalSyncStatusLabel || 'Zero Firebase · 100% Free'}
+                </span>
+              </div>
+
+              <p className="text-[11.5px] leading-relaxed text-[#cbd5e1]">
+                Publish your <strong>3 Movies, Custom Posters, Coin/Ticket settings, Countdown Gate, Creator Greeting, VR Gift</strong> &amp; <strong>Forest Quest difficulty</strong> so every visitor logging in from any phone or browser automatically receives your latest updates.
+              </p>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div className="min-w-0">
+                  <label className="mb-1 block text-[11px] font-medium text-[#cbd5e1]">
+                    Public GitHub Gist ID (or paste Gist URL; leave blank to auto-create)
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={180}
+                    value={gistIdInput}
+                    onChange={(e) => {
+                      setGistIdInput(e.target.value);
+                      setGlobalSyncFeedback(null);
+                    }}
+                    onBlur={() => {
+                      const extracted = extractValidGistId(gistIdInput);
+                      if (extracted) setGistIdInput(extracted);
+                      saveGlobalSyncCredentials({ gistId: extracted || gistIdInput });
+                    }}
+                    placeholder="e.g. a1b2c3d4e5f6... or https://gist.github.com/..."
+                    className="rf-input font-mono-num min-h-[38px] w-full rounded-xl border border-white/15 bg-[#050814]/85 px-3 py-1.5 text-xs text-[#e0f2fe]"
+                  />
+                </div>
+
+                <div className="min-w-0">
+                  <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+                    <label className="text-[11px] font-medium text-[#cbd5e1]">
+                      GitHub Personal Access Token (<code className="text-[#fde68a]">gist</code> scope · browser-only)
+                    </label>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setShowGithubToken((p) => !p)}
+                        className="text-[10.5px] font-semibold text-[#7dd3fc] hover:text-[#bae6fd]"
+                      >
+                        {showGithubToken ? 'Hide' : 'Show'}
+                      </button>
+                      {githubTokenInput && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setGithubTokenInput('');
+                            clearStoredGithubToken();
+                            setGlobalSyncFeedback({
+                              ok: true,
+                              msg: 'Cleared GitHub token from this browser.',
+                            });
+                          }}
+                          className="text-[10.5px] font-semibold text-[#fecaca] hover:text-white"
+                        >
+                          Clear Token
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  <input
+                    type={showGithubToken ? 'text' : 'password'}
+                    autoComplete="off"
+                    maxLength={260}
+                    value={githubTokenInput}
+                    onChange={(e) => {
+                      setGithubTokenInput(e.target.value);
+                      setGlobalSyncFeedback(null);
+                    }}
+                    onBlur={() => saveGlobalSyncCredentials({ githubToken: githubTokenInput })}
+                    placeholder="ghp_... or github_pat_... (stored ONLY in this browser)"
+                    className="rf-input font-mono-num min-h-[38px] w-full rounded-xl border border-white/15 bg-[#050814]/85 px-3 py-1.5 text-xs text-[#fde68a]"
+                  />
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const saved = saveGlobalSyncCredentials({
+                      gistId: gistIdInput,
+                      githubToken: githubTokenInput,
+                    });
+                    if (saved.gistId) setGistIdInput(saved.gistId);
+                    flushAllDrafts(true);
+                    setGlobalSyncFeedback({
+                      ok: true,
+                      msg: 'Saved changes & credentials locally in this browser.',
+                    });
+                  }}
+                  className="rf-control-btn inline-flex min-h-[36px] items-center gap-1.5 rounded-full border-[#34d399]/50 bg-[#34d399]/14 px-3.5 text-xs font-semibold text-[#a7f3d0]"
+                >
+                  <Save className="h-3.5 w-3.5 text-[#34d399]" aria-hidden="true" />
+                  <span>Save Locally</span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={globalSyncBusy !== 'idle'}
+                  onClick={() => void handlePublishGlobalConfig()}
+                  className="rf-cta-luminous inline-flex min-h-[36px] items-center gap-1.5 rounded-full bg-gradient-to-r from-[#7dd3fc] via-[#38bdf8] to-[#34d399] px-4 text-xs font-bold text-[#050814] disabled:opacity-50"
+                >
+                  <Globe
+                    className={`h-3.5 w-3.5 ${globalSyncBusy === 'publishing' ? 'animate-spin' : ''}`}
+                    aria-hidden="true"
+                  />
+                  <span>
+                    {globalSyncBusy === 'publishing'
+                      ? 'Publishing Live...'
+                      : extractValidGistId(gistIdInput)
+                        ? 'Publish to All Visitors'
+                        : 'Create Public Gist & Publish'}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={globalSyncBusy !== 'idle'}
+                  onClick={() => void handlePullGlobalConfigNow()}
+                  className="rf-control-btn inline-flex min-h-[36px] items-center gap-1.5 rounded-full border-[#fbbf24]/45 bg-[#fbbf24]/14 px-3.5 text-xs font-semibold text-[#fde68a] disabled:opacity-50"
+                >
+                  <RefreshCw
+                    className={`h-3.5 w-3.5 text-[#fbbf24] ${
+                      globalSyncBusy === 'pulling' ? 'animate-spin' : ''
+                    }`}
+                    aria-hidden="true"
+                  />
+                  <span>
+                    {globalSyncBusy === 'pulling' ? 'Pulling...' : 'Pull Latest Global Config'}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleDownloadWinterverseConfigJson}
+                  className="rf-control-btn inline-flex min-h-[36px] items-center gap-1.5 rounded-full px-3 text-xs font-medium text-[#e0f2fe]"
+                >
+                  <Download className="h-3.5 w-3.5 text-[#7dd3fc]" aria-hidden="true" />
+                  <span>Download {GLOBAL_CONFIG_FILENAME}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => void handleCopyWinterverseConfigJson()}
+                  className="rf-control-btn inline-flex min-h-[36px] items-center gap-1.5 rounded-full px-3 text-xs font-medium text-[#bae6fd]"
+                >
+                  {copiedGlobalJson ? (
+                    <>
+                      <Check className="h-3.5 w-3.5 text-[#34d399]" aria-hidden="true" />
+                      <span>Copied Global JSON!</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="h-3.5 w-3.5 text-[#7dd3fc]" aria-hidden="true" />
+                      <span>Copy Global JSON</span>
+                    </>
+                  )}
+                </button>
+              </div>
+
+              {globalSyncFeedback && (
+                <div
+                  className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs ${
+                    globalSyncFeedback.ok
+                      ? 'border-[#34d399]/50 bg-[#34d399]/14 text-[#a7f3d0]'
+                      : 'border-[#ff5a5f]/50 bg-[#ff5a5f]/14 text-[#fecaca]'
+                  }`}
+                >
+                  <span className="font-medium">{globalSyncFeedback.msg}</span>
+                  {extractValidGistId(gistIdInput) && (
+                    <span className="font-mono-num text-[10.5px] text-[#e0f2fe]">
+                      Share parameter: <code className="text-[#fde68a]">?gist={extractValidGistId(gistIdInput)}</code>
+                    </span>
+                  )}
+                </div>
+              )}
+
+              <p className="text-[10.5px] leading-relaxed text-[#94a3b8]">
+                Tip: To make your Gist automatic for all GitHub Pages visitors even without <code className="text-[#fde68a]">?gist=...</code>, click <strong>Download winterverse-config.json</strong> (it includes your <code className="text-[#fde68a]">publicGistId</code>) and replace <code className="text-[#fde68a]">public/winterverse-config.json</code> once — every future <strong>Publish to All Visitors</strong> click updates live immediately! Visitor coins, tickets &amp; hero progress stay private to each visitor.
+              </p>
+            </section>
+          )}
+
+          {showSection(
+            'global',
             'backup export import json config persistence store reset defaults restore',
           ) && (
             <section className="rounded-2xl border border-[#34d399]/30 bg-white/[0.03] p-4 space-y-3.5">
@@ -3277,7 +4017,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
           )}
 
           {showSection(
-            'audio',
+            'global',
             'github pages readiness diagnostics relative paths localstorage webgl check',
           ) && (
             <section className="rounded-2xl border border-white/12 bg-white/[0.03] p-4 space-y-3">
@@ -3345,6 +4085,72 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
             </section>
           )}
         </div>
+
+        {/* Sticky Bottom Action Bar (shrink-0, always visible & clickable on 360px+ & short screens) */}
+        <footer className="shrink-0 flex flex-wrap items-center justify-between gap-2 border-t border-white/10 bg-[#030610]/94 px-3.5 py-2.5 sm:px-6 pb-[max(0.65rem,env(safe-area-inset-bottom))]">
+          <span className="hidden sm:inline font-mono-num text-[11px] text-[#94a3b8] truncate">
+            {globalSyncFeedback
+              ? globalSyncFeedback.msg
+              : hasUnsavedChanges
+                ? 'Unsaved local edits ready to save or publish'
+                : globalSyncStatusLabel || 'All local edits synced'}
+          </span>
+          <div className="flex w-full sm:w-auto flex-wrap items-center justify-end gap-1.5 sm:gap-2">
+            <button
+              type="button"
+              onClick={() => flushAllDrafts(true)}
+              className={`rf-control-btn inline-flex min-h-[36px] items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold transition-all ${
+                hasUnsavedChanges
+                  ? 'border-[#34d399]/75 bg-[#34d399]/24 text-[#a7f3d0]'
+                  : 'border-[#34d399]/40 bg-[#34d399]/12 text-[#a7f3d0]'
+              }`}
+            >
+              <Save className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>Save Locally</span>
+            </button>
+
+            <button
+              type="button"
+              disabled={globalSyncBusy !== 'idle'}
+              onClick={() => void handlePublishGlobalConfig()}
+              className="rf-control-btn inline-flex min-h-[36px] items-center gap-1.5 rounded-full border-[#7dd3fc]/55 bg-[#7dd3fc]/16 px-3 py-1.5 text-xs font-bold text-[#e0f2fe] disabled:opacity-50"
+            >
+              <Globe
+                className={`h-3.5 w-3.5 shrink-0 text-[#7dd3fc] ${
+                  globalSyncBusy === 'publishing' ? 'animate-spin' : ''
+                }`}
+                aria-hidden="true"
+              />
+              <span>
+                {globalSyncBusy === 'publishing' ? 'Publishing...' : 'Publish Global'}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              disabled={globalSyncBusy !== 'idle'}
+              onClick={() => void handlePullGlobalConfigNow()}
+              className="rf-control-btn inline-flex min-h-[36px] items-center gap-1.5 rounded-full border-[#fbbf24]/45 bg-[#fbbf24]/14 px-3 py-1.5 text-xs font-semibold text-[#fde68a] disabled:opacity-50"
+            >
+              <RefreshCw
+                className={`h-3.5 w-3.5 shrink-0 text-[#fbbf24] ${
+                  globalSyncBusy === 'pulling' ? 'animate-spin' : ''
+                }`}
+                aria-hidden="true"
+              />
+              <span>{globalSyncBusy === 'pulling' ? 'Pulling...' : 'Pull Global'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleCloseSafely}
+              className="rf-control-btn inline-flex min-h-[36px] items-center gap-1 rounded-full px-3 py-1.5 text-xs font-semibold text-[#e2e8f0]"
+            >
+              <X className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>Close</span>
+            </button>
+          </div>
+        </footer>
       </div>
     </div>
   );

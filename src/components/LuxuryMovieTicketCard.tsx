@@ -78,12 +78,19 @@ export const LuxuryMovieTicketCard: React.FC<LuxuryMovieTicketCardProps> = ({
   inviteWish,
   slotOverride,
 }) => {
+  const ticketSlotId = ticket?.movieId || ticket?.usedForMovieId;
+  const matchedTicketSlot = ticketSlotId
+    ? config.movies?.find((m) => m.id === ticketSlotId)
+    : undefined;
   const activeSlot =
-    slotOverride || config.movies?.[config.activeMovieIndex ?? 0];
+    slotOverride || matchedTicketSlot || config.movies?.[config.activeMovieIndex ?? 0];
   const holderName = (ticket?.holderName || fallbackHolderName || 'Holiday Guest').trim();
   const venueName = config.venueName || 'North Pole Midnight Cinema';
   const movieTitle =
-    activeSlot?.movieTitle || config.movieTitle || 'A Starlight Winter Evening';
+    activeSlot?.movieTitle ||
+    ticket?.movieTitle ||
+    config.movieTitle ||
+    'A Starlight Winter Evening';
   const showtimeDate =
     activeSlot?.showtimeDate || config.showtimeDate || 'Dec 24 · 8:30 PM';
   const hallSeatLabel =
@@ -93,6 +100,7 @@ export const LuxuryMovieTicketCard: React.FC<LuxuryMovieTicketCardProps> = ({
     (config.specialNote || 'Complimentary Holiday Screening · Warm cocoa welcome');
   const editionBadge =
     activeSlot?.editionBadge || config.editionBadge || '2027 HOLIDAY EDITION';
+  const durationLabel = (activeSlot?.durationLabel || '').trim();
   const posterImage = (activeSlot?.posterImage ?? config.posterImage ?? '').trim();
 
   const [posterLoadFailed, setPosterLoadFailed] = useState(false);
@@ -195,32 +203,32 @@ export const LuxuryMovieTicketCard: React.FC<LuxuryMovieTicketCardProps> = ({
 
   return (
     <div
-      className="relative overflow-hidden rounded-[24px] border border-[#fbbf24]/50 bg-gradient-to-br from-[#0b132b]/95 via-[#070d1f]/98 to-[#130c18]/95 text-[#f8fafc] shadow-[0_18px_50px_rgba(0,0,0,0.6),0_0_32px_rgba(251,191,36,0.16)]"
+      className="relative overflow-hidden rounded-[20px] border border-[#fbbf24]/38 bg-gradient-to-br from-[#060c1a]/96 via-[#030610]/98 to-[#0e0814]/96 text-[#f8fafc] shadow-[0_18px_50px_rgba(0,0,0,0.68),0_0_28px_rgba(251,191,36,0.12)]"
       role="region"
       aria-label="Official Christmas Movie Theater Ticket"
     >
-      {/* Top gold foil sheen */}
+      {/* Top gold foil hairline */}
       <div
         aria-hidden="true"
-        className="pointer-events-none h-1.5 w-full bg-gradient-to-r from-[#f59e0b] via-[#fef08a] to-[#34d399]"
+        className="pointer-events-none h-[2px] w-full bg-gradient-to-r from-[#f59e0b] via-[#fef08a] to-[#34d399]"
       />
 
       {/* Subtle diagonal gold watermark glow */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute -right-14 -top-14 h-40 w-40 rounded-full bg-[#fbbf24]/12 blur-2xl"
+        className="pointer-events-none absolute -right-14 -top-14 h-40 w-40 rounded-full bg-[#fbbf24]/10 blur-2xl"
       />
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute -bottom-16 -left-12 h-36 w-36 rounded-full bg-[#34d399]/10 blur-2xl"
+        className="pointer-events-none absolute -bottom-16 -left-12 h-36 w-36 rounded-full bg-[#34d399]/8 blur-2xl"
       />
 
       <div className="relative flex flex-col sm:flex-row">
         {/* Main Admission Ticket Body */}
         <div className={`flex-1 min-w-0 ${compact ? 'p-3.5 sm:p-4' : 'p-4 sm:p-5'} space-y-3`}>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-[#fbbf24]/45 bg-[#fbbf24]/14 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#fde68a]">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 font-mono-num text-[10px] font-semibold uppercase tracking-[0.14em]">
+              <span className="inline-flex items-center gap-1 text-[#fde68a]">
                 <Sparkles className="h-3 w-3 text-[#fbbf24]" aria-hidden="true" />
                 <span>
                   {ticket
@@ -231,26 +239,28 @@ export const LuxuryMovieTicketCard: React.FC<LuxuryMovieTicketCardProps> = ({
                 </span>
               </span>
               {ticket && (
-                <span
-                  className={`inline-flex items-center rounded-full border px-2 py-0.5 font-mono-num text-[9.5px] font-bold uppercase tracking-wider ${
-                    isUsedTicket
-                      ? 'border-[#fb7185]/55 bg-[#fb7185]/18 text-[#fecdd3]'
-                      : 'border-[#34d399]/55 bg-[#34d399]/18 text-[#a7f3d0]'
-                  }`}
-                >
-                  {isUsedTicket ? 'Used · 1 Screening' : 'Unused · Valid'}
-                </span>
+                <>
+                  <span className="text-white/25" aria-hidden="true">·</span>
+                  <span className={isUsedTicket ? 'text-[#fecdd3]' : 'text-[#a7f3d0]'}>
+                    {isUsedTicket ? 'Used · 1 Screening' : 'Unused · Valid'}
+                  </span>
+                </>
               )}
-              <span className="inline-flex items-center rounded-full border border-[#7dd3fc]/35 bg-[#7dd3fc]/10 px-2 py-0.5 font-mono-num text-[9.5px] font-semibold uppercase tracking-wider text-[#bae6fd]">
-                {editionBadge}
-              </span>
+              <span className="text-white/25" aria-hidden="true">·</span>
+              <span className="text-[#7dd3fc]">{editionBadge}</span>
+              {durationLabel && (
+                <>
+                  <span className="text-white/25" aria-hidden="true">·</span>
+                  <span className="text-[#cbd5e1]">{durationLabel}</span>
+                </>
+              )}
             </div>
 
             <button
               type="button"
               onClick={() => void handleCopySerial()}
               title="Copy Ticket Pass Serial"
-              className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-white/[0.05] px-2.5 py-0.5 font-mono-num text-[10.5px] font-bold tracking-wider text-[#fde68a] transition hover:border-[#fbbf24]/50 hover:bg-[#fbbf24]/12"
+              className="inline-flex items-center gap-1 rounded-full border border-white/12 bg-[#030610]/70 px-2.5 py-0.5 font-mono-num text-[10.5px] font-bold tracking-wider text-[#fde68a] transition hover:border-[#fbbf24]/45 hover:bg-[#fbbf24]/10"
             >
               <span>#{serialCode}</span>
               {serialCopied ? (
@@ -264,7 +274,7 @@ export const LuxuryMovieTicketCard: React.FC<LuxuryMovieTicketCardProps> = ({
           <div className="flex items-center gap-3">
             {/* Custom Movie / Ticket Artwork Frame (Zero-Broken-Image Safe Fallback) */}
             <div
-              className={`relative shrink-0 overflow-hidden rounded-xl border border-[#fbbf24]/40 bg-gradient-to-br from-[#131d3b] via-[#0c142a] to-[#261428] shadow-[0_6px_18px_rgba(0,0,0,0.45)] ${
+              className={`relative shrink-0 overflow-hidden rounded-xl border border-[#fbbf24]/35 bg-gradient-to-br from-[#0e1730] via-[#070d1d] to-[#1a0d1c] shadow-[0_6px_18px_rgba(0,0,0,0.45)] ${
                 compact ? 'h-16 w-12 sm:h-[70px] sm:w-[54px]' : 'h-20 w-14 sm:h-24 sm:w-[70px]'
               }`}
             >
@@ -287,7 +297,7 @@ export const LuxuryMovieTicketCard: React.FC<LuxuryMovieTicketCardProps> = ({
             </div>
 
             <div className="min-w-0 flex-1">
-              <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#7dd3fc]">
+              <p className="flex items-center gap-1.5 font-mono-num text-[10.5px] font-semibold uppercase tracking-[0.14em] text-[#7dd3fc]">
                 <Film className="h-3.5 w-3.5 text-[#fbbf24] shrink-0" aria-hidden="true" />
                 <span className="truncate">{venueName}</span>
               </p>
@@ -301,7 +311,7 @@ export const LuxuryMovieTicketCard: React.FC<LuxuryMovieTicketCardProps> = ({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 rounded-2xl border border-white/12 bg-white/[0.03] p-3 text-xs">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 rounded-xl border border-white/10 bg-[#030610]/65 p-3 text-xs">
             <div className="min-w-0">
               <p className="text-[10px] uppercase tracking-wider text-[#94a3b8]">Ticket Holder</p>
               <p className="mt-0.5 font-semibold text-[#fde68a] truncate">{holderName}</p>
@@ -353,7 +363,7 @@ export const LuxuryMovieTicketCard: React.FC<LuxuryMovieTicketCardProps> = ({
               className={`inline-flex min-h-[32px] shrink-0 items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-semibold transition ${
                 inviteCopied
                   ? 'border-[#34d399]/60 bg-[#34d399]/20 text-[#a7f3d0]'
-                  : 'border-[#7dd3fc]/45 bg-[#7dd3fc]/12 text-[#bae6fd] hover:border-[#fbbf24]/55 hover:bg-[#fbbf24]/15 hover:text-[#fde68a]'
+                  : 'border-[#7dd3fc]/40 bg-[#7dd3fc]/10 text-[#bae6fd] hover:border-[#fbbf24]/55 hover:bg-[#fbbf24]/15 hover:text-[#fde68a]'
               }`}
             >
               {inviteCopied ? (
@@ -375,35 +385,35 @@ export const LuxuryMovieTicketCard: React.FC<LuxuryMovieTicketCardProps> = ({
         <div className="relative flex sm:flex-col items-center justify-center">
           <div
             aria-hidden="true"
-            className="hidden sm:block absolute -top-3 left-1/2 -translate-x-1/2 h-6 w-6 rounded-full border border-[#fbbf24]/35 bg-[#050814]"
+            className="hidden sm:block absolute -top-3 left-1/2 -translate-x-1/2 h-6 w-6 rounded-full border border-[#fbbf24]/30 bg-[#030610]"
           />
           <div
             aria-hidden="true"
-            className="hidden sm:block absolute -bottom-3 left-1/2 -translate-x-1/2 h-6 w-6 rounded-full border border-[#fbbf24]/35 bg-[#050814]"
+            className="hidden sm:block absolute -bottom-3 left-1/2 -translate-x-1/2 h-6 w-6 rounded-full border border-[#fbbf24]/30 bg-[#030610]"
           />
           <div
             aria-hidden="true"
-            className="sm:hidden absolute -left-3 top-1/2 -translate-y-1/2 h-6 w-6 rounded-full border border-[#fbbf24]/35 bg-[#050814]"
+            className="sm:hidden absolute -left-3 top-1/2 -translate-y-1/2 h-6 w-6 rounded-full border border-[#fbbf24]/30 bg-[#030610]"
           />
           <div
             aria-hidden="true"
-            className="sm:hidden absolute -right-3 top-1/2 -translate-y-1/2 h-6 w-6 rounded-full border border-[#fbbf24]/35 bg-[#050814]"
+            className="sm:hidden absolute -right-3 top-1/2 -translate-y-1/2 h-6 w-6 rounded-full border border-[#fbbf24]/30 bg-[#030610]"
           />
           <div
             aria-hidden="true"
-            className="w-full sm:w-px h-px sm:h-full border-t sm:border-t-0 sm:border-l border-dashed border-[#fbbf24]/40 mx-4 sm:mx-0 sm:my-4"
+            className="w-full sm:w-px h-px sm:h-full border-t sm:border-t-0 sm:border-l border-dashed border-[#fbbf24]/35 mx-4 sm:mx-0 sm:my-4"
           />
         </div>
 
         {/* Luxury Tear-Off Stub */}
         <div
-          className={`flex sm:flex-col items-center justify-between gap-3 sm:w-[144px] shrink-0 bg-[#fbbf24]/[0.05] ${
+          className={`flex sm:flex-col items-center justify-between gap-3 sm:w-[144px] shrink-0 bg-[#fbbf24]/[0.04] ${
             compact ? 'px-4 py-3' : 'p-4 sm:py-5'
           }`}
         >
           <div className="flex sm:flex-col items-center gap-2 text-center">
-            <div className="flex h-11 w-11 items-center justify-center rounded-full border border-[#fbbf24]/65 bg-gradient-to-br from-[#fbbf24]/30 to-[#f59e0b]/15 shadow-[0_0_20px_rgba(251,191,36,0.28)]">
-              <Star className="h-5 w-5 text-[#fde047] fill-[#fbbf24]/60" aria-hidden="true" />
+            <div className="flex h-11 w-11 items-center justify-center rounded-full border border-[#fbbf24]/55 bg-gradient-to-br from-[#fbbf24]/25 to-[#f59e0b]/10 shadow-[0_0_20px_rgba(251,191,36,0.22)]">
+              <Star className="h-5 w-5 text-[#fde047] fill-[#fbbf24]/55" aria-hidden="true" />
             </div>
             <div className="text-left sm:text-center">
               <p className="font-mono-num text-[9.5px] font-bold uppercase tracking-widest text-[#fde68a]">
@@ -414,16 +424,14 @@ export const LuxuryMovieTicketCard: React.FC<LuxuryMovieTicketCardProps> = ({
           </div>
 
           <div className="text-right sm:text-center space-y-1">
-            <div
-              className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
-                isUsedTicket
-                  ? 'border-[#fb7185]/55 bg-[#fb7185]/18 text-[#fecdd3]'
-                  : 'border-[#34d399]/50 bg-[#34d399]/16 text-[#a7f3d0]'
+            <p
+              className={`inline-flex items-center gap-1 font-mono-num text-[10px] font-bold uppercase tracking-[0.14em] ${
+                isUsedTicket ? 'text-[#fecdd3]' : 'text-[#a7f3d0]'
               }`}
             >
               <Ticket className="h-3 w-3" aria-hidden="true" />
               <span>{ticket ? (isUsedTicket ? 'USED PASS' : 'ADMIT ONE') : 'PREVIEW'}</span>
-            </div>
+            </p>
             <p className="font-mono-num text-[9.5px] font-semibold tracking-widest text-[#fde68a]/90">
               #{serialCode}
             </p>

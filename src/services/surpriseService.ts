@@ -16,10 +16,27 @@ function generateSurpriseId(): string {
 }
 
 function readLocalSurprises(): Record<string, SurpriseRecord> {
+  if (typeof window === 'undefined') return { ...memorySurprisesFallback };
   try {
     const raw = window.localStorage.getItem(LOCAL_STORAGE_KEY);
     if (!raw) return { ...memorySurprisesFallback };
-    return { ...memorySurprisesFallback, ...(JSON.parse(raw) as Record<string, SurpriseRecord>) };
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return { ...memorySurprisesFallback };
+    }
+    const cleanMap: Record<string, SurpriseRecord> = { ...memorySurprisesFallback };
+    Object.entries(parsed as Record<string, unknown>).forEach(([key, value]) => {
+      if (
+        value &&
+        typeof value === 'object' &&
+        !Array.isArray(value) &&
+        typeof (value as Partial<SurpriseRecord>).id === 'string' &&
+        typeof (value as Partial<SurpriseRecord>).creatorUid === 'string'
+      ) {
+        cleanMap[key] = value as SurpriseRecord;
+      }
+    });
+    return cleanMap;
   } catch {
     return { ...memorySurprisesFallback };
   }

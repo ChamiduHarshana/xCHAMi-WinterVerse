@@ -92,36 +92,34 @@ export const LandingSnowCanvas: React.FC = () => {
   }, []);
 
   return (
-    <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-0 overflow-hidden bg-[#050a18]">
-      {/* Nocturnal Midnight Pine Sky & Aurora Gradient */}
-      <div className="absolute inset-0 bg-[radial-gradient(circle_at_16%_14%,rgba(255,209,102,0.16),transparent_44%),radial-gradient(circle_at_84%_16%,rgba(103,232,249,0.15),transparent_46%),radial-gradient(circle_at_52%_88%,rgba(52,211,153,0.12),transparent_50%)]" />
+    <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-0 overflow-hidden bg-[#030610]">
+      {/* Subtle Spatial Aurora & Horizon Ambient Mesh */}
+      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_18%_12%,rgba(255,209,102,0.10),transparent_46%),radial-gradient(ellipse_at_84%_14%,rgba(103,232,249,0.11),transparent_48%),radial-gradient(ellipse_at_50%_92%,rgba(52,211,153,0.08),transparent_52%)]" />
 
-      {/* Warm Out-of-Focus Bokeh Fairy Lights */}
-      <div className="absolute inset-0 opacity-75">
-        <div className="absolute top-[11%] left-[12%] h-36 w-36 rounded-full bg-[#ffd166]/14 blur-3xl" />
-        <div className="absolute top-[22%] right-[14%] h-44 w-44 rounded-full bg-[#67e8f9]/12 blur-3xl" />
-        <div className="absolute bottom-[22%] left-[22%] h-40 w-40 rounded-full bg-[#fb7185]/10 blur-3xl" />
-        <div className="absolute bottom-[16%] right-[18%] h-48 w-48 rounded-full bg-[#f59e0b]/12 blur-3xl" />
-        <div className="absolute top-[48%] left-[48%] h-32 w-32 -translate-x-1/2 rounded-full bg-[#ffd166]/9 blur-2xl" />
+      {/* Restrained Atmospheric Bokeh */}
+      <div className="absolute inset-0 opacity-65">
+        <div className="absolute top-[10%] left-[14%] h-44 w-44 rounded-full bg-[#ffd166]/10 blur-3xl" />
+        <div className="absolute top-[22%] right-[14%] h-52 w-52 rounded-full bg-[#67e8f9]/10 blur-3xl" />
+        <div className="absolute bottom-[18%] right-[20%] h-48 w-48 rounded-full bg-[#34d399]/8 blur-3xl" />
       </div>
 
       {/* Subtle Full-Bleed Pine Ridge & Centerpiece Park Horizon Silhouette */}
       <svg
         viewBox="0 0 1440 320"
         preserveAspectRatio="none"
-        className="absolute inset-x-0 bottom-0 h-[34vh] w-full opacity-38"
+        className="absolute inset-x-0 bottom-0 h-[34vh] w-full opacity-35"
       >
         <defs>
           <linearGradient id="bgRidge" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#0f2542" stopOpacity="0.65" />
-            <stop offset="100%" stopColor="#050a18" stopOpacity="1" />
+            <stop offset="0%" stopColor="#0c1d36" stopOpacity="0.58" />
+            <stop offset="100%" stopColor="#030610" stopOpacity="1" />
           </linearGradient>
         </defs>
         <path
           d="M0 240 L75 190 L135 225 L210 170 L280 218 L360 175 L445 220 L535 168 L620 215 L720 138 L820 215 L910 172 L995 218 L1085 166 L1165 214 L1255 174 L1340 216 L1440 182 L1440 320 L0 320 Z"
           fill="url(#bgRidge)"
         />
-        <circle cx="720" cy="142" r="48" fill="#ffd166" opacity="0.18" />
+        <circle cx="720" cy="142" r="46" fill="#ffd166" opacity="0.14" />
       </svg>
 
       {/* Animated Snowfall & Stars Canvas */}
@@ -164,14 +162,14 @@ export const ParkPreviewArtwork: React.FC = () => {
     <div
       onPointerMove={handlePointerMove}
       onPointerLeave={resetTilt}
-      className="rf-glass-panel relative flex h-full min-h-[270px] sm:min-h-[340px] flex-col overflow-hidden rounded-[26px] p-2 sm:p-2.5 transition-transform duration-300 ease-out"
+      className="rf-glass-panel relative flex h-full min-h-[260px] sm:min-h-[340px] flex-col overflow-hidden rounded-[22px] p-1.5 sm:p-2 transition-transform duration-300 ease-out"
       style={{
         transform: reducedMotion
           ? undefined
           : `perspective(1100px) rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg)`,
       }}
     >
-      <div className="relative flex-1 overflow-hidden rounded-[18px] border border-white/10 bg-[#050814]">
+      <div className="relative flex-1 overflow-hidden rounded-[16px] border border-white/10 bg-[#030610]">
         <svg
           viewBox="0 0 800 500"
           className="h-full w-full object-cover transition-transform duration-300 ease-out"

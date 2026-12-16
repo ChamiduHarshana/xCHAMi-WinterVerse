@@ -53,6 +53,7 @@ import {
   Ticket,
   TrainFront,
   Trash2,
+  Trees,
   User,
   Volume2,
   VolumeX,
@@ -88,6 +89,7 @@ import {
   type TrainPalaceStage,
   type TrainWindowLookMode,
   type WalkInputState,
+  type ExperienceMode,
 } from '../park/types';
 import type { LocalSongState } from '../park/useLocalSong';
 import { BoardingPassModal } from './BoardingPassModal';
@@ -242,6 +244,7 @@ interface ParkHUDProps {
   onExitCinemaTheater?: () => void;
   isSettingsModalOpen?: boolean;
   onOpenSettings?: () => void;
+  onSwitchMode?: (mode: ExperienceMode) => void;
 }
 
 const LANTERN_SWATCHES = [
@@ -410,6 +413,7 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
   onExitCinemaTheater,
   isSettingsModalOpen = false,
   onOpenSettings,
+  onSwitchMode,
 }) => {
   const [pureView, setPureView] = useState(false);
   const [showCompassTape, setShowCompassTape] = useState(
@@ -904,6 +908,27 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
   // Context-sensitive Primary Action button descriptor for Bottom-Right Thumb Dock
   const primaryAction = (() => {
     if (telemetry.cinemaStage === 'outside_gate') {
+      if (telemetry.nearCinemaTicketKiosk && onOpenCinemaBoothModal) {
+        return {
+          label:
+            movieTicket?.status === 'unused'
+              ? 'View Active Movie Ticket'
+              : `Buy Movie Ticket (${coinsBalance}/${cinemaCoinCost})`,
+          icon: Ticket,
+          highlighted: true,
+          tone: 'from-[#fbbf24] via-[#f59e0b] to-[#34d399] text-[#050814] shadow-[0_10px_28px_rgba(251,191,36,0.46)]',
+          onClick: onOpenCinemaBoothModal,
+        };
+      }
+      if (movieTicket?.status !== 'unused' && !telemetry.nearCinemaGate && onOpenCinemaBoothModal) {
+        return {
+          label: `Hall Box Office · ${coinsBalance}/${cinemaCoinCost}`,
+          icon: Ticket,
+          highlighted: true,
+          tone: 'from-[#fbbf24] via-[#f59e0b] to-[#34d399] text-[#050814] shadow-[0_10px_28px_rgba(251,191,36,0.46)]',
+          onClick: onOpenCinemaBoothModal,
+        };
+      }
       return {
         label: telemetry.nearCinemaGate
           ? 'Scan Ticket & Open Gate'
@@ -1045,20 +1070,6 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
         highlighted: chestReady,
         tone: 'from-[#fbbf24] via-[#f59e0b] to-[#34d399] text-[#050814] shadow-[0_10px_28px_rgba(251,191,36,0.48)]',
         onClick: onContextInteract,
-      };
-    }
-    if (telemetry.nearCinemaBooth && onOpenCinemaBoothModal) {
-      return {
-        label:
-          movieTicket?.status === 'unused'
-            ? 'Cinema · View Ticket'
-            : movieTicket?.status === 'used'
-              ? `Ticket Used · ${coinsBalance}/${cinemaCoinCost}`
-              : `Cinema Booth · ${coinsBalance}/${cinemaCoinCost}`,
-        icon: Ticket,
-        highlighted: true,
-        tone: 'from-[#fbbf24] via-[#f59e0b] to-[#34d399] text-[#050814] shadow-[0_10px_28px_rgba(251,191,36,0.46)]',
-        onClick: onOpenCinemaBoothModal,
       };
     }
     if (telemetry.nearClockTower) {
@@ -1274,7 +1285,7 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
           }}
         >
           <div className="relative h-[68vmin] w-[68vmin] rounded-full border-2 border-[#fbbf24]/55 shadow-[0_0_40px_rgba(251,191,36,0.2)]">
-            <span className="absolute top-3 left-1/2 -translate-x-1/2 rounded-full bg-[#050814]/80 px-2.5 py-0.5 font-mono-num text-[10px] font-semibold text-[#fde68a] border border-[#fbbf24]/40">
+            <span className="absolute top-3 left-1/2 -translate-x-1/2 rounded-full bg-[#030610]/85 px-2.5 py-0.5 font-mono-num text-[10px] font-semibold text-[#fde68a] border border-[#fbbf24]/35">
               CASTLE TELESCOPE · SANTA TRACKING
             </span>
           </div>
@@ -1287,7 +1298,7 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
           {/* Single-Row Top Bar */}
           <header className="flex items-center justify-between gap-2">
             {/* Top-Left Pill: Compact S-A-N-T-A Progress + Subtle Landmark / Compass */}
-            <div className="pointer-events-auto rf-glass-pill flex h-10 sm:h-11 min-w-0 items-center gap-1.5 sm:gap-2 rounded-full px-1.5 sm:px-2.5">
+            <div className="pointer-events-auto rf-glass-pill flex h-10 sm:h-11 min-w-0 items-center gap-1.5 sm:gap-2 rounded-full border border-white/12 bg-[#040814]/82 px-1.5 sm:px-2.5">
               <button
                 type="button"
                 onClick={onLetterHint}
@@ -1318,7 +1329,7 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
                 })}
               </button>
 
-              <span className="h-4 w-px bg-white/14 shrink-0" aria-hidden="true" />
+              <span className="h-4 w-px bg-white/12 shrink-0" aria-hidden="true" />
 
               <button
                 type="button"
@@ -1348,7 +1359,7 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
             </div>
 
             {/* Top-Right Pill: Audio (./song.mp3), Quick Map / Fast-Travel, Collapsible Menu (⋯) */}
-            <div className="pointer-events-auto rf-glass-pill flex h-10 sm:h-11 shrink-0 items-center gap-1 sm:gap-1.5 rounded-full p-0.5 sm:p-1">
+            <div className="pointer-events-auto rf-glass-pill flex h-10 sm:h-11 shrink-0 items-center gap-1 sm:gap-1.5 rounded-full border border-white/12 bg-[#040814]/82 p-0.5 sm:p-1">
               {/* Local ./song.mp3 Audio Control */}
               <div
                 className={`flex items-center gap-1.5 rounded-full border border-white/12 bg-white/[0.04] p-0.5 md:pr-2 ${
@@ -1405,7 +1416,9 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
                 </button>
               </div>
 
-              {onOpenCinemaBoothModal && (
+              {onOpenCinemaBoothModal &&
+              telemetry.cinemaStage &&
+              telemetry.cinemaStage !== 'inactive' ? (
                 <button
                   type="button"
                   onClick={() => {
@@ -1413,15 +1426,11 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
                     setRadarOpen(false);
                     onOpenCinemaBoothModal();
                   }}
-                  aria-label={`Golden Coins ${coinsBalance}. Open Cinema Ticket Wallet`}
+                  aria-label={`Golden Coins ${coinsBalance}. Open Movie Hall Box Office`}
                   title={
-                    coinStreak >= 2
-                      ? `Coin Streak x${coinStreak}! Collect rapid coins for bonus coins`
-                      : movieTicket?.status === 'unused'
-                        ? `Unused Movie Ticket Ready · ${coinsBalance} Coins`
-                        : movieTicket?.status === 'used'
-                          ? `Previous Ticket Used · ${coinsBalance}/${cinemaCoinCost} Coins for New Ticket`
-                          : `Golden Coins: ${coinsBalance}/${cinemaCoinCost} for Movie Ticket`
+                    movieTicket?.status === 'unused'
+                      ? `1 Active Movie Pass Ready · ${coinsBalance} Coins`
+                      : `Movie Hall Box Office · ${coinsBalance}/${cinemaCoinCost} Coins`
                   }
                   className={`rf-control-btn inline-flex h-8 sm:h-9 items-center justify-center gap-1 rounded-full px-2 sm:px-2.5 text-[10.5px] sm:text-xs font-bold whitespace-nowrap ${
                     movieTicket?.status === 'unused'
@@ -1432,11 +1441,25 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
                   <Coins className="h-3.5 w-3.5 text-[#fbbf24] shrink-0" aria-hidden="true" />
                   <span className="font-mono-num">{coinsBalance}</span>
                   {coinStreak >= 2 && (
-                    <span className="rounded-full bg-[#fbbf24] px-1.5 py-0.5 font-mono-num text-[9.5px] leading-none font-extrabold text-[#050814]">
-                      x{coinStreak}
+                    <span className="font-mono-num text-[10px] font-extrabold text-[#fde047]">
+                      · x{coinStreak}
                     </span>
                   )}
                 </button>
+              ) : (
+                <div
+                  title={`Golden Coins: ${coinsBalance}/${cinemaCoinCost} (Redeem tickets inside the 3D Movie Theater Hall)`}
+                  aria-label={`Golden Coins ${coinsBalance}`}
+                  className="inline-flex h-8 sm:h-9 items-center justify-center gap-1 rounded-full border border-[#fbbf24]/35 bg-[#fbbf24]/10 px-2 sm:px-2.5 text-[10.5px] sm:text-xs font-bold text-[#fde68a] whitespace-nowrap"
+                >
+                  <Coins className="h-3.5 w-3.5 text-[#fbbf24] shrink-0" aria-hidden="true" />
+                  <span className="font-mono-num">{coinsBalance}</span>
+                  {coinStreak >= 2 && (
+                    <span className="font-mono-num text-[10px] font-extrabold text-[#fde047]">
+                      · x{coinStreak}
+                    </span>
+                  )}
+                </div>
               )}
 
               {isAdminMode && onOpenAdminPanel && (
@@ -1530,14 +1553,14 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
             !moreMenuOpen && (
             <div className="pointer-events-none flex justify-center px-2">
               <div
-                className="rf-glass-pill relative h-7 w-[236px] sm:w-[320px] overflow-hidden rounded-full border border-white/14"
+                className="rf-glass-pill relative h-7 w-[236px] sm:w-[320px] overflow-hidden rounded-full border border-white/12 bg-[#040814]/80"
                 aria-label={`Compass heading ${telemetry.headingDeg} degrees`}
               >
                 <div
                   aria-hidden="true"
                   className="pointer-events-none absolute top-0 bottom-0 left-1/2 w-[1.5px] -translate-x-1/2 bg-[#fbbf24]/70"
                 />
-                <span className="pointer-events-none absolute top-0.5 left-1/2 -translate-x-1/2 rounded-full bg-[#050814]/85 px-1.5 font-mono-num text-[9px] font-semibold text-[#fde68a]">
+                <span className="pointer-events-none absolute top-0.5 left-1/2 -translate-x-1/2 bg-[#040814]/85 px-1.5 font-mono-num text-[9px] font-semibold text-[#fde68a]">
                   {telemetry.headingDeg}°
                 </span>
 
@@ -1611,7 +1634,7 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
                 onClick={() => setMoreMenuOpen(false)}
                 className="pointer-events-auto fixed inset-0 z-10"
               />
-              <div className="pointer-events-auto relative z-20 ml-auto w-full max-w-[348px] rf-glass-panel rf-modal-enter rounded-[24px] p-4 text-[#f8fafc] max-h-[72dvh] overflow-y-auto touch-pan-y">
+              <div className="pointer-events-auto relative z-20 ml-auto w-full max-w-[348px] rf-glass-panel rf-spatial-card rf-modal-enter rounded-[22px] p-4 text-[#f8fafc] max-h-[72dvh] overflow-y-auto touch-pan-y">
               <div className="mb-3 flex items-center justify-between gap-2 border-b border-white/10 pb-2.5">
                 <div className="min-w-0">
                   <p className="text-xs font-semibold text-[#f8fafc] truncate">
@@ -1620,15 +1643,18 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
                   <p className="font-mono-num text-[11px] text-[#94a3b8]">
                     Gifts {collectedCount}/{totalGifts} · Canes {telemetry.candyCanesCollected ?? 0}/{TOTAL_CANDY_CANES} · {fps} FPS
                   </p>
-                  {telemetry.niceCertified && (
-                    <span className="mt-1 inline-flex items-center gap-1 rounded-full border border-[#34d399]/50 bg-[#34d399]/15 px-2 py-0.5 font-mono-num text-[10px] font-semibold text-[#a7f3d0]">
-                      100% NICE LIST
-                    </span>
-                  )}
-                  {(masterSantaHelper || telemetry.masterSantaHelper) && (
-                    <span className="mt-1 ml-1 inline-flex items-center gap-1 rounded-full border border-[#fbbf24]/55 bg-[#fbbf24]/18 px-2 py-0.5 font-mono-num text-[10px] font-semibold text-[#fde68a]">
-                      MASTER SANTA HELPER
-                    </span>
+                  {(telemetry.niceCertified || masterSantaHelper || telemetry.masterSantaHelper) && (
+                    <p className="mt-1 font-mono-num text-[10px] font-semibold uppercase tracking-[0.12em]">
+                      {telemetry.niceCertified && (
+                        <span className="text-[#a7f3d0]">100% Nice List</span>
+                      )}
+                      {telemetry.niceCertified && (masterSantaHelper || telemetry.masterSantaHelper) && (
+                        <span className="text-white/30"> · </span>
+                      )}
+                      {(masterSantaHelper || telemetry.masterSantaHelper) && (
+                        <span className="text-[#fde68a]">Master Helper</span>
+                      )}
+                    </p>
                   )}
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
@@ -1670,8 +1696,58 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
                 </div>
               </div>
 
+              {/* Section 0: Smooth 3D Mode Switcher */}
+              {onSwitchMode && (
+                <div className="space-y-1.5 pb-3 border-b border-white/10">
+                  <p className="text-[11px] font-medium text-[#94a3b8]">Switch 3D Mode</p>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMoreMenuOpen(false);
+                        onSwitchMode('park');
+                      }}
+                      className={`rf-control-btn inline-flex min-h-[38px] items-center justify-center gap-1 rounded-xl px-2 text-[11px] font-semibold whitespace-nowrap ${
+                        !telemetry.cinemaStage || telemetry.cinemaStage === 'inactive'
+                          ? 'border-[#fbbf24]/60 bg-[#fbbf24]/18 text-[#fde68a]'
+                          : 'text-[#cbd5e1]'
+                      }`}
+                    >
+                      <Sparkles className="h-3 w-3 shrink-0" aria-hidden="true" />
+                      <span>Park</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMoreMenuOpen(false);
+                        onSwitchMode('cinema');
+                      }}
+                      className={`rf-control-btn inline-flex min-h-[38px] items-center justify-center gap-1 rounded-xl px-2 text-[11px] font-semibold whitespace-nowrap ${
+                        telemetry.cinemaStage && telemetry.cinemaStage !== 'inactive'
+                          ? 'border-[#fbbf24]/60 bg-[#fbbf24]/18 text-[#fde68a]'
+                          : 'text-[#cbd5e1]'
+                      }`}
+                    >
+                      <Film className="h-3 w-3 shrink-0" aria-hidden="true" />
+                      <span>Cinema</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMoreMenuOpen(false);
+                        onSwitchMode('forest');
+                      }}
+                      className="rf-control-btn inline-flex min-h-[38px] items-center justify-center gap-1 rounded-xl border-[#34d399]/50 bg-[#34d399]/16 px-2 text-[11px] font-semibold text-[#a7f3d0] whitespace-nowrap"
+                    >
+                      <Trees className="h-3 w-3 shrink-0 text-[#34d399]" aria-hidden="true" />
+                      <span>Forest Quest</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+
               {/* Section 1: Quick Park Actions */}
-              <div className="space-y-2 pb-3 border-b border-white/10">
+              <div className="space-y-2 py-3 border-b border-white/10">
                 <p className="text-[11px] font-medium text-[#94a3b8]">Park Experiences</p>
                 <div className="grid grid-cols-2 gap-1.5">
                   <button
@@ -2300,7 +2376,7 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
           {/* Quiet Single-Line Top Notification Toast (stays near top bar, never blocks center) */}
           {(recoveryNotice || activityToast || gyroNotice || pointerLocked) && !moreMenuOpen && (
             <div className="pointer-events-none flex justify-center px-2">
-              <div className="pointer-events-auto rf-glass-pill rf-modal-enter flex max-w-md items-center gap-2 rounded-full px-3.5 py-1 text-[11px] sm:text-xs text-[#e0f2fe]">
+              <div className="pointer-events-auto rf-glass-pill rf-modal-enter flex max-w-md items-center gap-2 rounded-full border border-white/12 bg-[#040814]/84 px-3.5 py-1 text-[11px] sm:text-xs text-[#e0f2fe]">
                 {recoveryNotice && (
                   <ShieldAlert className="h-3.5 w-3.5 text-[#fbbf24] shrink-0" aria-hidden="true" />
                 )}
@@ -2330,7 +2406,7 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
               <div
                 role="region"
                 aria-label="Quick Park Guide"
-                className="pointer-events-auto rf-glass-panel rf-modal-enter w-full max-w-[332px] rounded-2xl border border-[#fbbf24]/35 px-3.5 py-2.5 text-[#f8fafc] shadow-xl"
+                className="pointer-events-auto rf-glass-panel rf-spatial-card rf-modal-enter w-full max-w-[332px] rounded-[20px] border border-[#fbbf24]/30 px-3.5 py-2.5 text-[#f8fafc]"
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-mono-num text-[10px] font-semibold uppercase tracking-wider text-[#fbbf24]">
@@ -2362,7 +2438,7 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
                   <button
                     type="button"
                     onClick={onAdvanceOnboarding}
-                    className="rf-cta-luminous inline-flex min-h-[28px] items-center gap-1 rounded-full bg-gradient-to-r from-[#fbbf24] to-[#f59e0b] px-3 py-1 text-[11px] font-bold text-[#050814]"
+                    className="rf-cta-luminous inline-flex min-h-[28px] items-center gap-1 rounded-full bg-gradient-to-r from-[#fbbf24] to-[#f59e0b] px-3 py-1 text-[11px] font-bold text-[#030610]"
                   >
                     <span>{onboardingStep >= 2 ? 'Got it!' : 'Next'}</span>
                   </button>
@@ -2381,11 +2457,11 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
           onClick={(e) => {
             if (e.target === e.currentTarget) onEnterPark();
           }}
-          className="pointer-events-auto fixed inset-0 z-30 flex items-center justify-center bg-[#040711]/68 backdrop-blur-md p-3 sm:p-4 overflow-y-auto touch-pan-y"
+          className="pointer-events-auto fixed inset-0 z-30 flex items-center justify-center bg-[#030610]/78 backdrop-blur-md p-3 sm:p-4 overflow-y-auto touch-pan-y"
         >
           <form
             onSubmit={handleConfirmEnter}
-            className="rf-glass-panel rf-modal-enter my-auto w-full max-w-xl rounded-[26px] p-5 sm:p-7 text-[#f8fafc]"
+            className="rf-glass-panel rf-spatial-card rf-modal-enter my-auto w-full max-w-xl rounded-[24px] p-5 sm:p-7 text-[#f8fafc]"
           >
             <div className="mb-3.5 flex items-start justify-between gap-4">
               <div>
@@ -2554,12 +2630,12 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
           onClick={(e) => {
             if (e.target === e.currentTarget) onClosePostcard();
           }}
-          className="pointer-events-auto fixed inset-0 z-30 flex items-center justify-center bg-[#040711]/76 backdrop-blur-md p-3 sm:p-5 overflow-y-auto touch-pan-y"
+          className="pointer-events-auto fixed inset-0 z-30 flex items-center justify-center bg-[#030610]/82 backdrop-blur-md p-3 sm:p-5 overflow-y-auto touch-pan-y"
           role="dialog"
           aria-modal="true"
           aria-label="Christmas Park Postcard Snapshot"
         >
-          <div className="rf-glass-panel rf-modal-enter my-auto w-full max-w-lg rounded-[26px] p-4 sm:p-6 text-[#f8fafc]">
+          <div className="rf-glass-panel rf-spatial-card rf-modal-enter my-auto w-full max-w-lg rounded-[24px] p-4 sm:p-6 text-[#f8fafc]">
             <div className="mb-3 flex items-center justify-between gap-3">
               <div>
                 <p className="font-mono-num text-xs text-[#fbbf24]">
@@ -2689,14 +2765,14 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
           onClick={(e) => {
             if (e.target === e.currentTarget) onCloseInviteModal();
           }}
-          className="pointer-events-auto fixed inset-0 z-30 flex items-center justify-center bg-[#040711]/72 backdrop-blur-md p-3 sm:p-5 overflow-y-auto touch-pan-y"
+          className="pointer-events-auto fixed inset-0 z-30 flex items-center justify-center bg-[#030610]/80 backdrop-blur-md p-3 sm:p-5 overflow-y-auto touch-pan-y"
           role="dialog"
           aria-modal="true"
           aria-label="Share Christmas Park Greeting"
         >
           <form
             onSubmit={handleApplyBanner}
-            className="rf-glass-panel rf-modal-enter my-auto w-full max-w-lg rounded-[26px] p-5 sm:p-6 text-[#f8fafc]"
+            className="rf-glass-panel rf-spatial-card rf-modal-enter my-auto w-full max-w-lg rounded-[24px] p-5 sm:p-6 text-[#f8fafc]"
           >
             <div className="mb-3 flex items-start justify-between gap-3">
               <div>
@@ -3054,21 +3130,21 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
           onClick={(e) => {
             if (e.target === e.currentTarget) onCloseGreetingCard();
           }}
-          className="pointer-events-auto fixed inset-0 z-30 flex items-center justify-center bg-[#040711]/72 backdrop-blur-md p-3 sm:p-5"
+          className="pointer-events-auto fixed inset-0 z-30 flex items-center justify-center bg-[#030610]/80 backdrop-blur-md p-3 sm:p-5"
           role="dialog"
           aria-modal="true"
           aria-label="Christmas Greeting Card"
         >
-          <div className="rf-glass-panel rf-modal-enter w-full max-w-md rounded-[26px] p-6 sm:p-7 text-center text-[#f8fafc]">
-            <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-2xl border border-[#fbbf24]/35 bg-[#fbbf24]/15">
+          <div className="rf-glass-panel rf-spatial-card rf-modal-enter w-full max-w-md rounded-[24px] p-6 sm:p-7 text-center text-[#f8fafc]">
+            <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-xl border border-[#fbbf24]/35 bg-[#fbbf24]/12">
               <HeartHandshake className="h-5 w-5 text-[#fbbf24]" aria-hidden="true" />
             </div>
-            <p className="font-mono-num text-xs text-[#fbbf24]">Christmas Park Invitation</p>
+            <p className="font-mono-num text-[10.5px] uppercase tracking-[0.16em] text-[#fbbf24]">Christmas Park Invitation</p>
             <h2 className="font-display mt-1.5 text-2xl sm:text-3xl font-bold tracking-tight text-[#f8fafc]">
               {greeting.recipient ? `Merry Christmas, ${greeting.recipient}!` : 'Merry Christmas!'}
             </h2>
             {greeting.note && (
-              <blockquote className="mt-3 rounded-2xl border border-white/14 bg-white/[0.04] px-4 py-3 text-sm italic leading-relaxed text-[#e0f2fe]">
+              <blockquote className="mt-3 rounded-xl border border-white/12 bg-[#030610]/60 px-4 py-3 text-sm italic leading-relaxed text-[#e0f2fe]">
                 &ldquo;{greeting.note}&rdquo;
               </blockquote>
             )}
@@ -3094,7 +3170,7 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
               <button
                 type="button"
                 onClick={onCloseGreetingCard}
-                className="rf-cta-luminous inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-gradient-to-r from-[#fbbf24] to-[#f59e0b] px-5 py-1.5 text-xs sm:text-sm font-semibold text-[#050814] shadow-lg whitespace-nowrap"
+                className="rf-cta-luminous inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-gradient-to-r from-[#fbbf24] to-[#f59e0b] px-5 py-1.5 text-xs sm:text-sm font-semibold text-[#030610] shadow-lg whitespace-nowrap"
               >
                 <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Explore Park</span>
@@ -3110,12 +3186,12 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
           onClick={(e) => {
             if (e.target === e.currentTarget) onCloseGiantGiftReveal();
           }}
-          className="pointer-events-auto fixed inset-0 z-30 flex items-center justify-center bg-[#040711]/74 backdrop-blur-md p-3 sm:p-5"
+          className="pointer-events-auto fixed inset-0 z-30 flex items-center justify-center bg-[#030610]/82 backdrop-blur-md p-3 sm:p-5"
           role="dialog"
           aria-modal="true"
           aria-label="Merry Christmas Celebration"
         >
-          <div className="rf-glass-panel rf-modal-enter w-full max-w-md rounded-[28px] border border-[#fbbf24]/40 p-6 sm:p-8 text-center text-[#f8fafc]">
+          <div className="rf-glass-panel rf-spatial-card rf-modal-enter w-full max-w-md rounded-[24px] border-[#fbbf24]/35 p-6 sm:p-8 text-center text-[#f8fafc]">
             <div className="mx-auto mb-3.5 flex h-14 w-14 items-center justify-center rounded-2xl border border-[#fbbf24]/45 bg-gradient-to-br from-[#ff5a5f]/30 to-[#fbbf24]/25 shadow-lg">
               <Gift className="h-7 w-7 text-[#fbbf24]" aria-hidden="true" />
             </div>
@@ -3200,7 +3276,7 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
               <span>Show HUD</span>
             </button>
           ) : sleighRideStage === 'upper_greeting' ? (
-            <div className="pointer-events-auto rf-glass-panel rf-modal-enter w-full max-w-md rounded-[26px] border border-[#fbbf24]/35 px-4 py-4 sm:px-6 sm:py-5 text-center text-[#f8fafc] shadow-2xl">
+            <div className="pointer-events-auto rf-glass-panel rf-spatial-card rf-modal-enter w-full max-w-md rounded-[24px] border-[#fbbf24]/30 px-4 py-4 sm:px-6 sm:py-5 text-center text-[#f8fafc]">
               <p className="font-mono-num text-[10px] sm:text-[11px] uppercase tracking-wider text-[#fde68a]">
                 Upper Sky Starlight Overlook
               </p>
@@ -3213,14 +3289,14 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
                   : `Warmest holiday blessings — ${creatorGreeting.footerNote}`}
               </p>
 
-              <div className="mt-3 inline-flex flex-wrap items-center justify-center gap-1.5 rounded-full border border-[#7dd3fc]/30 bg-white/[0.05] px-3.5 py-1 text-[11px] sm:text-xs text-[#cbd5e1]">
-                <span className="text-[#94a3b8]">Created by</span>
+              <p className="mt-3 font-mono-num text-[11px] text-[#cbd5e1]">
+                <span className="text-[#94a3b8]">Created by </span>
                 <span className="font-semibold text-[#7dd3fc]">{creatorGreeting.creatorName}</span>
-                <span className="text-[#94a3b8]" aria-hidden="true">·</span>
-                <span className="font-mono-num font-semibold text-[#fbbf24]">
+                <span className="text-white/30" aria-hidden="true"> · </span>
+                <span className="font-semibold text-[#fbbf24]">
                   {creatorGreeting.studioName}
                 </span>
-              </div>
+              </p>
 
               <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
                 <button
@@ -3267,7 +3343,7 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
               </div>
             </div>
           ) : sleighRideStage === 'star_summit' ? (
-            <div className="pointer-events-auto rf-glass-panel rf-modal-enter w-full max-w-md rounded-[26px] border border-[#fde047]/45 px-4 py-4 sm:px-6 sm:py-5 text-center text-[#f8fafc] shadow-2xl">
+            <div className="pointer-events-auto rf-glass-panel rf-spatial-card rf-modal-enter w-full max-w-md rounded-[24px] border-[#fde047]/35 px-4 py-4 sm:px-6 sm:py-5 text-center text-[#f8fafc]">
               <p className="font-mono-num text-[10px] sm:text-[11px] uppercase tracking-wider text-[#fde047]">
                 Celestial Starlight Summit · 148m
               </p>
@@ -3408,7 +3484,7 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
               </button>
             </div>
           ) : trainPalaceStage === 'ridge_stop' ? (
-            <div className="pointer-events-auto rf-glass-panel rf-modal-enter w-full max-w-md rounded-[26px] border border-[#7dd3fc]/40 px-4 py-4 sm:px-6 sm:py-5 text-center text-[#f8fafc] shadow-2xl">
+            <div className="pointer-events-auto rf-glass-panel rf-spatial-card rf-modal-enter w-full max-w-md rounded-[24px] border-[#7dd3fc]/32 px-4 py-4 sm:px-6 sm:py-5 text-center text-[#f8fafc]">
               <p className="font-mono-num text-[10px] sm:text-[11px] uppercase tracking-wider text-[#7dd3fc]">
                 Snowy Mountain Ridge Summit
               </p>
@@ -3604,8 +3680,8 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
                 title="Drag to walk smoothly (or use WASD / Arrow keys)"
                 className={`pointer-events-auto rf-glass-pill relative flex h-[86px] w-[86px] sm:h-[98px] sm:w-[98px] shrink-0 touch-none select-none items-center justify-center rounded-full border transition-colors ${
                   stickActive
-                    ? 'border-[#7dd3fc]/75 bg-[#0b1833]/78'
-                    : 'border-white/18 bg-[#0b1428]/58'
+                    ? 'border-[#7dd3fc]/70 bg-[#050c1d]/82'
+                    : 'border-white/14 bg-[#040814]/68'
                 }`}
               >
                 {/* Subtle cardinal direction ticks inside pad */}

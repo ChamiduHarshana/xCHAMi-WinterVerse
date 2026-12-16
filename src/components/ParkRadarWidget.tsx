@@ -41,7 +41,6 @@ const STATIC_LANDMARKS = [
   { id: 'cocoa', label: 'Cocoa', x: 15.8, z: -5.0, color: '#f97316', size: 4.8 },
   { id: 'carol', label: 'Carol', x: -9.2, z: 15.2, color: '#34d399', size: 4.8 },
   { id: 'ferris', label: 'Wheel', x: 14.2, z: -17.2, color: '#c4b5fd', size: 5.2 },
-  { id: 'cinema-booth', label: 'Cinema', x: 7.2, z: 16.0, color: '#fbbf24', size: 5.0 },
 ];
 
 export const ParkRadarWidget: React.FC<ParkRadarWidgetProps> = ({
@@ -81,15 +80,15 @@ export const ParkRadarWidget: React.FC<ParkRadarWidgetProps> = ({
 
   return (
     <div
-      className="pointer-events-auto rf-glass-panel rf-modal-enter w-[212px] sm:w-[236px] rounded-[22px] p-2.5 sm:p-3 text-[#f8fafc]"
+      className="pointer-events-auto rf-glass-panel rf-spatial-card rf-modal-enter w-[212px] sm:w-[236px] rounded-[20px] p-2.5 sm:p-3 text-[#f8fafc]"
       role="region"
       aria-label="Park Mini-Radar and Fast Travel"
     >
       <div className="mb-2 flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5">
           <Navigation className="h-3.5 w-3.5 text-[#7dd3fc]" aria-hidden="true" />
-          <span className="font-mono-num text-[11px] font-semibold tracking-wide text-[#e0f2fe]">
-            Park Map · {radar.headingDeg}°
+          <span className="font-mono-num text-[10.5px] font-semibold uppercase tracking-[0.12em] text-[#e0f2fe]">
+            Radar · {radar.headingDeg}°
           </span>
         </div>
         <button
@@ -103,7 +102,7 @@ export const ParkRadarWidget: React.FC<ParkRadarWidgetProps> = ({
       </div>
 
       {/* Spatial Radar SVG spanning Main Park + Northern Winter Castle */}
-      <div className="relative mx-auto aspect-square w-full max-w-[166px] overflow-hidden rounded-2xl border border-white/14 bg-[#050a18]/85 shadow-inner">
+      <div className="relative mx-auto aspect-square w-full max-w-[166px] overflow-hidden rounded-xl border border-white/12 bg-[#030610]/90 shadow-inner">
         <svg viewBox="0 0 100 100" className="h-full w-full block" aria-hidden="true">
           {/* Secret Castle Gift Room Footprint (North of Keep) */}
           <rect
@@ -277,7 +276,7 @@ export const ParkRadarWidget: React.FC<ParkRadarWidgetProps> = ({
                   height="2.6"
                   rx="0.6"
                   fill="#fde047"
-                  stroke="#050814"
+                  stroke="#030610"
                   strokeWidth="0.4"
                 />
               </g>
@@ -324,7 +323,7 @@ export const ParkRadarWidget: React.FC<ParkRadarWidgetProps> = ({
           </g>
         </svg>
 
-        <span className="pointer-events-none absolute top-1 left-1/2 -translate-x-1/2 font-mono-num text-[8.5px] text-[#7dd3fc]">
+        <span className="pointer-events-none absolute top-1 left-1/2 -translate-x-1/2 font-mono-num text-[8.5px] tracking-[0.14em] text-[#7dd3fc]">
           CASTLE · N
         </span>
       </div>
@@ -345,9 +344,9 @@ export const ParkRadarWidget: React.FC<ParkRadarWidgetProps> = ({
         </span>
       </div>
 
-      {/* Fast-Travel Teleport Chips */}
+      {/* Fast-Travel Teleport Buttons */}
       <div className="mt-2 border-t border-white/10 pt-2">
-        <div className="mb-1.5 flex items-center gap-1 text-[10px] font-medium text-[#cbd5e1]">
+        <div className="mb-1.5 flex items-center gap-1 font-mono-num text-[9.5px] uppercase tracking-[0.14em] text-[#94a3b8]">
           <MapPin className="h-3 w-3 text-[#fbbf24]" aria-hidden="true" />
           <span>Fast Travel</span>
         </div>

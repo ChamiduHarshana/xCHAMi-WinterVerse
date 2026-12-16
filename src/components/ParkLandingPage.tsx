@@ -66,8 +66,12 @@ interface ParkLandingPageProps {
   onExportVisitors: () => void;
   onOpenVrGiftScanner: () => void;
   onOpenTimeCapsule?: () => void;
-  onOpenTicketWallet: () => void;
   onOpenMovieTheater: () => void;
+  onEnterForestQuest: () => void;
+  heroBadgeUnlocked?: boolean;
+  forestBestTimeSec?: number | null;
+  forestBestCombo?: number;
+  forestBestScore?: number;
 }
 
 const LANTERN_SWATCHES = [
@@ -107,8 +111,12 @@ export const ParkLandingPage: React.FC<ParkLandingPageProps> = ({
   onExportVisitors,
   onOpenVrGiftScanner,
   onOpenTimeCapsule,
-  onOpenTicketWallet,
   onOpenMovieTheater,
+  onEnterForestQuest,
+  heroBadgeUnlocked = false,
+  forestBestTimeSec = null,
+  forestBestCombo = 0,
+  forestBestScore = 0,
 }) => {
   const [selectedPresetId, setSelectedPresetId] = useState(persona.id);
   const [draftSwatch, setDraftSwatch] = useState({
@@ -231,11 +239,11 @@ export const ParkLandingPage: React.FC<ParkLandingPageProps> = ({
     qualityMode === 'high' ? 'auto' : qualityMode;
 
   return (
-    <div className="fixed inset-0 z-30 overflow-y-auto overflow-x-hidden touch-pan-y bg-[#050a18] text-[#f8fafc] select-text">
+    <div className="fixed inset-0 z-30 overflow-y-auto overflow-x-hidden touch-pan-y bg-[#030610] text-[#f8fafc] select-text">
       {/* Live Nocturnal Snowing & Bokeh Fairy Lights Backdrop */}
       <LandingSnowCanvas />
 
-      {/* Clean 3-Zone Floating Dark-Glass Header */}
+      {/* Clean 3-Zone Floating Obsidian-Glass Header */}
       <header
         className="sticky top-0 z-20"
         style={{
@@ -244,7 +252,7 @@ export const ParkLandingPage: React.FC<ParkLandingPageProps> = ({
           paddingRight: 'max(0.75rem, env(safe-area-inset-right))',
         }}
       >
-        <div className="rf-glass-pill rf-fairy-strand mx-auto flex min-h-[54px] max-w-6xl items-center justify-between gap-2 sm:gap-5 lg:gap-8 rounded-full px-3 sm:px-6 py-1.5">
+        <div className="rf-glass-pill rf-fairy-strand mx-auto flex min-h-[54px] max-w-6xl items-center justify-between gap-2 sm:gap-5 lg:gap-8 rounded-full border border-white/12 bg-[#040814]/84 px-3 sm:px-6 py-1.5">
           <a
             href="#park-home"
             className="min-w-0 truncate font-display text-base sm:text-xl lg:text-2xl font-bold tracking-tight text-[#f8fafc]"
@@ -285,9 +293,9 @@ export const ParkLandingPage: React.FC<ParkLandingPageProps> = ({
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <button
               type="button"
-              onClick={onOpenTicketWallet}
-              title={`Golden Coins (${coinsBalance}) — Open Movie Ticket Wallet`}
-              aria-label={`Golden Coin Balance ${coinsBalance}. Open Movie Ticket Wallet`}
+              onClick={onOpenMovieTheater}
+              title={`Golden Coins (${coinsBalance}) — Tickets are redeemed inside the 3D Movie Theater Hall`}
+              aria-label={`Golden Coin Balance ${coinsBalance}. Enter 3D Movie Theater Hall`}
               className="rf-control-btn inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-full border-[#fbbf24]/50 bg-[#fbbf24]/14 px-2.5 sm:px-3 py-1.5 text-xs font-bold text-[#fde68a] whitespace-nowrap shrink-0"
             >
               <Coins className="h-3.5 w-3.5 text-[#fbbf24] shrink-0" aria-hidden="true" />
@@ -400,9 +408,9 @@ export const ParkLandingPage: React.FC<ParkLandingPageProps> = ({
           {/* Left Column: Hero Header, Primary Action & Quick Controls */}
           <div className="lg:col-span-6 min-w-0 flex flex-col justify-between gap-5 sm:gap-6">
             <div className="min-w-0">
-              <p className="inline-flex items-center gap-1.5 text-xs font-semibold tracking-wide text-[#67e8f9]">
+              <p className="inline-flex items-center gap-2 font-mono-num text-[10.5px] font-semibold uppercase tracking-[0.18em] text-[#7dd3fc]">
                 <Sparkles className="h-3.5 w-3.5 text-[#ffd166] shrink-0" aria-hidden="true" />
-                <span>Interactive 3D Winter Wonderland</span>
+                <span>Interactive 3D Winter World · 2027</span>
               </p>
 
               <p className="mt-3 text-sm sm:text-base font-medium text-[#e0f2fe] flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
@@ -438,13 +446,13 @@ export const ParkLandingPage: React.FC<ParkLandingPageProps> = ({
               </p>
             </div>
 
-            {/* Primary Action + iOS Utility Controls Panel */}
-            <div className="rf-glass-panel min-w-0 rounded-[26px] p-4 sm:p-6 space-y-3.5 sm:space-y-4">
+            {/* Primary Action + Spatial Mode Switcher Panel */}
+            <div className="rf-glass-panel rf-spatial-card min-w-0 rounded-[24px] p-4 sm:p-6 space-y-3.5 sm:space-y-4">
               {/* Primary Hero CTA */}
               <button
                 type="button"
                 onClick={() => handleEnter('enter')}
-                className="rf-cta-luminous flex min-h-[52px] w-full min-w-0 items-center justify-center gap-2.5 rounded-full bg-gradient-to-r from-[#ffd166] via-[#f59e0b] to-[#fbbf24] px-5 py-3 text-sm sm:text-base font-bold text-[#050a18] shadow-[0_14px_36px_rgba(245,158,11,0.36)]"
+                className="rf-cta-luminous flex min-h-[52px] w-full min-w-0 items-center justify-center gap-2.5 rounded-full bg-gradient-to-r from-[#ffd166] via-[#f59e0b] to-[#fbbf24] px-5 py-3 text-sm sm:text-base font-bold text-[#030610] shadow-[0_14px_34px_rgba(245,158,11,0.28)]"
               >
                 <Sparkles className="h-4 w-4 shrink-0" aria-hidden="true" />
                 <span className="truncate">
@@ -474,53 +482,79 @@ export const ParkLandingPage: React.FC<ParkLandingPageProps> = ({
                 </button>
               </div>
 
-              {/* Christmas Movie Theater & Golden Coin Redemption Row */}
+              {/* Christmas Movie Theater Hall Entry (Tickets Redeemed Exclusively Inside Hall) */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <button
-                  type="button"
-                  onClick={onOpenTicketWallet}
-                  className="rf-control-btn inline-flex min-h-[44px] min-w-0 items-center justify-center gap-2 rounded-full border-[#fbbf24]/45 bg-[#fbbf24]/12 px-3.5 py-2 text-xs font-semibold text-[#fde68a] whitespace-nowrap"
-                >
-                  <Coins className="h-3.5 w-3.5 text-[#fbbf24] shrink-0" aria-hidden="true" />
-                  <span className="truncate">
-                    {movieTicket?.status === 'unused'
-                      ? `View Ticket (${coinsBalance} Coins)`
-                      : movieTicket?.status === 'used'
-                        ? `Ticket Used (${coinsBalance} Coins)`
-                        : coinsBalance >= cinemaConfig.ticketCoinCost
-                          ? `Redeem Ticket (${coinsBalance}/${cinemaConfig.ticketCoinCost})`
-                          : `Coins Wallet (${coinsBalance}/${cinemaConfig.ticketCoinCost})`}
+                <div className="flex min-h-[44px] min-w-0 items-center justify-between gap-2 rounded-full border border-white/12 bg-[#050d1b]/88 px-3.5 py-2 text-xs text-[#cbd5e1]">
+                  <span className="inline-flex items-center gap-2 min-w-0">
+                    {movieTicket?.status === 'unused' ? (
+                      <Ticket className="h-3.5 w-3.5 text-[#34d399] shrink-0" aria-hidden="true" />
+                    ) : (
+                      <Coins className="h-3.5 w-3.5 text-[#fbbf24] shrink-0" aria-hidden="true" />
+                    )}
+                    <span className="truncate font-semibold text-[#fde68a]">
+                      {movieTicket?.status === 'unused'
+                        ? `Pass Ready · ${movieTicket.movieTitle || cinemaConfig.movieTitle}`
+                        : movieTicket?.status === 'used'
+                          ? `Used Pass · ${coinsBalance}/${cinemaConfig.ticketCoinCost} Coins`
+                          : `${coinsBalance}/${cinemaConfig.ticketCoinCost} Coins · Buy Inside Hall`}
+                    </span>
                   </span>
-                </button>
+                </div>
 
                 <button
                   type="button"
-                  onClick={movieTicket?.status === 'unused' ? onOpenMovieTheater : onOpenTicketWallet}
-                  className={`inline-flex min-h-[44px] min-w-0 items-center justify-center gap-2 rounded-full px-3.5 py-2 text-xs font-bold whitespace-nowrap transition-transform ${
-                    movieTicket?.status === 'unused'
-                      ? 'rf-cta-luminous bg-gradient-to-r from-[#fbbf24] via-[#f59e0b] to-[#34d399] text-[#050814] shadow-[0_10px_24px_rgba(251,191,36,0.3)]'
-                      : 'rf-control-btn border-white/16 text-[#cbd5e1]'
-                  }`}
+                  onClick={onOpenMovieTheater}
+                  className="rf-cta-luminous inline-flex min-h-[44px] min-w-0 items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#fbbf24] via-[#f59e0b] to-[#34d399] px-3.5 py-2 text-xs font-bold text-[#030610] whitespace-nowrap shadow-[0_10px_24px_rgba(251,191,36,0.24)] transition-transform"
                 >
-                  {movieTicket?.status === 'unused' ? (
-                    <>
-                      <Film className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                      <span className="truncate">Christmas Movie Theater</span>
-                    </>
-                  ) : (
-                    <>
-                      <Ticket className="h-3.5 w-3.5 text-[#fbbf24] shrink-0" aria-hidden="true" />
-                      <span className="truncate">
-                        {movieTicket?.status === 'used'
-                          ? `Ticket Used · ${cinemaConfig.ticketCoinCost} Coins`
-                          : `Movie Theater · ${cinemaConfig.ticketCoinCost} Coins`}
-                      </span>
-                    </>
-                  )}
+                  <Film className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span className="truncate">
+                    {movieTicket?.status === 'unused'
+                      ? 'Enter Movie Theater Hall'
+                      : `Enter Movie Hall · ${cinemaConfig.ticketCoinCost} Coins`}
+                  </span>
                 </button>
               </div>
 
-              {/* Sleek iOS-Style Utility Controls */}
+              {/* 3D Action-Adventure Game Mode: FrostBlitz: Star Rush */}
+              <div className="rf-spatial-card rounded-[18px] border border-[#34d399]/28 bg-[#050d1b]/88 p-3.5 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Trees className="h-4 w-4 text-[#34d399] shrink-0" aria-hidden="true" />
+                    <span className="text-xs sm:text-sm font-bold text-[#f8fafc] truncate">
+                      FrostBlitz: Star Rush
+                    </span>
+                  </div>
+                  {heroBadgeUnlocked ? (
+                    <span className="inline-flex items-center gap-1.5 font-mono-num text-[10.5px] font-semibold tracking-wide text-[#fde68a] whitespace-nowrap">
+                      <Star className="h-3 w-3 fill-current text-[#fbbf24]" aria-hidden="true" />
+                      <span>
+                        CHAMPION
+                        {forestBestTimeSec ? ` · ${Math.floor(forestBestTimeSec / 60)}:${String(forestBestTimeSec % 60).padStart(2, '0')}` : ''}
+                        {forestBestCombo > 0 ? ` · x${forestBestCombo}` : ''}
+                        {forestBestScore > 0 ? ` · ${forestBestScore} PTS` : ''}
+                      </span>
+                    </span>
+                  ) : (
+                    <span className="font-mono-num text-[10.5px] font-semibold uppercase tracking-wider text-[#6ee7b7] whitespace-nowrap">
+                      3D Action · +15 Coins
+                    </span>
+                  )}
+                </div>
+                <p className="text-[11.5px] leading-snug text-[#cbd5e1]">
+                  20 Milk Bottles + Milk Blaster Gun, Dash-Evade combat, 24 snowy landmarks, +10 HP Green Candies, and the Giant Gingerbread Boy Boss.
+                </p>
+                <button
+                  type="button"
+                  onClick={onEnterForestQuest}
+                  className="rf-cta-luminous flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#34d399] via-[#7dd3fc] to-[#fbbf24] px-4 py-2 text-xs sm:text-sm font-extrabold text-[#030610] shadow-[0_10px_24px_rgba(52,211,153,0.28)]"
+                >
+                  <Trees className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>Play FrostBlitz: Star Rush</span>
+                  <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
+                </button>
+              </div>
+
+              {/* Sleek Spatial Utility Controls */}
               <div className="border-t border-white/10 pt-3.5 space-y-3">
                 {/* Graphics Quality Segmented Control */}
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
@@ -532,7 +566,7 @@ export const ParkLandingPage: React.FC<ParkLandingPageProps> = ({
                   <div
                     role="group"
                     aria-label="Graphics quality preset"
-                    className="grid grid-cols-3 sm:inline-flex items-center gap-1 rounded-full border border-white/14 bg-[#050a18]/65 p-1 w-full sm:w-auto"
+                    className="grid grid-cols-3 sm:inline-flex items-center gap-1 rounded-full border border-white/12 bg-[#030610]/80 p-1 w-full sm:w-auto"
                   >
                     {QUALITY_OPTIONS.map((opt) => {
                       const active = resolvedUiQuality === opt.mode;
@@ -629,7 +663,7 @@ export const ParkLandingPage: React.FC<ParkLandingPageProps> = ({
             </div>
 
             {/* Compact Explorer Style & Color Accent Strip */}
-            <div className="rf-glass-panel min-w-0 rounded-[24px] p-4 sm:p-5 space-y-3.5">
+            <div className="rf-glass-panel rf-spatial-card min-w-0 rounded-[24px] p-4 sm:p-5 space-y-3.5">
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                 <span className="font-semibold text-[#e0f2fe]">Explorer Style &amp; Accents</span>
                 <span className="font-mono-num text-[11px] text-[#94a3b8]">
@@ -733,12 +767,12 @@ export const ParkLandingPage: React.FC<ParkLandingPageProps> = ({
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-6 gap-4">
-            <article className="rf-glass-panel md:col-span-3 min-w-0 rounded-[24px] p-5 sm:p-6">
+            <article className="rf-glass-panel rf-spatial-card md:col-span-3 min-w-0 rounded-[22px] p-5 sm:p-6">
               <div className="mb-3 flex items-center justify-between gap-2">
-                <span className="flex h-10 w-10 items-center justify-center rounded-2xl border border-[#ffd166]/30 bg-[#ffd166]/12 text-[#ffd166]">
+                <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#ffd166]/30 bg-[#ffd166]/10 text-[#ffd166]">
                   <Trees className="h-5 w-5" aria-hidden="true" />
                 </span>
-                <span className="font-mono-num text-[11px] text-[#94a3b8]">01 · Plaza</span>
+                <span className="font-mono-num text-[10.5px] uppercase tracking-[0.14em] text-[#94a3b8]">01 / Plaza</span>
               </div>
               <h3 className="text-base sm:text-lg font-semibold text-[#f8fafc]">
                 30+ Winter Attractions
@@ -748,12 +782,12 @@ export const ParkLandingPage: React.FC<ParkLandingPageProps> = ({
               </p>
             </article>
 
-            <article className="rf-glass-panel md:col-span-3 min-w-0 rounded-[24px] p-5 sm:p-6">
+            <article className="rf-glass-panel rf-spatial-card md:col-span-3 min-w-0 rounded-[22px] p-5 sm:p-6">
               <div className="mb-3 flex items-center justify-between gap-2">
-                <span className="flex h-10 w-10 items-center justify-center rounded-2xl border border-[#fb7185]/35 bg-[#e11d48]/15 text-[#fb7185]">
+                <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#fb7185]/35 bg-[#e11d48]/12 text-[#fb7185]">
                   <KeyRound className="h-5 w-5" aria-hidden="true" />
                 </span>
-                <span className="font-mono-num text-[11px] text-[#94a3b8]">02 · Castle</span>
+                <span className="font-mono-num text-[10.5px] uppercase tracking-[0.14em] text-[#94a3b8]">02 / Castle</span>
               </div>
               <h3 className="text-base sm:text-lg font-semibold text-[#f8fafc]">
                 Castle &ldquo;SANTA&rdquo; Quest
@@ -763,12 +797,12 @@ export const ParkLandingPage: React.FC<ParkLandingPageProps> = ({
               </p>
             </article>
 
-            <article className="rf-glass-panel md:col-span-2 min-w-0 rounded-[24px] p-5 sm:p-6">
+            <article className="rf-glass-panel rf-spatial-card md:col-span-2 min-w-0 rounded-[22px] p-5 sm:p-6">
               <div className="mb-3 flex items-center justify-between gap-2">
-                <span className="flex h-10 w-10 items-center justify-center rounded-2xl border border-[#67e8f9]/30 bg-[#67e8f9]/12 text-[#67e8f9]">
+                <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#67e8f9]/30 bg-[#67e8f9]/10 text-[#67e8f9]">
                   <Compass className="h-5 w-5" aria-hidden="true" />
                 </span>
-                <span className="font-mono-num text-[11px] text-[#94a3b8]">03 · Sky</span>
+                <span className="font-mono-num text-[10.5px] uppercase tracking-[0.14em] text-[#94a3b8]">03 / Sky</span>
               </div>
               <h3 className="text-base sm:text-lg font-semibold text-[#f8fafc]">
                 2027 Aurora Sleigh Flight
@@ -778,12 +812,12 @@ export const ParkLandingPage: React.FC<ParkLandingPageProps> = ({
               </p>
             </article>
 
-            <article className="rf-glass-panel md:col-span-2 min-w-0 rounded-[24px] p-5 sm:p-6">
+            <article className="rf-glass-panel rf-spatial-card md:col-span-2 min-w-0 rounded-[22px] p-5 sm:p-6">
               <div className="mb-3 flex items-center justify-between gap-2">
-                <span className="flex h-10 w-10 items-center justify-center rounded-2xl border border-[#ffd166]/30 bg-[#ffd166]/12 text-[#ffd166]">
+                <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#ffd166]/30 bg-[#ffd166]/10 text-[#ffd166]">
                   <Star className="h-5 w-5" aria-hidden="true" />
                 </span>
-                <span className="font-mono-num text-[11px] text-[#94a3b8]">04 · Summit</span>
+                <span className="font-mono-num text-[10.5px] uppercase tracking-[0.14em] text-[#94a3b8]">04 / Summit</span>
               </div>
               <h3 className="text-base sm:text-lg font-semibold text-[#f8fafc]">
                 High-Sky Star &amp; Tree Crowning
@@ -793,12 +827,12 @@ export const ParkLandingPage: React.FC<ParkLandingPageProps> = ({
               </p>
             </article>
 
-            <article className="rf-glass-panel md:col-span-2 min-w-0 rounded-[24px] p-5 sm:p-6">
+            <article className="rf-glass-panel rf-spatial-card md:col-span-2 min-w-0 rounded-[22px] p-5 sm:p-6">
               <div className="mb-3 flex items-center justify-between gap-2">
-                <span className="flex h-10 w-10 items-center justify-center rounded-2xl border border-[#34d399]/30 bg-[#34d399]/12 text-[#34d399]">
+                <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#34d399]/30 bg-[#34d399]/10 text-[#34d399]">
                   <TrainFront className="h-5 w-5" aria-hidden="true" />
                 </span>
-                <span className="font-mono-num text-[11px] text-[#94a3b8]">05 · Express</span>
+                <span className="font-mono-num text-[10.5px] uppercase tracking-[0.14em] text-[#94a3b8]">05 / Express</span>
               </div>
               <h3 className="text-base sm:text-lg font-semibold text-[#f8fafc]">
                 North Pole Express &amp; Palace
@@ -812,7 +846,7 @@ export const ParkLandingPage: React.FC<ParkLandingPageProps> = ({
 
         {/* Controls at a Glance */}
         <section id="how-to-move" className="pt-2 pb-8 sm:pb-12">
-          <div className="rf-glass-panel min-w-0 rounded-[24px] p-4 sm:p-6">
+          <div className="rf-glass-panel rf-spatial-card min-w-0 rounded-[22px] p-4 sm:p-6">
             <div className="mb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div className="min-w-0">
                 <p className="text-xs font-semibold uppercase tracking-wider text-[#34d399]">
@@ -875,7 +909,7 @@ export const ParkLandingPage: React.FC<ParkLandingPageProps> = ({
 
         {/* Bottom Home Feature: Enter the VR Gift Camera Lens */}
         <section id="vr-gift-portal" className="pb-8 sm:pb-12">
-          <div className="rf-glass-panel relative overflow-hidden rounded-[26px] border-[#ffd166]/35 p-4 sm:p-7">
+          <div className="rf-glass-panel rf-spatial-card relative overflow-hidden rounded-[24px] border-[#ffd166]/28 p-4 sm:p-7">
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-5">
               <div className="flex min-w-0 items-start gap-3.5 sm:gap-4 max-w-2xl">
                 <div className="relative flex h-12 w-12 sm:h-14 sm:w-14 shrink-0 items-center justify-center rounded-full border-2 border-[#ffd166]/70 bg-gradient-to-br from-[#ffd166]/20 via-[#67e8f9]/15 to-[#050a18] shadow-[0_0_28px_rgba(255,209,102,0.28)]">
@@ -960,15 +994,15 @@ export const ParkLandingPage: React.FC<ParkLandingPageProps> = ({
           onClick={(e) => {
             if (e.target === e.currentTarget) setIsQrModalOpen(false);
           }}
-          className="fixed inset-0 z-40 flex items-center justify-center bg-[#040711]/75 backdrop-blur-md p-3 sm:p-5 overflow-y-auto touch-pan-y"
+          className="fixed inset-0 z-40 flex items-center justify-center bg-[#030610]/82 backdrop-blur-md p-3 sm:p-5 overflow-y-auto touch-pan-y"
           role="dialog"
           aria-modal="true"
           aria-label="Share Magic Christmas Park Invite"
         >
-          <div className="rf-glass-panel rf-modal-enter my-auto w-full max-w-md rounded-[26px] p-5 sm:p-6 text-[#f8fafc] space-y-4">
+          <div className="rf-glass-panel rf-spatial-card rf-modal-enter my-auto w-full max-w-md rounded-[24px] p-5 sm:p-6 text-[#f8fafc] space-y-4">
             <div className="flex items-start justify-between gap-3">
               <div>
-                <p className="text-xs font-medium text-[#34d399]">Magic Invite Link &amp; QR</p>
+                <p className="font-mono-num text-[10.5px] uppercase tracking-[0.16em] text-[#34d399]">Magic Invite · QR</p>
                 <h2 className="font-display mt-0.5 text-xl sm:text-2xl font-bold tracking-tight">
                   Share Your 2027 Park Wish
                 </h2>
@@ -983,7 +1017,7 @@ export const ParkLandingPage: React.FC<ParkLandingPageProps> = ({
               </button>
             </div>
 
-            <div className="space-y-2.5 rounded-2xl border border-white/12 bg-white/[0.03] p-3.5 text-xs">
+            <div className="space-y-2.5 rounded-xl border border-white/10 bg-[#030610]/65 p-3.5 text-xs">
               <div>
                 <label className="mb-1 block text-[11px] text-[#cbd5e1]">Your Name</label>
                 <input

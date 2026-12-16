@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
+  Award,
   Coins,
   Film,
   Headphones,
@@ -33,8 +34,9 @@ interface SettingsModalProps {
   song: LocalSongState;
   sfxEnabled: boolean;
   onToggleSfx: () => void;
-  onOpenTicketWallet: () => void;
+  onEnterMovieHall: () => void;
   onEditLogin?: () => void;
+  heroBadgeUnlocked?: boolean;
   onClose: () => void;
 }
 
@@ -49,8 +51,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   song,
   sfxEnabled,
   onToggleSfx,
-  onOpenTicketWallet,
+  onEnterMovieHall,
   onEditLogin,
+  heroBadgeUnlocked = false,
   onClose,
 }) => {
   const [lastNonZeroVol, setLastNonZeroVol] = useState<number>(() =>
@@ -94,13 +97,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label="Park Settings and Account"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#040711]/80 backdrop-blur-md p-3 sm:p-5 overflow-y-auto touch-pan-y select-text"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#030610]/84 backdrop-blur-md p-3 sm:p-5 overflow-y-auto touch-pan-y select-text"
     >
-      <div className="rf-glass-panel rf-modal-enter my-auto w-full max-w-lg max-h-[92dvh] overflow-y-auto rounded-[28px] border border-[#7dd3fc]/30 p-4 sm:p-6 text-[#f8fafc] space-y-4 shadow-2xl">
+      <div className="rf-glass-panel rf-spatial-card rf-modal-enter my-auto w-full max-w-lg max-h-[92dvh] overflow-y-auto rounded-[24px] border-[#7dd3fc]/26 p-4 sm:p-6 text-[#f8fafc] space-y-4">
         {/* Header */}
         <div className="flex items-start justify-between gap-3 border-b border-white/10 pb-3.5">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border border-[#7dd3fc]/40 bg-[#7dd3fc]/14 text-[#7dd3fc]">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#7dd3fc]/35 bg-[#7dd3fc]/12 text-[#7dd3fc]">
               <Settings className="h-5 w-5" aria-hidden="true" />
             </div>
             <div className="min-w-0">
@@ -124,15 +127,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         </div>
 
         {/* Section 1: My Account */}
-        <section className="rounded-2xl border border-white/12 bg-white/[0.03] p-4 space-y-3">
+        <section className="rounded-xl border border-white/10 bg-[#030610]/55 p-4 space-y-3">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <UserCheck className="h-4 w-4 text-[#7dd3fc]" aria-hidden="true" />
               <h3 className="text-sm font-semibold text-[#f8fafc]">My Account</h3>
             </div>
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-white/14 bg-white/[0.05] px-2.5 py-0.5 text-[10.5px] font-medium text-[#e0f2fe]">
+            <span className="inline-flex items-center gap-1.5 font-mono-num text-[10.5px] font-medium text-[#cbd5e1]">
               <span
-                className="h-2.5 w-2.5 rounded-full border border-white/40"
+                className="h-2 w-2 rounded-full border border-white/40"
                 style={{ backgroundColor: persona.hatScarfColor }}
               />
               <span>{persona.displayName}</span>
@@ -140,12 +143,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
-            <div className="rounded-xl border border-white/10 bg-[#050814]/65 px-3 py-2.5">
+            <div className="rounded-xl border border-white/10 bg-[#030610]/75 px-3 py-2.5">
               <p className="text-[10px] uppercase tracking-wider text-[#94a3b8]">Visitor Name</p>
               <p className="mt-0.5 font-semibold text-[#f8fafc] truncate">{displayVisitor}</p>
             </div>
 
-            <div className="rounded-xl border border-white/10 bg-[#050814]/65 px-3 py-2.5">
+            <div className="rounded-xl border border-white/10 bg-[#030610]/75 px-3 py-2.5">
               <p className="text-[10px] uppercase tracking-wider text-[#94a3b8]">Phone / Pass</p>
               <p className="mt-0.5 font-mono-num text-[11.5px] font-medium text-[#bae6fd] truncate">
                 {displayPhone}
@@ -207,22 +210,47 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </span>
           </div>
 
+          <div
+            className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs ${
+              heroBadgeUnlocked
+                ? 'border-[#34d399]/35 bg-[#34d399]/[0.08]'
+                : 'border-white/10 bg-[#050814]/55'
+            }`}
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              <Award
+                className={`h-3.5 w-3.5 shrink-0 ${
+                  heroBadgeUnlocked ? 'text-[#34d399]' : 'text-[#94a3b8]'
+                }`}
+                aria-hidden="true"
+              />
+              <span className="truncate text-[#cbd5e1]">
+                Star Forest Champion Badge
+              </span>
+            </div>
+            <span
+              className={`font-mono-num text-[10.5px] font-bold shrink-0 ${
+                heroBadgeUnlocked ? 'text-[#a7f3d0]' : 'text-[#94a3b8]'
+              }`}
+            >
+              {heroBadgeUnlocked ? 'Unlocked ★' : 'Forest Quest'}
+            </span>
+          </div>
+
           <div className="flex flex-wrap items-center gap-2 pt-0.5">
             <button
               type="button"
               onClick={() => {
                 onClose();
-                onOpenTicketWallet();
+                onEnterMovieHall();
               }}
               className="rf-control-btn inline-flex min-h-[40px] items-center gap-1.5 rounded-full border-[#fbbf24]/50 bg-[#fbbf24]/14 px-4 text-xs font-semibold text-[#fde68a]"
             >
               <Ticket className="h-3.5 w-3.5 text-[#fbbf24]" aria-hidden="true" />
               <span>
                 {movieTicket?.status === 'unused'
-                  ? 'View Movie Ticket Card'
-                  : movieTicket?.status === 'used'
-                    ? 'Get New Movie Ticket'
-                    : 'Open Ticket Wallet'}
+                  ? 'Enter Movie Hall to Scan Pass'
+                  : 'Enter 3D Movie Hall (Buy Ticket Inside)'}
               </span>
             </button>
 
@@ -243,18 +271,18 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         </section>
 
         {/* Section 2: Audio & Volume Control (Default = 50) */}
-        <section className="rounded-2xl border border-white/12 bg-white/[0.03] p-4 space-y-3">
+        <section className="rounded-xl border border-white/10 bg-[#030610]/55 p-4 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <Music className="h-4 w-4 text-[#7dd3fc]" aria-hidden="true" />
               <h3 className="text-sm font-semibold text-[#f8fafc]">Audio &amp; Volume</h3>
             </div>
-            <span className="font-mono-num rounded-full border border-white/14 bg-white/[0.05] px-2.5 py-0.5 text-[11px] font-semibold text-[#e0f2fe]">
-              Volume: {song.volumePct}%
+            <span className="font-mono-num text-[11px] font-semibold uppercase tracking-[0.12em] text-[#e0f2fe]">
+              Volume · {song.volumePct}%
             </span>
           </div>
 
-          <div className="space-y-2 rounded-xl border border-white/10 bg-[#050814]/65 p-3">
+          <div className="space-y-2 rounded-xl border border-white/10 bg-[#030610]/75 p-3">
             <div className="flex items-center justify-between gap-2 text-xs">
               <span className="text-[#cbd5e1]">Background Music (./song.mp3)</span>
               <span className="font-mono-num text-[11px] text-[#7dd3fc]">

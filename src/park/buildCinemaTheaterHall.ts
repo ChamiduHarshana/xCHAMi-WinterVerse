@@ -1,11 +1,13 @@
 import * as THREE from 'three';
 import { drawRoundedRectPath, type ProceduralTextures } from './materials';
-import type {
-  CinemaExperienceStage,
-  CinemaReactionKind,
-  ResolvedQualityTier,
-  TheaterCrowdLevel,
-  TheaterHallAmbience,
+import {
+  DEFAULT_CINEMA_MOVIES,
+  type CinemaExperienceStage,
+  type CinemaMovieSlot,
+  type CinemaReactionKind,
+  type ResolvedQualityTier,
+  type TheaterCrowdLevel,
+  type TheaterHallAmbience,
 } from './types';
 
 export const CINEMA_THEATER_WORLD_Z = -320;
@@ -50,12 +52,14 @@ export interface CinemaTheaterHandle {
   isActive: () => boolean;
   getStage: () => CinemaExperienceStage;
   setStage: (stage: CinemaExperienceStage) => void;
+  setStationBackdropVisible: (visible: boolean) => void;
   enterTheaterExterior: (
     venueName: string,
     movieTitle: string,
     showtimeDate: string,
     seatLabel: string,
     editionBadge?: string,
+    options?: { arrivalFromTrain?: boolean },
   ) => void;
   resetToInactive: () => void;
   updateConfigDisplay: (
@@ -68,8 +72,15 @@ export interface CinemaTheaterHandle {
   openGateAndDoors: () => void;
   isDoorOpen: () => boolean;
   isPlayerNearGate: (worldPos: THREE.Vector3) => boolean;
+  isPlayerNearTicketKiosk: (worldPos: THREE.Vector3) => boolean;
   isPlayerNearAssignedSeat: (worldPos: THREE.Vector3) => boolean;
+  updateMoviesShowcase: (
+    movies: CinemaMovieSlot[],
+    coinCost?: number,
+    ticketOwned?: boolean,
+  ) => void;
   getArrivalSpawn: (outPos: THREE.Vector3) => { yaw: number; pitch: number };
+  getPlatformSpawn: (outPos: THREE.Vector3) => { yaw: number; pitch: number };
   getSeatCameraPose: (outPos: THREE.Vector3) => { yaw: number; pitch: number };
   getStandUpPose: (outPos: THREE.Vector3) => { yaw: number; pitch: number };
   switchSeat: (targetIndex?: number) => { index: number; label: string };
@@ -135,6 +146,8 @@ export function buildCinemaTheaterHall(
   let currentSeatLabel = 'Royal Box · Row A, Seat 07';
   let currentEditionBadge = '2027 HOLIDAY EDITION';
   let currentStage: CinemaExperienceStage = 'inactive';
+  let stationBackdropVisible = false;
+  let arrivalFromTrain = false;
   let qualityTier: ResolvedQualityTier = 'high';
   let gateUnlocked = false;
   let doorProgress = 0;
@@ -146,6 +159,16 @@ export function buildCinemaTheaterHall(
   let miniLoadingDurationSec = 1.45;
   let crowdLevel: TheaterCrowdLevel = 'full';
   let hallAmbience: TheaterHallAmbience = 'classic';
+  let isDisposed = false;
+  let showcaseMovies: CinemaMovieSlot[] = [
+    { ...DEFAULT_CINEMA_MOVIES[0] },
+    { ...DEFAULT_CINEMA_MOVIES[1] },
+    { ...DEFAULT_CINEMA_MOVIES[2] },
+  ];
+  let showcaseCoinCost = 5;
+  let showcaseTicketOwned = false;
+  const showcaseLoadTokens = [0, 0, 0];
+  const showcaseLastUrls = ['', '', ''];
 
   // Shared PBR & Festive Theater Materials
   const snowPlazaMat = trackMat(
@@ -265,10 +288,10 @@ export function buildCinemaTheaterHall(
     }),
   );
 
-  // --- 1. Exterior Courtyard Plaza, Red Carpet & Winter Pines ---
-  const snowField = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(54, 34)), snowPlazaMat);
+  // --- 1. Exterior Courtyard Plaza, Red Carpet, Express Train Platform & Winter Pines ---
+  const snowField = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(72, 46)), snowPlazaMat);
   snowField.rotation.x = -Math.PI / 2;
-  snowField.position.set(0, -0.02, 16);
+  snowField.position.set(2, -0.02, 16);
   snowField.receiveShadow = !isSoftwareGl;
   root.add(snowField);
 
@@ -276,6 +299,125 @@ export function buildCinemaTheaterHall(
   plazaSlab.position.set(0, 0.05, 11.5);
   plazaSlab.receiveShadow = !isSoftwareGl;
   root.add(plazaSlab);
+
+  // Movie Hall Express Station Platform along East Edge (flush with plaza & parked train coach doorway at z=12.2)
+  const stationPlatformGroup = new THREE.Group();
+  root.add(stationPlatformGroup);
+
+  const stationDeck = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(2.0, 0.16, 12.0)),
+    stoneTileMat,
+  );
+  stationDeck.position.set(10.35, 0.06, 12.2);
+  stationDeck.receiveShadow = !isSoftwareGl;
+
+  const stationSafetyEdge = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(0.14, 0.04, 12.0)),
+    goldMetalMat,
+  );
+  stationSafetyEdge.position.set(11.28, 0.15, 12.2);
+
+  const stationDoorMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0x991b1b,
+      roughness: 0.85,
+      emissive: 0x3b0710,
+      emissiveIntensity: 0.35,
+    }),
+  );
+  const stationWelcomeRunner = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(2.35, 0.03, 2.2)),
+    stationDoorMat,
+  );
+  stationWelcomeRunner.position.set(9.85, 0.155, 12.2);
+
+  const stationWelcomeGlow = new THREE.Mesh(
+    trackGeo(new THREE.RingGeometry(0.48, 0.72, 24)),
+    trackMat(
+      new THREE.MeshBasicMaterial({
+        color: 0xfbbf24,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.78,
+      }),
+    ),
+  );
+  stationWelcomeGlow.rotation.x = -Math.PI / 2;
+  stationWelcomeGlow.position.set(9.15, 0.175, 12.2);
+
+  const stationPillarGeo = trackGeo(new THREE.CylinderGeometry(0.095, 0.12, 3.65, 10));
+  const stationCanopyBeam = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(1.75, 0.24, 6.8)),
+    burgundyVelvetMat,
+  );
+  stationCanopyBeam.position.set(10.55, 3.84, 12.2);
+  const stationCanopyTrim = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(1.84, 0.09, 6.9)),
+    goldMetalMat,
+  );
+  stationCanopyTrim.position.set(10.55, 3.7, 12.2);
+
+  const stationSignCanvas = document.createElement('canvas');
+  stationSignCanvas.width = 768;
+  stationSignCanvas.height = 192;
+  const stationSignCtx = stationSignCanvas.getContext('2d');
+  if (stationSignCtx) {
+    const sg = stationSignCtx.createLinearGradient(0, 0, 768, 192);
+    sg.addColorStop(0, '#091124');
+    sg.addColorStop(0.5, '#190f24');
+    sg.addColorStop(1, '#091124');
+    stationSignCtx.fillStyle = sg;
+    stationSignCtx.fillRect(0, 0, 768, 192);
+    stationSignCtx.strokeStyle = '#fbbf24';
+    stationSignCtx.lineWidth = 8;
+    stationSignCtx.strokeRect(10, 10, 748, 172);
+    stationSignCtx.textAlign = 'center';
+    stationSignCtx.textBaseline = 'middle';
+    stationSignCtx.fillStyle = '#34d399';
+    stationSignCtx.font = '700 24px "JetBrains Mono", monospace';
+    stationSignCtx.fillText('DIRECT ARRIVAL · STEP OUT HERE', 384, 52);
+    stationSignCtx.fillStyle = '#fef3c7';
+    stationSignCtx.font = '800 44px "Plus Jakarta Sans", system-ui, sans-serif';
+    stationSignCtx.fillText('MOVIE HALL STATION', 384, 106);
+    stationSignCtx.fillStyle = '#7dd3fc';
+    stationSignCtx.font = '700 20px "JetBrains Mono", monospace';
+    stationSignCtx.fillText('MOVIES & BOX OFFICE RIGHT AHEAD →', 384, 154);
+  }
+  const stationSignTex = trackTex(new THREE.CanvasTexture(stationSignCanvas));
+  stationSignTex.colorSpace = THREE.SRGBColorSpace;
+  const stationSignMat = trackMat(
+    new THREE.MeshBasicMaterial({ map: stationSignTex, toneMapped: false }),
+  );
+  const stationSignGeo = trackGeo(new THREE.PlaneGeometry(4.4, 1.05));
+  const stationSignTrackFace = new THREE.Mesh(stationSignGeo, stationSignMat);
+  stationSignTrackFace.position.set(11.44, 3.05, 12.2);
+  stationSignTrackFace.rotation.y = Math.PI / 2;
+  const stationSignPlazaFace = new THREE.Mesh(stationSignGeo, stationSignMat);
+  stationSignPlazaFace.position.set(9.66, 3.05, 12.2);
+  stationSignPlazaFace.rotation.y = -Math.PI / 2;
+  const stationSignBack = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(0.18, 1.12, 4.5)),
+    darkMetalMat,
+  );
+  stationSignBack.position.set(10.55, 3.05, 12.2);
+
+  stationPlatformGroup.add(
+    stationDeck,
+    stationSafetyEdge,
+    stationWelcomeRunner,
+    stationWelcomeGlow,
+    stationCanopyBeam,
+    stationCanopyTrim,
+    stationSignBack,
+    stationSignTrackFace,
+    stationSignPlazaFace,
+  );
+
+  [9.2, 15.2].forEach((pz) => {
+    const sp = new THREE.Mesh(stationPillarGeo, goldMetalMat);
+    sp.position.set(10.55, 1.9, pz);
+    stationPlatformGroup.add(sp);
+  });
 
   const redCarpetOutside = new THREE.Mesh(
     trackGeo(new THREE.BoxGeometry(3.4, 0.05, 13.4)),
@@ -291,7 +433,7 @@ export function buildCinemaTheaterHall(
     root.add(trim);
   });
 
-  // Glowing Entrance Bollards along Red Carpet
+  // Glowing Entrance Bollards along Red Carpet + Station Platform Edge
   const bollardPostGeo = trackGeo(new THREE.CylinderGeometry(0.08, 0.11, 1.05, 10));
   const bollardOrbGeo = trackGeo(new THREE.SphereGeometry(0.14, 10, 10));
   const bollardOrbMat = trackMat(
@@ -308,8 +450,15 @@ export function buildCinemaTheaterHall(
       root.add(post, orb);
     });
   });
+  [7.4, 17.0].forEach((bz) => {
+    const post = new THREE.Mesh(bollardPostGeo, goldMetalMat);
+    post.position.set(10.95, 0.62, bz);
+    const orb = new THREE.Mesh(bollardOrbGeo, bollardOrbMat);
+    orb.position.set(10.95, 1.22, bz);
+    stationPlatformGroup.add(post, orb);
+  });
 
-  // Flanking Festive Pines outside theater courtyard
+  // Flanking Festive Pines outside theater courtyard (east pines set cleanly outside the train track x=12.9)
   const pineTrunkGeo = trackGeo(new THREE.CylinderGeometry(0.24, 0.34, 1.4, 8));
   const pineLowGeo = trackGeo(new THREE.ConeGeometry(1.75, 2.8, 8));
   const pineTopGeo = trackGeo(new THREE.ConeGeometry(1.25, 2.4, 8));
@@ -317,9 +466,9 @@ export function buildCinemaTheaterHall(
     [-8.6, 8.2],
     [-9.4, 13.4],
     [-7.8, 17.6],
-    [8.6, 8.2],
-    [9.4, 13.4],
-    [7.8, 17.6],
+    [16.0, 8.2],
+    [16.8, 13.4],
+    [15.8, 17.6],
   ].forEach(([tx, tz], idx) => {
     const tree = new THREE.Group();
     tree.position.set(tx, 0, tz);
@@ -452,13 +601,179 @@ export function buildCinemaTheaterHall(
       }),
     ),
   );
-  marqueeSign.position.set(0, 7.35, 4.62);
+  marqueeSign.position.set(0, 8.22, 4.62);
   const marqueeFrame = new THREE.Mesh(
     trackGeo(new THREE.BoxGeometry(11.0, 2.9, 0.22)),
     goldMetalMat,
   );
-  marqueeFrame.position.set(0, 7.35, 4.48);
+  marqueeFrame.position.set(0, 8.22, 4.48);
   root.add(marqueeFrame, marqueeSign);
+
+  // --- Dynamic 3-Movie Rotating Custom Image Showcase (Upper Canopy Hero Prism + Foyer Pedestal) ---
+  const showcaseCanvases: HTMLCanvasElement[] = [];
+  const showcaseCtxs: (CanvasRenderingContext2D | null)[] = [];
+  const showcaseTexs: THREE.CanvasTexture[] = [];
+  const showcaseMats: THREE.MeshBasicMaterial[] = [];
+
+  for (let i = 0; i < 3; i++) {
+    const c = document.createElement('canvas');
+    c.width = 384;
+    c.height = 512;
+    const ctx = c.getContext('2d');
+    const tex = trackTex(new THREE.CanvasTexture(c));
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const mat = trackMat(new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }));
+    showcaseCanvases.push(c);
+    showcaseCtxs.push(ctx);
+    showcaseTexs.push(tex);
+    showcaseMats.push(mat);
+  }
+
+  const buildPosterPrismGroup = (
+    panelWidth: number,
+    panelHeight: number,
+    ringRadius: number,
+  ): THREE.Group => {
+    const prism = new THREE.Group();
+    const apothem = panelWidth / (2 * Math.sqrt(3)) + 0.05;
+    const panelGeo = trackGeo(new THREE.PlaneGeometry(panelWidth, panelHeight));
+    const frameGeo = trackGeo(
+      new THREE.BoxGeometry(panelWidth + 0.14, panelHeight + 0.14, 0.06),
+    );
+    for (let i = 0; i < 3; i++) {
+      const angle = (i * Math.PI * 2) / 3;
+      const side = new THREE.Group();
+      side.rotation.y = angle;
+      const frame = new THREE.Mesh(frameGeo, goldMetalMat);
+      frame.position.set(0, 0, apothem);
+      const face = new THREE.Mesh(panelGeo, showcaseMats[i]);
+      face.position.set(0, 0, apothem + 0.036);
+      side.add(frame, face);
+      prism.add(side);
+    }
+    const crownCapGeo = trackGeo(
+      new THREE.CylinderGeometry(ringRadius, ringRadius * 1.06, 0.12, 18),
+    );
+    const topCap = new THREE.Mesh(crownCapGeo, goldMetalMat);
+    topCap.position.y = panelHeight * 0.5 + 0.12;
+    const botCap = new THREE.Mesh(crownCapGeo, goldMetalMat);
+    botCap.position.y = -panelHeight * 0.5 - 0.12;
+    prism.add(topCap, botCap);
+    return prism;
+  };
+
+  // Hero Upper-Canopy Rotating 3-Movie Showcase (Directly centered above the entrance doors)
+  const heroShowcaseMount = new THREE.Group();
+  heroShowcaseMount.position.set(0, 4.58, 5.45);
+  const heroShaft = new THREE.Mesh(
+    trackGeo(new THREE.CylinderGeometry(0.11, 0.16, 0.45, 12)),
+    goldMetalMat,
+  );
+  heroShaft.position.y = 0.18;
+  const heroShowcaseRotor = buildPosterPrismGroup(1.42, 1.88, 0.88);
+  heroShowcaseRotor.position.y = 1.38;
+  const heroFinial = new THREE.Mesh(
+    trackGeo(new THREE.OctahedronGeometry(0.18, 0)),
+    goldMetalMat,
+  );
+  heroFinial.position.y = 2.58;
+  heroShowcaseMount.add(heroShaft, heroShowcaseRotor, heroFinial);
+  root.add(heroShowcaseMount);
+
+  // Secondary Eye-Level Rotating 3-Movie Showcase on Left Foyer Promenade
+  const foyerCarouselGroup = new THREE.Group();
+  foyerCarouselGroup.position.set(-2.65, 0.14, 10.4);
+  const foyerCarouselBase = new THREE.Mesh(
+    trackGeo(new THREE.CylinderGeometry(0.58, 0.68, 1.05, 16)),
+    darkFacadeMat,
+  );
+  foyerCarouselBase.position.y = 0.525;
+  const foyerCarouselRim = new THREE.Mesh(
+    trackGeo(new THREE.CylinderGeometry(0.64, 0.64, 0.1, 16)),
+    goldMetalMat,
+  );
+  foyerCarouselRim.position.y = 1.06;
+  const foyerCarouselRotor = buildPosterPrismGroup(0.84, 1.12, 0.52);
+  foyerCarouselRotor.position.y = 1.82;
+  foyerCarouselGroup.add(foyerCarouselBase, foyerCarouselRim, foyerCarouselRotor);
+  root.add(foyerCarouselGroup);
+
+  // --- Movie Hall Box Office / Ticket Counter Kiosk (Inside Foyer Walkway) ---
+  const ticketCounterGroup = new THREE.Group();
+  ticketCounterGroup.position.set(2.65, 0.14, 9.25);
+  ticketCounterGroup.rotation.y = -0.34;
+  root.add(ticketCounterGroup);
+
+  const counterDeskBase = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(1.75, 1.05, 0.88)),
+    darkFacadeMat,
+  );
+  counterDeskBase.position.y = 0.525;
+  const counterMarbleTop = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(1.88, 0.12, 0.98)),
+    goldMetalMat,
+  );
+  counterMarbleTop.position.y = 1.08;
+  const counterFrontTrim = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(1.62, 0.72, 0.06)),
+    burgundyVelvetMat,
+  );
+  counterFrontTrim.position.set(0, 0.52, 0.44);
+
+  const counterPillarGeo = trackGeo(new THREE.CylinderGeometry(0.05, 0.06, 1.28, 10));
+  [-0.78, 0.78].forEach((px) => {
+    const p = new THREE.Mesh(counterPillarGeo, goldMetalMat);
+    p.position.set(px, 1.76, -0.22);
+    ticketCounterGroup.add(p);
+  });
+
+  const counterCanopy = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(1.94, 0.22, 0.92)),
+    burgundyVelvetMat,
+  );
+  counterCanopy.position.set(0, 2.48, 0.02);
+  const counterCanopyGold = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(2.02, 0.08, 0.98)),
+    goldMetalMat,
+  );
+  counterCanopyGold.position.set(0, 2.34, 0.02);
+
+  const ticketKioskCrest = new THREE.Mesh(
+    trackGeo(new THREE.OctahedronGeometry(0.18, 0)),
+    goldMetalMat,
+  );
+  ticketKioskCrest.position.set(0, 2.86, 0.06);
+
+  const ticketCounterCanvas = document.createElement('canvas');
+  ticketCounterCanvas.width = 512;
+  ticketCounterCanvas.height = 256;
+  const ticketCounterCtx = ticketCounterCanvas.getContext('2d');
+  const ticketCounterTex = trackTex(new THREE.CanvasTexture(ticketCounterCanvas));
+  ticketCounterTex.colorSpace = THREE.SRGBColorSpace;
+  const ticketCounterSign = new THREE.Mesh(
+    trackGeo(new THREE.PlaneGeometry(1.66, 0.82)),
+    trackMat(new THREE.MeshBasicMaterial({ map: ticketCounterTex, toneMapped: false })),
+  );
+  ticketCounterSign.position.set(0, 1.76, 0.02);
+
+  const ticketCounterHitMesh = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(2.2, 2.9, 1.45)),
+    hitboxMat,
+  );
+  ticketCounterHitMesh.position.set(0, 1.45, 0.1);
+  ticketCounterHitMesh.userData = { interactiveType: 'cinema-hall-ticket-kiosk' };
+  interactiveObjects.push(ticketCounterHitMesh);
+
+  ticketCounterGroup.add(
+    counterDeskBase,
+    counterMarbleTop,
+    counterFrontTrim,
+    counterCanopy,
+    counterCanopyGold,
+    ticketKioskCrest,
+    ticketCounterSign,
+    ticketCounterHitMesh,
+  );
 
   // --- Dynamic CanvasTexture: Left & Right Movie Poster Cases ---
   const posterCanvas = document.createElement('canvas');
@@ -1617,8 +1932,217 @@ export function buildCinemaTheaterHall(
     gateTex.needsUpdate = true;
   }
 
+  function drawShowcaseSlotFallback(slotIdx: number, slot: CinemaMovieSlot) {
+    const canvas = showcaseCanvases[slotIdx];
+    const ctx = showcaseCtxs[slotIdx];
+    const tex = showcaseTexs[slotIdx];
+    if (!canvas || !ctx || !tex) return;
+    const w = canvas.width;
+    const h = canvas.height;
+    const grad = ctx.createLinearGradient(0, 0, w, h);
+    if (slotIdx === 0) {
+      grad.addColorStop(0, '#0b1838');
+      grad.addColorStop(0.55, '#1d1230');
+      grad.addColorStop(1, '#060a16');
+    } else if (slotIdx === 1) {
+      grad.addColorStop(0, '#07242c');
+      grad.addColorStop(0.55, '#10183a');
+      grad.addColorStop(1, '#050814');
+    } else {
+      grad.addColorStop(0, '#271121');
+      grad.addColorStop(0.55, '#141936');
+      grad.addColorStop(1, '#060a16');
+    }
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, w, h);
+
+    ctx.strokeStyle = '#fbbf24';
+    ctx.lineWidth = 6;
+    ctx.strokeRect(10, 10, w - 20, h - 20);
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#7dd3fc';
+    ctx.font = '700 18px "JetBrains Mono", monospace';
+    ctx.fillText(`MOVIE 0${slotIdx + 1}`, w * 0.5, 52);
+
+    const aura = ctx.createRadialGradient(w * 0.5, 195, 8, w * 0.5, 195, 115);
+    aura.addColorStop(0, 'rgba(251, 191, 36, 0.45)');
+    aura.addColorStop(1, 'rgba(10, 16, 36, 0)');
+    ctx.fillStyle = aura;
+    ctx.fillRect(40, 80, w - 80, 220);
+
+    ctx.fillStyle = '#fde047';
+    ctx.font = '700 68px Georgia, serif';
+    ctx.fillText('★', w * 0.5, 198);
+
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = '800 28px "Plus Jakarta Sans", system-ui, sans-serif';
+    const words = (slot.movieTitle || `Movie ${slotIdx + 1}`).split(/\s+/);
+    let line1 = '';
+    let line2 = '';
+    for (const word of words) {
+      if ((line1 + ' ' + word).trim().length <= 15 && !line2) {
+        line1 = (line1 + ' ' + word).trim();
+      } else {
+        line2 = (line2 + ' ' + word).trim();
+      }
+    }
+    ctx.fillText(line1 || slot.movieTitle, w * 0.5, 326);
+    if (line2) {
+      ctx.fillText(line2.slice(0, 17), w * 0.5, 364);
+    }
+
+    ctx.fillStyle = '#fbbf24';
+    ctx.font = '600 17px "JetBrains Mono", monospace';
+    ctx.fillText((slot.showtimeDate || '').slice(0, 24), w * 0.5, 424);
+
+    ctx.fillStyle = '#a7f3d0';
+    ctx.font = '700 14px "JetBrains Mono", monospace';
+    ctx.fillText('NOW ROTATING IN HALL', w * 0.5, 466);
+    tex.needsUpdate = true;
+  }
+
+  function redrawTicketCounterSign() {
+    if (!ticketCounterCtx) return;
+    const w = ticketCounterCanvas.width;
+    const h = ticketCounterCanvas.height;
+    const bg = ticketCounterCtx.createLinearGradient(0, 0, w, h);
+    bg.addColorStop(0, '#091124');
+    bg.addColorStop(0.5, '#190f22');
+    bg.addColorStop(1, '#060a16');
+    ticketCounterCtx.fillStyle = bg;
+    ticketCounterCtx.fillRect(0, 0, w, h);
+
+    ticketCounterCtx.strokeStyle = showcaseTicketOwned ? '#34d399' : '#fbbf24';
+    ticketCounterCtx.lineWidth = 8;
+    ticketCounterCtx.strokeRect(10, 10, w - 20, h - 20);
+
+    ticketCounterCtx.textAlign = 'center';
+    ticketCounterCtx.textBaseline = 'middle';
+    ticketCounterCtx.fillStyle = '#7dd3fc';
+    ticketCounterCtx.font = '700 20px "JetBrains Mono", monospace';
+    ticketCounterCtx.fillText('MOVIE HALL BOX OFFICE', w * 0.5, 58);
+
+    ticketCounterCtx.fillStyle = showcaseTicketOwned ? '#a7f3d0' : '#fde68a';
+    ticketCounterCtx.font = '800 32px "Plus Jakarta Sans", system-ui, sans-serif';
+    ticketCounterCtx.fillText(
+      showcaseTicketOwned
+        ? '1 ACTIVE PASS READY ✓'
+        : `BUY MOVIE TICKET (${showcaseCoinCost} COINS)`,
+      w * 0.5,
+      126,
+    );
+
+    ticketCounterCtx.fillStyle = '#cbd5e1';
+    ticketCounterCtx.font = '600 19px "JetBrains Mono", monospace';
+    ticketCounterCtx.fillText(
+      showcaseTicketOwned ? 'SCAN AT TURNSTILE GATE' : 'TAP COUNTER OR PRESS F',
+      w * 0.5,
+      192,
+    );
+    ticketCounterTex.needsUpdate = true;
+  }
+
+  function updateMoviesShowcase(
+    movies: CinemaMovieSlot[],
+    coinCost?: number,
+    ticketOwned?: boolean,
+  ) {
+    if (typeof coinCost === 'number' && Number.isFinite(coinCost)) {
+      showcaseCoinCost = Math.max(1, Math.round(coinCost));
+    }
+    if (typeof ticketOwned === 'boolean') {
+      showcaseTicketOwned = ticketOwned;
+    }
+    redrawTicketCounterSign();
+
+    const normalized: CinemaMovieSlot[] = [0, 1, 2].map(
+      (idx) => movies[idx] || showcaseMovies[idx] || DEFAULT_CINEMA_MOVIES[idx],
+    );
+    showcaseMovies = normalized;
+
+    for (let i = 0; i < 3; i++) {
+      const slot = normalized[i];
+      const url = (slot.posterImage || '').trim();
+      if (!url) {
+        showcaseLastUrls[i] = '';
+        showcaseLoadTokens[i] += 1;
+        drawShowcaseSlotFallback(i, slot);
+        continue;
+      }
+
+      drawShowcaseSlotFallback(i, slot);
+      showcaseLastUrls[i] = url;
+      const loadToken = ++showcaseLoadTokens[i];
+      const img = new Image();
+      if (/^https?:\/\//i.test(url)) {
+        img.crossOrigin = 'anonymous';
+      }
+      img.onload = () => {
+        if (isDisposed || showcaseLoadTokens[i] !== loadToken) return;
+        const canvas = showcaseCanvases[i];
+        const ctx = showcaseCtxs[i];
+        const tex = showcaseTexs[i];
+        if (!canvas || !ctx || !tex) return;
+        try {
+          const w = canvas.width;
+          const h = canvas.height;
+          ctx.fillStyle = '#060a16';
+          ctx.fillRect(0, 0, w, h);
+
+          const iw = img.naturalWidth || img.width || w;
+          const ih = img.naturalHeight || img.height || h;
+          const scale = Math.max((w - 20) / iw, (h - 20) / ih);
+          const drawW = iw * scale;
+          const drawH = ih * scale;
+          const drawX = (w - drawW) * 0.5;
+          const drawY = (h - drawH) * 0.5;
+          ctx.drawImage(img, drawX, drawY, drawW, drawH);
+
+          // Bottom title scrim + gold border so custom art reads crisply in 3D hall
+          const scrim = ctx.createLinearGradient(0, h * 0.56, 0, h);
+          scrim.addColorStop(0, 'rgba(3, 6, 16, 0)');
+          scrim.addColorStop(0.5, 'rgba(3, 6, 16, 0.72)');
+          scrim.addColorStop(1, 'rgba(3, 6, 16, 0.94)');
+          ctx.fillStyle = scrim;
+          ctx.fillRect(10, h * 0.56, w - 20, h * 0.44 - 10);
+
+          ctx.strokeStyle = '#fbbf24';
+          ctx.lineWidth = 6;
+          ctx.strokeRect(10, 10, w - 20, h - 20);
+
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillStyle = '#7dd3fc';
+          ctx.font = '700 16px "JetBrains Mono", monospace';
+          ctx.fillText(`MOVIE 0${i + 1}`, w * 0.5, h - 92);
+
+          ctx.fillStyle = '#f8fafc';
+          ctx.font = '800 24px "Plus Jakarta Sans", system-ui, sans-serif';
+          ctx.fillText((slot.movieTitle || `Movie ${i + 1}`).slice(0, 22), w * 0.5, h - 56);
+
+          ctx.fillStyle = '#fde68a';
+          ctx.font = '600 15px "JetBrains Mono", monospace';
+          ctx.fillText((slot.showtimeDate || '').slice(0, 26), w * 0.5, h - 28);
+
+          tex.needsUpdate = true;
+        } catch {
+          // Retain clean procedural poster fallback if image pixels cannot be drawn
+          drawShowcaseSlotFallback(i, slot);
+        }
+      };
+      img.onerror = () => {
+        if (isDisposed || showcaseLoadTokens[i] !== loadToken) return;
+        drawShowcaseSlotFallback(i, slot);
+      };
+      img.src = url;
+    }
+  }
+
   redrawMarqueeAndPosters();
   redrawGateDisplay();
+  updateMoviesShowcase(showcaseMovies, showcaseCoinCost, showcaseTicketOwned);
 
   function updateConfigDisplay(
     venueName: string,
@@ -1637,9 +2161,14 @@ export function buildCinemaTheaterHall(
     redrawMarqueeAndPosters();
   }
 
+  function setStationBackdropVisible(visible: boolean) {
+    stationBackdropVisible = visible;
+    root.visible = currentStage !== 'inactive' || stationBackdropVisible;
+  }
+
   function setStage(stage: CinemaExperienceStage) {
     currentStage = stage;
-    root.visible = stage !== 'inactive';
+    root.visible = stage !== 'inactive' || stationBackdropVisible;
     if (stage === 'inactive' || stage === 'outside_gate') {
       gateUnlocked = false;
       doorProgress = 0;
@@ -1651,6 +2180,9 @@ export function buildCinemaTheaterHall(
       rightDoorPivot.rotation.y = 0;
       gateStatusMat.color.setHex(0xfbbf24);
       redrawGateDisplay();
+      if (stage === 'inactive') {
+        arrivalFromTrain = false;
+      }
     } else if (stage === 'seated_loading') {
       loadingTimer = 0;
     }
@@ -1662,12 +2194,16 @@ export function buildCinemaTheaterHall(
     showtimeDate: string,
     seatLabel: string,
     editionBadge?: string,
+    options?: { arrivalFromTrain?: boolean },
   ) {
+    arrivalFromTrain = Boolean(options?.arrivalFromTrain);
     updateConfigDisplay(venueName, movieTitle, showtimeDate, seatLabel, editionBadge);
     setStage('outside_gate');
   }
 
   function resetToInactive() {
+    stationBackdropVisible = false;
+    arrivalFromTrain = false;
     setStage('inactive');
   }
 
@@ -1775,7 +2311,16 @@ export function buildCinemaTheaterHall(
     if (currentStage !== 'outside_gate' && currentStage !== 'foyer_open') return false;
     const localX = worldPos.x;
     const localZ = worldPos.z - CINEMA_THEATER_WORLD_Z;
-    return Math.abs(localX) <= 3.2 && localZ >= 4.2 && localZ <= 8.8;
+    return Math.abs(localX) <= 3.2 && localZ >= 4.2 && localZ <= 8.4;
+  }
+
+  function isPlayerNearTicketKiosk(worldPos: THREE.Vector3): boolean {
+    if (currentStage !== 'outside_gate' && currentStage !== 'foyer_open') return false;
+    const localX = worldPos.x;
+    const localZ = worldPos.z - CINEMA_THEATER_WORLD_Z;
+    const dx = localX - 2.65;
+    const dz = localZ - 9.25;
+    return dx * dx + dz * dz <= 3.1 * 3.1;
   }
 
   function isPlayerNearAssignedSeat(worldPos: THREE.Vector3): boolean {
@@ -1795,7 +2340,20 @@ export function buildCinemaTheaterHall(
     return false;
   }
 
+  function getPlatformSpawn(outPos: THREE.Vector3): { yaw: number; pitch: number } {
+    outPos.set(9.15, 1.65, CINEMA_THEATER_WORLD_Z + 12.2);
+    const dx = 0 - 9.15;
+    const dz = 5.2 - 12.2;
+    return {
+      yaw: Math.atan2(-dx, -dz),
+      pitch: 0.06,
+    };
+  }
+
   function getArrivalSpawn(outPos: THREE.Vector3): { yaw: number; pitch: number } {
+    if (arrivalFromTrain) {
+      return getPlatformSpawn(outPos);
+    }
     outPos.set(0, 1.65, CINEMA_THEATER_WORLD_Z + 13.8);
     return { yaw: 0, pitch: 0.08 };
   }
@@ -1840,9 +2398,10 @@ export function buildCinemaTheaterHall(
     let lx = worldPos.x;
     let lz = worldPos.z - CINEMA_THEATER_WORLD_Z;
 
-    // Outer boundary of cinema plaza + auditorium interior
-    lx = THREE.MathUtils.clamp(lx, -9.2, 9.2);
-    lz = THREE.MathUtils.clamp(lz, -13.6, 16.2);
+    // Outer boundary of cinema plaza + East Movie Hall Express Station Platform + auditorium interior
+    const maxExteriorX = lz >= 5.2 ? 10.75 : 9.2;
+    lx = THREE.MathUtils.clamp(lx, -9.2, maxExteriorX);
+    lz = THREE.MathUtils.clamp(lz, -13.6, 17.2);
 
     // Front Theater Facade wall at lz = 4.2 (allows passage through doorway x in [-1.55, 1.55] ONLY if doorProgress >= 0.72)
     if (lz > 3.5 && lz < 4.95) {
@@ -1856,6 +2415,26 @@ export function buildCinemaTheaterHall(
     // Closed Ticket Gate barrier across red carpet (lz = 6.25) while locked
     if (!gateUnlocked && lz < 6.85 && lz >= 5.0 && Math.abs(lx) <= 1.95) {
       lz = 6.85;
+    }
+
+    // Gentle push around Foyer Box Office Counter (2.65, 9.25) and Left Poster Carousel (-2.65, 10.4)
+    const counterDx = lx - 2.65;
+    const counterDz = lz - 9.25;
+    const counterMin = 1.15;
+    const counterDistSq = counterDx * counterDx + counterDz * counterDz;
+    if (counterDistSq < counterMin * counterMin) {
+      const dist = Math.max(0.001, Math.sqrt(counterDistSq));
+      lx = 2.65 + (counterDx / dist) * counterMin;
+      lz = 9.25 + (counterDz / dist) * counterMin;
+    }
+    const carouselDx = lx - -2.65;
+    const carouselDz = lz - 10.4;
+    const carouselMin = 1.0;
+    const carouselDistSq = carouselDx * carouselDx + carouselDz * carouselDz;
+    if (carouselDistSq < carouselMin * carouselMin) {
+      const dist = Math.max(0.001, Math.sqrt(carouselDistSq));
+      lx = -2.65 + (carouselDx / dist) * carouselMin;
+      lz = 10.4 + (carouselDz / dist) * carouselMin;
     }
 
     // Auditorium Side Seating Racks containment: keep visitor inside foyer OR center aisle OR open seat cross-aisles
@@ -1934,7 +2513,7 @@ export function buildCinemaTheaterHall(
   }
 
   function update(elapsed: number, delta: number, reducedMotion: boolean) {
-    if (currentStage === 'inactive') return;
+    if (currentStage === 'inactive' && !stationBackdropVisible) return;
     const dt = Math.min(delta, 0.05);
 
     // Smooth door opening & turnstile arm pivot
@@ -1962,6 +2541,10 @@ export function buildCinemaTheaterHall(
         const lit = (i + step) % 3 !== 0;
         bMat.color.setHex(lit ? 0xfef08a : 0x92400e);
       }
+      heroShowcaseRotor.rotation.y = elapsed * 0.42;
+      foyerCarouselRotor.rotation.y = -elapsed * 0.48;
+      ticketKioskCrest.rotation.y = elapsed * 1.4;
+      ticketKioskCrest.position.y = 2.86 + Math.sin(elapsed * 2.4) * 0.06;
     }
 
     // House light dimming & smooth volumetric projector beam activation when seated
@@ -2088,6 +2671,7 @@ export function buildCinemaTheaterHall(
   }
 
   function dispose() {
+    isDisposed = true;
     scene.remove(root);
     geometries.forEach((g) => g.dispose());
     materials.forEach((m) => m.dispose());
@@ -2099,14 +2683,18 @@ export function buildCinemaTheaterHall(
     isActive: () => currentStage !== 'inactive',
     getStage: () => currentStage,
     setStage,
+    setStationBackdropVisible,
     enterTheaterExterior,
     resetToInactive,
     updateConfigDisplay,
     openGateAndDoors,
     isDoorOpen: () => gateUnlocked && doorProgress >= 0.72,
     isPlayerNearGate,
+    isPlayerNearTicketKiosk,
     isPlayerNearAssignedSeat,
+    updateMoviesShowcase,
     getArrivalSpawn,
+    getPlatformSpawn,
     getSeatCameraPose,
     getStandUpPose,
     switchSeat,

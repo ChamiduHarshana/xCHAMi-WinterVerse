@@ -23,7 +23,6 @@ import {
   type SleighDropHitResult,
 } from './buildSleighDropChallenge';
 import { buildGoldenCoins } from './buildGoldenCoins';
-import { buildCinemaTicketBooth } from './buildCinemaTicketBooth';
 import {
   buildCinemaTheaterHall,
   CINEMA_THEATER_WORLD_Z,
@@ -167,10 +166,6 @@ export interface ParkWorldHandle {
   setCoinDropMultiplier: (multiplier: number) => void;
   triggerLuckyChestOpenVisual: () => THREE.Vector3;
   getLuckyChestWorldPos: (out: THREE.Vector3) => THREE.Vector3;
-  isPlayerNearCinemaBooth: (pos: THREE.Vector3) => boolean;
-  getCinemaBoothWorldPos: (out: THREE.Vector3) => THREE.Vector3;
-  setCinemaBoothDetails: (venueName: string, coinCost: number) => void;
-  setCinemaTicketOwned: (owned: boolean) => void;
   northPoleTrainPalace: NorthPoleTrainPalaceController;
   cinemaTheater: CinemaTheaterHandle;
   update: (
@@ -2241,13 +2236,6 @@ export function buildChristmasParkWorld(
     groundHeightAt,
     (pos, colorHex) => spawnSparkleBurst(pos, colorHex ?? 0xfbbf24),
   );
-  const cinemaTicketBooth = buildCinemaTicketBooth(
-    scene,
-    textures.snowflakeSprite,
-    colliders,
-    interactiveObjects,
-    groundHeightAt,
-  );
 
   // =========================================================================
   // 8. Natural Perimeter Evergreen Pine Grove (Framing Castle & Park Grounds)
@@ -2476,9 +2464,6 @@ export function buildChristmasParkWorld(
   function groundHeightAt(x: number, z: number): number {
     if (cinemaTheater?.isActive()) {
       return cinemaTheater.groundHeightAt(x, z);
-    }
-    if (northPoleTrainPalace?.getStage() === 'palace_courtyard') {
-      return northPoleTrainPalace.groundHeightAtPalace(x, z);
     }
     // Smooth arch height when standing on the Wooden Bridge across the Ice Skating Rink
     const dx = x - pondCenter.x;
@@ -2997,7 +2982,6 @@ export function buildChristmasParkWorld(
     secretWordClue.update(elapsed, insideRoom);
     timeCapsule.update(elapsed, delta, reducedMotion, insideRoom);
     goldenCoins.update(elapsed, dt, reducedMotion, exploring, insideRoom || inCinema, ridingInSky);
-    cinemaTicketBooth.update(elapsed, reducedMotion, insideRoom || inCinema);
     cinemaTheater.update(elapsed, dt, reducedMotion);
     const sleighDropHit = sleighDropChallenge.update(elapsed, delta, reducedMotion, insideRoom || inCinema);
     if (sleighDropHit) {
@@ -3017,10 +3001,6 @@ export function buildChristmasParkWorld(
   function clampPlayerPosition(pos: THREE.Vector3) {
     if (cinemaTheater.isActive()) {
       cinemaTheater.clampPlayerPosition(pos);
-      return;
-    }
-    if (northPoleTrainPalace.getStage() === 'palace_courtyard') {
-      northPoleTrainPalace.clampPalacePosition(pos);
       return;
     }
     secretGiftRoom.clampRoomAwarePosition(pos, winterCastle.clampPlayerPosition);
@@ -3047,7 +3027,6 @@ export function buildChristmasParkWorld(
     timeCapsule.dispose();
     sleighDropChallenge.dispose();
     goldenCoins.dispose();
-    cinemaTicketBooth.dispose();
     cinemaTheater.dispose();
     geometries.forEach((g) => g.dispose());
     materials.forEach((m) => m.dispose());
@@ -3183,10 +3162,6 @@ export function buildChristmasParkWorld(
     setCoinDropMultiplier: goldenCoins.setCoinDropMultiplier,
     triggerLuckyChestOpenVisual: goldenCoins.triggerChestOpenVisual,
     getLuckyChestWorldPos: goldenCoins.getChestWorldPos,
-    isPlayerNearCinemaBooth: cinemaTicketBooth.isPlayerNear,
-    getCinemaBoothWorldPos: cinemaTicketBooth.getWorldPos,
-    setCinemaBoothDetails: cinemaTicketBooth.setBoothDetails,
-    setCinemaTicketOwned: cinemaTicketBooth.setTicketOwned,
     northPoleTrainPalace,
     cinemaTheater,
     update,

@@ -17,6 +17,7 @@ export interface LocalSongState {
   toggleChillMode: () => void;
   pauseForExternalMedia: () => void;
   resumeAfterExternalMedia: () => void;
+  duckForBurst: (durationMs?: number) => void;
 }
 
 export function useLocalSong(): LocalSongState {
@@ -32,6 +33,8 @@ export function useLocalSong(): LocalSongState {
   const resumeAfterExternalRef = useRef<boolean>(false);
   const loadFailedRef = useRef<boolean>(false);
   const isDisposingRef = useRef<boolean>(false);
+  const duckFactorRef = useRef<number>(1);
+  const duckTimerRef = useRef<number | null>(null);
 
   const [isPlaying, setIsPlaying] = useState(false);
   const [volumePct, setVolumePctState] = useState<number>(initialVolPct ?? DEFAULT_AUDIO_VOLUME_PCT);
@@ -53,7 +56,7 @@ export function useLocalSong(): LocalSongState {
   }, []);
 
   const applyVolume = useCallback((vol: number) => {
-    const effectiveVol = chillModeRef.current ? vol * 0.92 : vol;
+    const effectiveVol = (chillModeRef.current ? vol * 0.92 : vol) * duckFactorRef.current;
     if (gainRef.current && songRef.current) {
       gainRef.current.gain.value = effectiveVol;
       songRef.current.volume = 1;
@@ -180,6 +183,10 @@ export function useLocalSong(): LocalSongState {
         } catch {
           // Ignore teardown errors
         }
+      }
+      if (duckTimerRef.current !== null) {
+        window.clearTimeout(duckTimerRef.current);
+        duckTimerRef.current = null;
       }
       ctxRef.current?.close().catch(() => {});
       ctxRef.current = null;
@@ -311,6 +318,22 @@ export function useLocalSong(): LocalSongState {
     }
   }, [connectAudioGraph]);
 
+  const duckForBurst = useCallback(
+    (durationMs = 2200) => {
+      if (duckTimerRef.current !== null) {
+        window.clearTimeout(duckTimerRef.current);
+      }
+      duckFactorRef.current = 0.35;
+      applyVolume(volumeRef.current);
+      duckTimerRef.current = window.setTimeout(() => {
+        duckTimerRef.current = null;
+        duckFactorRef.current = 1;
+        applyVolume(volumeRef.current);
+      }, Math.max(400, Math.min(6000, durationMs)));
+    },
+    [applyVolume],
+  );
+
   return {
     isPlaying,
     volumePct,
@@ -321,5 +344,6 @@ export function useLocalSong(): LocalSongState {
     toggleChillMode,
     pauseForExternalMedia,
     resumeAfterExternalMedia,
+    duckForBurst,
   };
 }

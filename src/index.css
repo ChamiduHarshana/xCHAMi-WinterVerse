@@ -2,14 +2,14 @@
 
 @layer base {
   :root {
-    --bg-canvas: #050a18;
-    --bg-panel: rgba(12, 20, 38, 0.62);
-    --bg-panel-soft: rgba(14, 24, 46, 0.56);
-    --bg-control: rgba(255, 255, 255, 0.08);
-    --border-glass: rgba(255, 255, 255, 0.16);
-    --border-glass-strong: rgba(103, 232, 249, 0.48);
-    --specular-top: inset 0 1px 1px rgba(255, 255, 255, 0.2),
-      inset 1px 0 0 rgba(255, 255, 255, 0.1);
+    --bg-canvas: #030610;
+    --bg-panel: rgba(7, 11, 22, 0.74);
+    --bg-panel-soft: rgba(9, 14, 28, 0.66);
+    --bg-control: rgba(255, 255, 255, 0.055);
+    --border-glass: rgba(255, 255, 255, 0.11);
+    --border-glass-strong: rgba(103, 232, 249, 0.45);
+    --specular-top: inset 0 1px 0 rgba(255, 255, 255, 0.14),
+      inset 1px 0 0 rgba(255, 255, 255, 0.06);
 
     --text-primary: #f8fafc;
     --text-secondary: #cbd5e1;
@@ -40,6 +40,7 @@
     font-family: var(--font-sans);
     color-scheme: dark;
     -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
     user-select: none;
   }
 
@@ -53,77 +54,96 @@
   }
 }
 
-/* Multi-layered spatial frosted glassmorphism (visionOS optics + RainyFocus nocturnal warmth) */
+/* Spatial obsidian dark glassmorphism with crisp 1px architectural hairlines */
 .rf-glass-panel {
-  background: linear-gradient(155deg, rgba(16, 26, 48, 0.66), rgba(8, 14, 30, 0.78));
-  backdrop-filter: blur(24px) saturate(165%);
-  -webkit-backdrop-filter: blur(24px) saturate(165%);
+  background: linear-gradient(160deg, rgba(10, 16, 32, 0.78), rgba(4, 7, 16, 0.88));
+  backdrop-filter: blur(22px) saturate(145%);
+  -webkit-backdrop-filter: blur(22px) saturate(145%);
   border: 1px solid var(--border-glass);
-  border-top-color: rgba(255, 255, 255, 0.24);
-  border-left-color: rgba(255, 255, 255, 0.19);
-  box-shadow: var(--specular-top), 0 24px 60px rgba(2, 6, 18, 0.62);
+  border-top-color: rgba(255, 255, 255, 0.18);
+  border-left-color: rgba(255, 255, 255, 0.13);
+  box-shadow: var(--specular-top), 0 24px 64px rgba(1, 3, 10, 0.72);
 }
 
 .rf-glass-pill {
-  background: linear-gradient(160deg, rgba(14, 24, 46, 0.68), rgba(8, 13, 28, 0.78));
-  backdrop-filter: blur(24px) saturate(165%);
-  -webkit-backdrop-filter: blur(24px) saturate(165%);
+  background: linear-gradient(160deg, rgba(9, 14, 28, 0.76), rgba(4, 7, 16, 0.86));
+  backdrop-filter: blur(20px) saturate(145%);
+  -webkit-backdrop-filter: blur(20px) saturate(145%);
   border: 1px solid var(--border-glass);
-  border-top-color: rgba(255, 255, 255, 0.22);
-  border-left-color: rgba(255, 255, 255, 0.16);
-  box-shadow: var(--specular-top), 0 14px 36px rgba(2, 6, 18, 0.56);
+  border-top-color: rgba(255, 255, 255, 0.18);
+  border-left-color: rgba(255, 255, 255, 0.12);
+  box-shadow: var(--specular-top), 0 12px 32px rgba(1, 3, 10, 0.62);
+}
+
+.rf-spatial-card {
+  background: linear-gradient(165deg, rgba(11, 17, 34, 0.72), rgba(5, 8, 18, 0.84));
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.10), 0 18px 46px rgba(1, 3, 10, 0.56);
+  transition: border-color 0.2s cubic-bezier(0.16, 1, 0.3, 1),
+    transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.rf-spatial-card:hover {
+  border-color: rgba(255, 255, 255, 0.20);
+}
+
+.rf-editorial-kicker {
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
 }
 
 .rf-input {
-  transition: border-color 0.2s ease,
-    background-color 0.2s ease,
-    box-shadow 0.22s ease;
-  box-shadow: inset 0 1px 2px rgba(2, 6, 18, 0.45),
-    inset 0 -1px 0 rgba(255, 255, 255, 0.05);
+  transition: border-color 0.18s cubic-bezier(0.16, 1, 0.3, 1),
+    background-color 0.18s ease,
+    box-shadow 0.2s ease;
+  box-shadow: inset 0 1px 2px rgba(1, 3, 10, 0.55);
 }
 
 .rf-input:hover {
-  border-color: rgba(255, 255, 255, 0.28);
-  background-color: rgba(8, 14, 32, 0.86);
+  border-color: rgba(255, 255, 255, 0.24);
+  background-color: rgba(6, 10, 24, 0.9);
 }
 
 .rf-input:focus {
   outline: none;
-  border-color: rgba(125, 211, 252, 0.7);
-  background-color: rgba(8, 15, 34, 0.92);
-  box-shadow: 0 0 0 3px rgba(125, 211, 252, 0.16),
-    inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  border-color: rgba(103, 232, 249, 0.65);
+  background-color: rgba(6, 11, 26, 0.96);
+  box-shadow: 0 0 0 3px rgba(103, 232, 249, 0.14),
+    inset 0 1px 0 rgba(255, 255, 255, 0.10);
 }
 
 .rf-input:-webkit-autofill,
 .rf-input:-webkit-autofill:hover,
 .rf-input:-webkit-autofill:focus {
   -webkit-text-fill-color: #f8fafc;
-  -webkit-box-shadow: 0 0 0 1000px #070e20 inset;
+  -webkit-box-shadow: 0 0 0 1000px #050916 inset;
   transition: background-color 5000s ease-in-out 0s;
 }
 
 .rf-control-btn {
   background: var(--bg-control);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
   color: var(--text-primary);
   touch-action: manipulation;
-  transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1),
-    background-color 0.2s ease,
-    border-color 0.2s ease,
-    color 0.2s ease,
-    box-shadow 0.2s ease;
+  transition: transform 0.16s cubic-bezier(0.16, 1, 0.3, 1),
+    background-color 0.18s ease,
+    border-color 0.18s ease,
+    color 0.18s ease,
+    box-shadow 0.18s ease;
 }
 
 .rf-control-btn:hover {
-  background: rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.11);
   border-color: var(--border-glass-strong);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 6px 18px rgba(2, 6, 18, 0.32);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 6px 18px rgba(1, 4, 14, 0.4);
 }
 
 .rf-control-btn:active {
-  transform: scale(0.95);
+  transform: scale(0.97);
 }
 
 .rf-control-btn:focus-visible,
@@ -135,46 +155,46 @@ button:focus-visible {
   outline-offset: 2px;
 }
 
-/* Luminous specular shimmer sweep on primary CTA & active optical cards */
+/* Restrained luminous specular sweep on primary CTA */
 .rf-cta-luminous {
   position: relative;
   overflow: hidden;
   touch-action: manipulation;
-  transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1),
-    box-shadow 0.25s ease,
-    filter 0.2s ease;
+  transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 0.2s ease,
+    filter 0.18s ease;
 }
 
 .rf-cta-luminous::after {
   content: "";
   position: absolute;
   inset: -40% -20%;
-  width: 45%;
+  width: 42%;
   background: linear-gradient(
     110deg,
     transparent 0%,
-    rgba(255, 255, 255, 0.08) 38%,
-    rgba(255, 255, 255, 0.42) 50%,
-    rgba(255, 255, 255, 0.08) 62%,
+    rgba(255, 255, 255, 0.06) 38%,
+    rgba(255, 255, 255, 0.32) 50%,
+    rgba(255, 255, 255, 0.06) 62%,
     transparent 100%
   );
   transform: translateX(-160%) skewX(-18deg);
   pointer-events: none;
-  animation: rfSpecularSweep 5.6s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+  animation: rfSpecularSweep 6.4s cubic-bezier(0.16, 1, 0.3, 1) infinite;
 }
 
 .rf-cta-luminous:hover {
-  transform: translateY(-1px) scale(1.012);
-  filter: brightness(1.05);
+  transform: translateY(-1px);
+  filter: brightness(1.04);
 }
 
 .rf-cta-luminous:active {
-  transform: scale(0.975);
+  transform: scale(0.98);
 }
 
 @keyframes rfSpecularSweep {
   0%,
-  55% {
+  60% {
     transform: translateX(-160%) skewX(-18deg);
   }
   100% {
@@ -184,13 +204,13 @@ button:focus-visible {
 
 /* Smooth spatial modal entrance */
 .rf-modal-enter {
-  animation: rfModalEnter 0.28s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: rfModalEnter 0.22s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 @keyframes rfModalEnter {
   from {
     opacity: 0;
-    transform: translateY(10px) scale(0.97);
+    transform: translateY(8px) scale(0.98);
   }
   to {
     opacity: 1;
@@ -261,61 +281,34 @@ button:focus-visible {
 
 /* Safe-area inset utilities for notched mobile displays */
 .rf-hud-safe {
-  padding-top: max(0.75rem, env(safe-area-inset-top));
-  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+  padding-top: max(0.65rem, env(safe-area-inset-top));
+  padding-bottom: max(0.65rem, env(safe-area-inset-bottom));
   padding-left: max(0.75rem, env(safe-area-inset-left));
   padding-right: max(0.75rem, env(safe-area-inset-right));
 }
 
-/* Thin CSS-only fairy lights strand under header (pointer-events: none, zero layout shift) */
+/* Architectural luminous hairline accent under floating spatial header */
 .rf-fairy-strand {
   position: relative;
-}
-
-.rf-fairy-strand::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 100%;
-  height: 2px;
-  pointer-events: none;
-  background: linear-gradient(
-    90deg,
-    transparent,
-    rgba(148, 163, 184, 0.22) 8%,
-    rgba(148, 163, 184, 0.22) 92%,
-    transparent
-  );
 }
 
 .rf-fairy-strand::after {
   content: "";
   position: absolute;
-  left: 0;
-  right: 0;
-  top: 100%;
-  height: 10px;
+  left: 10%;
+  right: 10%;
+  bottom: -1px;
+  height: 1px;
   pointer-events: none;
-  background-image:
-    radial-gradient(circle at 18px 4px, #fbbf24 0 2px, rgba(251, 191, 36, 0.35) 3px, transparent 5px),
-    radial-gradient(circle at 54px 6px, #ff5a5f 0 2px, rgba(255, 90, 95, 0.35) 3px, transparent 5px),
-    radial-gradient(circle at 90px 4px, #7dd3fc 0 2px, rgba(125, 211, 252, 0.35) 3px, transparent 5px),
-    radial-gradient(circle at 126px 6px, #34d399 0 2px, rgba(52, 211, 153, 0.35) 3px, transparent 5px);
-  background-size: 144px 10px;
-  background-repeat: repeat-x;
-  opacity: 0.88;
-  animation: rfFairyTwinkle 4.2s ease-in-out infinite;
-}
-
-@keyframes rfFairyTwinkle {
-  0%,
-  100% {
-    opacity: 0.7;
-  }
-  50% {
-    opacity: 1;
-  }
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(103, 232, 249, 0.35) 28%,
+    rgba(255, 209, 102, 0.42) 50%,
+    rgba(52, 211, 153, 0.30) 72%,
+    transparent
+  );
+  opacity: 0.8;
 }
 
 /* Gentle floating drift for preview lanterns */
