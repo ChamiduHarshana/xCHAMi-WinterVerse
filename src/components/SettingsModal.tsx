@@ -1,11 +1,17 @@
 import React, { useEffect, useState } from 'react';
 import {
+  Activity,
+  Check,
   Coins,
   Film,
+  Globe,
   Headphones,
+  Mic,
   Music,
+  Palette,
   Pause,
   Play,
+  RefreshCw,
   RotateCcw,
   Settings,
   Ticket,
@@ -14,6 +20,10 @@ import {
   VolumeX,
   X,
 } from 'lucide-react';
+import {
+  ACCENT_COLOR_PRESETS,
+  useWinterversePreferences,
+} from '../context/WinterversePreferencesContext';
 import type {
   CharacterPersona,
   CinemaTheaterConfig,
@@ -35,6 +45,8 @@ interface SettingsModalProps {
   onToggleSfx: () => void;
   onEnterMovieHall: () => void;
   onEditLogin?: () => void;
+  onOpenVoiceNote?: () => void;
+  onRefreshApp?: () => void;
   onClose: () => void;
 }
 
@@ -51,8 +63,21 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onToggleSfx,
   onEnterMovieHall,
   onEditLogin,
+  onOpenVoiceNote,
+  onRefreshApp,
   onClose,
 }) => {
+  const {
+    language,
+    setLanguage,
+    t,
+    accentId,
+    setAccentId,
+    showTelemetryPill,
+    toggleTelemetryPill,
+    quietMode,
+    toggleQuietMode,
+  } = useWinterversePreferences();
   const [lastNonZeroVol, setLastNonZeroVol] = useState<number>(() =>
     song.volumePct > 0 ? song.volumePct : DEFAULT_AUDIO_VOLUME_PCT,
   );
@@ -105,7 +130,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </div>
             <div className="min-w-0">
               <h2 className="font-display text-xl sm:text-2xl font-bold tracking-tight text-[#f8fafc] truncate">
-                Settings &amp; Account
+                {t('settings')} &amp; {t('myAccount')}
               </h2>
               <p className="text-xs text-[#94a3b8] truncate">
                 Your explorer pass, coins, movie ticket &amp; audio levels
@@ -130,7 +155,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <UserCheck className="h-4 w-4 text-[#7dd3fc]" aria-hidden="true" />
-              <h3 className="text-sm font-semibold text-[#f8fafc]">My Account</h3>
+              <h3 className="text-sm font-semibold text-[#f8fafc]">{t('myAccount')}</h3>
             </div>
             <span className="inline-flex items-center gap-1.5 font-mono-num text-[10.5px] font-medium text-[#cbd5e1]">
               <span
@@ -247,7 +272,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <Music className="h-4 w-4 text-[#7dd3fc]" aria-hidden="true" />
-              <h3 className="text-sm font-semibold text-[#f8fafc]">Audio &amp; Volume</h3>
+              <h3 className="text-sm font-semibold text-[#f8fafc]">{t('audioVolume')}</h3>
             </div>
             <span className="font-mono-num text-[11px] font-semibold uppercase tracking-[0.12em] text-[#e0f2fe]">
               Volume · {song.volumePct}%
@@ -310,12 +335,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               {song.isPlaying ? (
                 <>
                   <Pause className="h-3.5 w-3.5 text-[#7dd3fc]" aria-hidden="true" />
-                  <span>Pause Music</span>
+                  <span>{t('pauseMusic')}</span>
                 </>
               ) : (
                 <>
                   <Play className="h-3.5 w-3.5 text-[#34d399]" aria-hidden="true" />
-                  <span>Play Music</span>
+                  <span>{t('playMusic')}</span>
                 </>
               )}
             </button>
@@ -358,6 +383,156 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </p>
         </section>
 
+        {/* Section 3: Preferences & Experience (Language, Accent, Telemetry, Quiet & Voice) */}
+        <section className="rf-gel-well rounded-[22px] p-4 space-y-3.5">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Palette className="h-4 w-4 text-[var(--rf-accent)]" aria-hidden="true" />
+              <h3 className="text-sm font-semibold text-[#f8fafc]">{t('preferencesTitle')}</h3>
+            </div>
+          </div>
+
+          {/* Language Switcher (English / සිංහල) */}
+          <div className="rf-spatial-card flex flex-wrap items-center justify-between gap-2 rounded-2xl px-3.5 py-2.5">
+            <div className="flex items-center gap-2 text-xs text-[#e0f2fe]">
+              <Globe className="h-3.5 w-3.5 text-[var(--rf-accent)]" aria-hidden="true" />
+              <span>{t('languageLabel')}</span>
+            </div>
+            <div className="inline-flex rounded-full border border-white/15 bg-black/35 p-0.5 text-xs">
+              <button
+                type="button"
+                onClick={() => setLanguage('en')}
+                className={`rounded-full px-3 py-1 font-medium transition-colors ${
+                  language === 'en'
+                    ? 'bg-[var(--rf-accent)] text-slate-950 font-semibold'
+                    : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                English
+              </button>
+              <button
+                type="button"
+                onClick={() => setLanguage('si')}
+                className={`rounded-full px-3 py-1 font-medium transition-colors ${
+                  language === 'si'
+                    ? 'bg-[var(--rf-accent)] text-slate-950 font-semibold'
+                    : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                සිංහල
+              </button>
+            </div>
+          </div>
+
+          {/* Custom Accent Color Picker */}
+          <div className="rf-spatial-card space-y-2 rounded-2xl px-3.5 py-2.5">
+            <span className="block text-xs text-[#e0f2fe]">{t('accentColorLabel')}</span>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              {ACCENT_COLOR_PRESETS.map((preset) => {
+                const chosen = preset.id === accentId;
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    onClick={() => setAccentId(preset.id)}
+                    aria-pressed={chosen}
+                    className={`rf-gel-chip flex min-h-[38px] items-center gap-2 rounded-xl px-2.5 py-1.5 text-left text-[11px] font-medium ${
+                      chosen
+                        ? 'border-white/55 bg-white/[0.14] text-white'
+                        : 'border-white/10 text-slate-300'
+                    }`}
+                  >
+                    <span
+                      className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full border border-white/60"
+                      style={{ backgroundColor: preset.color }}
+                    >
+                      {chosen && <Check className="h-2.5 w-2.5 text-slate-950 stroke-[3]" />}
+                    </span>
+                    <span className="truncate">
+                      {language === 'si' ? preset.labelSi : preset.label}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Live WebGL Telemetry Pill Toggle */}
+          <div className="rf-spatial-card flex items-center justify-between gap-3 rounded-2xl px-3.5 py-2.5">
+            <div className="min-w-0">
+              <p className="flex items-center gap-1.5 text-xs font-medium text-[#e0f2fe]">
+                <Activity className="h-3.5 w-3.5 text-[var(--rf-accent)]" aria-hidden="true" />
+                <span>{t('telemetryLabel')}</span>
+              </p>
+              <p className="text-[11px] text-[#94a3b8]">{t('telemetryDesc')}</p>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={showTelemetryPill}
+              onClick={toggleTelemetryPill}
+              className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors ${
+                showTelemetryPill
+                  ? 'border-cyan-300/60 bg-cyan-400/35'
+                  : 'border-white/15 bg-slate-900/80'
+              }`}
+            >
+              <span
+                className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
+                  showTelemetryPill ? 'translate-x-6' : 'translate-x-1'
+                }`}
+              />
+            </button>
+          </div>
+
+          {/* Quick Quiet Mode & Local Voice Note */}
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={toggleQuietMode}
+              aria-pressed={quietMode}
+              className={`rf-control-btn inline-flex min-h-[38px] items-center gap-1.5 rounded-full px-3.5 text-xs font-medium ${
+                quietMode
+                  ? 'border-emerald-300/55 bg-emerald-500/18 text-emerald-100'
+                  : 'text-[#cbd5e1]'
+              }`}
+            >
+              <VolumeX className="h-3.5 w-3.5 text-emerald-300" aria-hidden="true" />
+              <span>
+                {t('quietMode')} (Q): {quietMode ? 'ON' : 'OFF'}
+              </span>
+            </button>
+
+            {onOpenVoiceNote && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onOpenVoiceNote();
+                }}
+                className="rf-control-btn inline-flex min-h-[38px] items-center gap-1.5 rounded-full px-3.5 text-xs font-medium text-cyan-100"
+              >
+                <Mic className="h-3.5 w-3.5 text-[var(--rf-accent)]" aria-hidden="true" />
+                <span>{t('leaveVoiceNote')}</span>
+              </button>
+            )}
+
+            {onRefreshApp && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onRefreshApp();
+                }}
+                className="rf-control-btn inline-flex min-h-[38px] items-center gap-1.5 rounded-full px-3.5 text-xs font-medium text-[#bae6fd]"
+              >
+                <RefreshCw className="h-3.5 w-3.5 text-[var(--rf-accent)]" aria-hidden="true" />
+                <span>{t('refreshExperience')}</span>
+              </button>
+            )}
+          </div>
+        </section>
+
         {/* Footer */}
         <div className="flex justify-end pt-1">
           <button
@@ -365,7 +540,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             onClick={onClose}
             className="rf-cta-luminous inline-flex min-h-[42px] items-center justify-center rounded-full bg-gradient-to-r from-[#7dd3fc] to-[#34d399] px-6 text-xs sm:text-sm font-bold text-[#050814]"
           >
-            Done
+            {t('done')}
           </button>
         </div>
       </div>

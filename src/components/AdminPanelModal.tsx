@@ -13,6 +13,7 @@ import {
   Copy,
   Database,
   Download,
+  ExternalLink,
   Eye,
   Film,
   Flame,
@@ -50,6 +51,7 @@ import {
   DEFAULT_CINEMA_MOVIES,
   DEFAULT_COUNTDOWN_CONFIG,
   DEFAULT_CREATOR_GREETING,
+  DEFAULT_DIRECT_LINK_CONFIG,
   DEFAULT_VIP_ACCESS_CODE,
   DEFAULT_VR_GIFT_CLUES,
   DEFAULT_VR_GIFT_CONFIG,
@@ -61,6 +63,8 @@ import {
   type CinemaTheaterConfig,
   type CountdownLockMode,
   type CreatorGreetingConfig,
+  type DirectLinkUnlockConfig,
+  type DirectLinkUnlockProgress,
   type GraphicsQualityMode,
   type MovieTicketRecord,
   type ParkAmbiencePreset,
@@ -91,6 +95,9 @@ import {
   getCountdownParts,
   loadUnifiedAdminStore,
   reorderCinemaMovieSlots,
+  sanitizeDirectLinkAdUrl,
+  sanitizeDirectLinkConfig,
+  sanitizeHomeAdBannerHtml,
   sanitizePosterImage,
   sanitizeSerialPrefix,
   sanitizeVipAccessCode,
@@ -202,6 +209,11 @@ export interface AdminPanelModalProps {
   onSaveCountdownConfig: (config: ParkCountdownConfig) => void;
   onResetCountdownConfig: () => void;
   onPreviewCountdownScreen: () => void;
+  directLinkConfig: DirectLinkUnlockConfig;
+  directLinkProgress: DirectLinkUnlockProgress;
+  onSaveDirectLinkConfig: (config: DirectLinkUnlockConfig) => void;
+  onResetDirectLinkConfig: () => void;
+  onResetAllVisitorDemoState: () => void;
   adminAccessCode?: string;
   onSaveAdminAccessCode?: (code: string) => void;
   onResetAdminAccessCode?: () => void;
@@ -210,6 +222,7 @@ export interface AdminPanelModalProps {
     cinema: CinemaTheaterConfig;
     creatorGreeting: CreatorGreetingConfig;
     vrGift: VrGiftConfig;
+    directLink?: DirectLinkUnlockConfig;
     world?: Partial<AdminWorldOverrides>;
   }) => void;
   onImportAdminConfig: (jsonText: string) => { ok: boolean; error?: string };
@@ -318,6 +331,11 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   onSaveCountdownConfig,
   onResetCountdownConfig,
   onPreviewCountdownScreen,
+  directLinkConfig,
+  directLinkProgress,
+  onSaveDirectLinkConfig,
+  onResetDirectLinkConfig,
+  onResetAllVisitorDemoState,
   adminAccessCode = DEFAULT_ADMIN_ACCESS_CODE,
   onSaveAdminAccessCode,
   onResetAdminAccessCode,
@@ -333,6 +351,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   const [confirmClearVisitors, setConfirmClearVisitors] = useState(false);
   const [confirmClearWishes, setConfirmClearWishes] = useState(false);
   const [confirmResetAll, setConfirmResetAll] = useState(false);
+  const [confirmResetDemoState, setConfirmResetDemoState] = useState(false);
 
   const [draftGreeting, setDraftGreeting] = useState<CreatorGreetingConfig>(creatorGreeting);
   const [draftVrGift, setDraftVrGift] = useState<VrGiftConfig>(vrGiftConfig);
@@ -349,6 +368,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   const posterFileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [draftCountdown, setDraftCountdown] = useState<ParkCountdownConfig>(countdownConfig);
+  const [draftDirectLink, setDraftDirectLink] = useState<DirectLinkUnlockConfig>(directLinkConfig);
   const [draftAdminCode, setDraftAdminCode] = useState<string>(adminAccessCode);
   const [showAdminCodeValue, setShowAdminCodeValue] = useState(false);
   const [exactCoinInput, setExactCoinInput] = useState<string>(() => String(coinsBalance));
@@ -388,12 +408,14 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
       setEditingMovieIndex(cinemaConfig.activeMovieIndex ?? 0);
       setPosterUploadNotice(null);
       setDraftCountdown(countdownConfig);
+      setDraftDirectLink(directLinkConfig);
       setDraftAdminCode(adminAccessCode);
       setShowAdminCodeValue(false);
       setExactCoinInput(String(coinsBalance));
       setConfirmClearVisitors(false);
       setConfirmClearWishes(false);
       setConfirmResetAll(false);
+      setConfirmResetDemoState(false);
       setImportFeedback(null);
       const creds = loadGlobalSyncCredentials();
       setGistIdInput(creds.gistId);
@@ -402,7 +424,16 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
       setGlobalSyncFeedback(null);
     }
     wasOpenRef.current = isOpen;
-  }, [isOpen, creatorGreeting, vrGiftConfig, cinemaConfig, countdownConfig, adminAccessCode, coinsBalance]);
+  }, [
+    isOpen,
+    creatorGreeting,
+    vrGiftConfig,
+    cinemaConfig,
+    countdownConfig,
+    directLinkConfig,
+    adminAccessCode,
+    coinsBalance,
+  ]);
 
   // Keep coin numeric box synced when quick coin buttons (+5/+25/Clear) change coinsBalance
   useEffect(() => {
@@ -420,6 +451,8 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   const hasUnsavedChanges = useMemo(() => {
     return (
       JSON.stringify(draftCountdown) !== JSON.stringify(countdownConfig) ||
+      JSON.stringify(sanitizeDirectLinkConfig(draftDirectLink)) !==
+        JSON.stringify(directLinkConfig) ||
       draftAdminCode.trim() !== adminAccessCode.trim() ||
       JSON.stringify(draftCinema) !== JSON.stringify(cinemaConfig) ||
       JSON.stringify(draftGreeting) !== JSON.stringify(creatorGreeting) ||
@@ -428,6 +461,8 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   }, [
     draftCountdown,
     countdownConfig,
+    draftDirectLink,
+    directLinkConfig,
     draftAdminCode,
     adminAccessCode,
     draftCinema,
@@ -446,9 +481,11 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   const flushAllDrafts = useCallback(
     (force = false) => {
       const latestCinema = draftCinemaRef.current;
+      const sanitizedDirectLink = sanitizeDirectLinkConfig(draftDirectLink);
       const adminCodeChanged = draftAdminCode.trim() !== adminAccessCode.trim();
       const latestUnsaved =
         JSON.stringify(draftCountdown) !== JSON.stringify(countdownConfig) ||
+        JSON.stringify(sanitizedDirectLink) !== JSON.stringify(directLinkConfig) ||
         adminCodeChanged ||
         JSON.stringify(latestCinema) !== JSON.stringify(cinemaConfig) ||
         JSON.stringify(draftGreeting) !== JSON.stringify(creatorGreeting) ||
@@ -464,6 +501,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
         vipAccessCode: sanitizeVipAccessCode(draftCountdown.vipAccessCode),
       };
       setDraftCountdown(normalizedCountdown);
+      setDraftDirectLink(sanitizedDirectLink);
       onSaveAllAdminChanges({
         countdown: normalizedCountdown,
         cinema: {
@@ -472,6 +510,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
         },
         creatorGreeting: draftGreeting,
         vrGift: draftVrGift,
+        directLink: sanitizedDirectLink,
         world: {
           skyAmbience,
           ambiencePreset,
@@ -487,6 +526,8 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
     },
     [
       countdownConfig,
+      directLinkConfig,
+      draftDirectLink,
       adminAccessCode,
       draftAdminCode,
       onSaveAdminAccessCode,
@@ -782,6 +823,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
       },
       creatorGreeting: draftGreeting,
       vrGift: draftVrGift,
+      directLink: sanitizeDirectLinkConfig(draftDirectLink),
       world: {
         skyAmbience,
         ambiencePreset,
@@ -853,6 +895,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
     const applied = applyFetchedGlobalConfig(res.payload);
     onApplyRemoteGlobalStore?.(applied);
     setDraftCountdown(applied.countdown);
+    setDraftDirectLink(applied.directLink);
     setDraftCinema(applied.cinema);
     draftCinemaRef.current = applied.cinema;
     setDraftGreeting(applied.creatorGreeting);
@@ -930,6 +973,13 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
     setDraftCountdown(normalized);
     onSaveCountdownConfig(normalized);
     flashSavedBanner('Countdown & VIP Code Saved');
+  };
+
+  const commitDirectLink = (next: DirectLinkUnlockConfig) => {
+    const normalized = sanitizeDirectLinkConfig(next);
+    setDraftDirectLink(normalized);
+    onSaveDirectLinkConfig(normalized);
+    flashSavedBanner('Direct Link Unlock Gate Saved');
   };
 
   const commitGreeting = (next: CreatorGreetingConfig) => {
@@ -1013,6 +1063,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
     if (res.ok) {
       const latest = loadUnifiedAdminStore();
       setDraftCountdown(latest.countdown);
+      setDraftDirectLink(latest.directLink);
       setDraftCinema(latest.cinema);
       setDraftGreeting(latest.creatorGreeting);
       setDraftVrGift(latest.vrGift);
@@ -1595,6 +1646,406 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                       >
                         <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                         <span>Reset to Dec 23 Default</span>
+                      </button>
+                    </div>
+                  </form>
+                </section>
+              );
+            })()}
+
+          {showSection(
+            'visitors',
+            'direct link ad url home page container 3d park sky frame parasayak window banner script toggle lifetime park unlock 3 step 5s require gate reset visitor demo state',
+          ) &&
+            (() => {
+              const rawUrl = draftDirectLink.directLinkAdUrl.trim();
+              const sanitizedUrl = sanitizeDirectLinkAdUrl(rawUrl);
+              const urlInvalid = rawUrl.length > 0 && !sanitizedUrl;
+              const rawBanner = draftDirectLink.homeAdBannerHtml.trim();
+              const sanitizedBanner = sanitizeHomeAdBannerHtml(rawBanner);
+              const bannerInvalid = rawBanner.length > 0 && !sanitizedBanner;
+              const rawSkyUrl = draftDirectLink.skyAdDirectLinkUrl.trim();
+              const sanitizedSkyUrl = sanitizeDirectLinkAdUrl(rawSkyUrl);
+              const skyUrlInvalid = rawSkyUrl.length > 0 && !sanitizedSkyUrl;
+              const rawSkyBanner = draftDirectLink.skyAdBannerHtml.trim();
+              const sanitizedSkyBanner = sanitizeHomeAdBannerHtml(rawSkyBanner);
+              const skyBannerInvalid = rawSkyBanner.length > 0 && !sanitizedSkyBanner;
+              const adsCount = directLinkProgress.lifetimeParkUnlocked
+                ? 3
+                : directLinkProgress.adsCompleted;
+              return (
+                <section className="rf-spatial-card rounded-[24px] border-[#67e8f9]/35 p-4 space-y-3.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <ExternalLink className="h-4 w-4 text-[#67e8f9]" aria-hidden="true" />
+                      <h3 className="text-sm font-semibold text-[#f8fafc]">
+                        3-Step Direct Link, Home Ad &amp; 3D Park Sky Ad Frame
+                      </h3>
+                    </div>
+                    <span
+                      className={`rounded-full border px-2.5 py-0.5 font-mono-num text-[10.5px] font-semibold ${
+                        draftDirectLink.requireUnlockForPark
+                          ? 'border-[#fbbf24]/45 bg-[#fbbf24]/14 text-[#fde68a]'
+                          : 'border-[#34d399]/45 bg-[#34d399]/14 text-[#a7f3d0]'
+                      }`}
+                    >
+                      {draftDirectLink.requireUnlockForPark
+                        ? `Gate ON · This Browser: ${directLinkProgress.lifetimeParkUnlocked ? 'Unlocked (3/3)' : `${adsCount}/3`}`
+                        : 'Gate OFF · Open Access'}
+                    </span>
+                  </div>
+
+                  <p className="text-xs text-[#cbd5e1] leading-relaxed">
+                    Configure the <strong>Direct Link Ad URL</strong>, toggle the{' '}
+                    <strong>Home Page Ad Container</strong> above the footer, and control the floating{' '}
+                    <strong>3D Park Sky Ad Frame</strong> (world-to-screen tracked sky window). All settings sync globally via GitHub Gist.
+                  </p>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        commitDirectLink({
+                          ...draftDirectLink,
+                          requireUnlockForPark: !draftDirectLink.requireUnlockForPark,
+                        })
+                      }
+                      aria-pressed={draftDirectLink.requireUnlockForPark}
+                      className={`rf-control-btn inline-flex min-h-[38px] items-center gap-2 rounded-full px-4 text-xs font-semibold ${
+                        draftDirectLink.requireUnlockForPark
+                          ? 'border-[#34d399]/60 bg-[#34d399]/18 text-[#a7f3d0]'
+                          : 'border-white/15 bg-white/[0.04] text-[#cbd5e1]'
+                      }`}
+                    >
+                      {draftDirectLink.requireUnlockForPark ? (
+                        <Lock className="h-3.5 w-3.5 text-[#34d399]" aria-hidden="true" />
+                      ) : (
+                        <Unlock className="h-3.5 w-3.5 text-[#94a3b8]" aria-hidden="true" />
+                      )}
+                      <span>
+                        Require 3x 5s Direct Link Ads to Unlock Park:{' '}
+                        {draftDirectLink.requireUnlockForPark ? 'ENABLED' : 'DISABLED'}
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        commitDirectLink({
+                          ...draftDirectLink,
+                          homeAdEnabled: !draftDirectLink.homeAdEnabled,
+                        })
+                      }
+                      aria-pressed={draftDirectLink.homeAdEnabled}
+                      className={`rf-control-btn inline-flex min-h-[38px] items-center gap-2 rounded-full px-4 text-xs font-semibold ${
+                        draftDirectLink.homeAdEnabled
+                          ? 'border-[#7dd3fc]/60 bg-[#7dd3fc]/16 text-[#bae6fd]'
+                          : 'border-white/15 bg-white/[0.04] text-[#cbd5e1]'
+                      }`}
+                    >
+                      <Globe
+                        className={`h-3.5 w-3.5 ${
+                          draftDirectLink.homeAdEnabled ? 'text-[#7dd3fc]' : 'text-[#94a3b8]'
+                        }`}
+                        aria-hidden="true"
+                      />
+                      <span>
+                        Home Page Ad Container: {draftDirectLink.homeAdEnabled ? 'ON' : 'OFF'}
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        commitDirectLink({
+                          ...draftDirectLink,
+                          skyAdEnabled: !draftDirectLink.skyAdEnabled,
+                        })
+                      }
+                      aria-pressed={draftDirectLink.skyAdEnabled}
+                      className={`rf-control-btn inline-flex min-h-[38px] items-center gap-2 rounded-full px-4 text-xs font-semibold ${
+                        draftDirectLink.skyAdEnabled
+                          ? 'border-[#34d399]/60 bg-[#34d399]/16 text-[#a7f3d0]'
+                          : 'border-white/15 bg-white/[0.04] text-[#cbd5e1]'
+                      }`}
+                    >
+                      <Sparkles
+                        className={`h-3.5 w-3.5 ${
+                          draftDirectLink.skyAdEnabled ? 'text-[#34d399]' : 'text-[#94a3b8]'
+                        }`}
+                        aria-hidden="true"
+                      />
+                      <span>
+                        3D Park Sky Ad Frame: {draftDirectLink.skyAdEnabled ? 'ON' : 'OFF'}
+                      </span>
+                    </button>
+                  </div>
+
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      commitDirectLink(draftDirectLink);
+                    }}
+                    className="space-y-3 border-t border-white/10 pt-3"
+                  >
+                    <div>
+                      <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+                        <label
+                          htmlFor="admin-direct-link-url"
+                          className="text-[11px] font-medium text-[#cbd5e1]"
+                        >
+                          Direct Link Ad URL (Home Unlock Gate &amp; Home Ad Container)
+                        </label>
+                        <span
+                          className={`font-mono-num text-[10.5px] ${
+                            urlInvalid
+                              ? 'text-[#fecaca]'
+                              : sanitizedUrl
+                                ? 'text-[#a7f3d0]'
+                                : 'text-[#fde68a]'
+                          }`}
+                        >
+                          {urlInvalid
+                            ? 'Must start with https:// or http://'
+                            : sanitizedUrl
+                              ? 'Valid URL · Ready'
+                              : 'Not set yet'}
+                        </span>
+                      </div>
+                      <input
+                        id="admin-direct-link-url"
+                        type="url"
+                        maxLength={1024}
+                        value={draftDirectLink.directLinkAdUrl}
+                        onChange={(e) =>
+                          setDraftDirectLink((p) => ({
+                            ...p,
+                            directLinkAdUrl: e.target.value,
+                          }))
+                        }
+                        onBlur={() => commitDirectLink(draftDirectLink)}
+                        placeholder="https://example.com/your-direct-link"
+                        className="rf-input font-mono-num min-h-[38px] w-full rounded-xl border border-white/15 bg-[#050814]/85 px-3 py-1.5 text-xs text-[#e0f2fe]"
+                      />
+                    </div>
+
+                    <div>
+                      <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+                        <label
+                          htmlFor="admin-home-ad-banner-html"
+                          className="text-[11px] font-medium text-[#cbd5e1]"
+                        >
+                          Optional Home Page Banner / Ad Script Code (Sandboxed Frame)
+                        </label>
+                        <span
+                          className={`font-mono-num text-[10.5px] ${
+                            bannerInvalid
+                              ? 'text-[#fecaca]'
+                              : sanitizedBanner
+                                ? 'text-[#a7f3d0]'
+                                : 'text-[#94a3b8]'
+                          }`}
+                        >
+                          {bannerInvalid
+                            ? 'Blocked: javascript: URLs not allowed'
+                            : sanitizedBanner
+                              ? `${sanitizedBanner.length} chars · Sandboxed`
+                              : 'Empty (clean Gel Glass fallback)'}
+                        </span>
+                      </div>
+                      <textarea
+                        id="admin-home-ad-banner-html"
+                        rows={3}
+                        maxLength={4096}
+                        value={draftDirectLink.homeAdBannerHtml}
+                        onChange={(e) =>
+                          setDraftDirectLink((p) => ({
+                            ...p,
+                            homeAdBannerHtml: e.target.value,
+                          }))
+                        }
+                        onBlur={() => commitDirectLink(draftDirectLink)}
+                        placeholder='<script src="https://..."></script> or <a href="https://..." target="_blank"><img src="https://..." alt="Ad" /></a>'
+                        className="rf-input font-mono-num w-full rounded-xl border border-white/15 bg-[#050814]/85 px-3 py-2 text-[11px] leading-relaxed text-[#e0f2fe]"
+                      />
+                    </div>
+
+                    {/* 3D Park Sky Ad Frame Configuration */}
+                    <div className="rf-gel-well rounded-[18px] border border-white/10 p-3 space-y-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-[11.5px] font-semibold text-[#e0f2fe]">
+                          3D Park Sky Ad Frame Settings (World-Tracked Sky Window)
+                        </span>
+                        {sanitizedUrl && !sanitizedSkyUrl && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              commitDirectLink({
+                                ...draftDirectLink,
+                                skyAdDirectLinkUrl: sanitizedUrl,
+                              })
+                            }
+                            className="text-[10.5px] font-semibold text-[#7dd3fc] hover:underline"
+                          >
+                            Copy Main Direct Link URL
+                          </button>
+                        )}
+                      </div>
+
+                      <div>
+                        <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+                          <label
+                            htmlFor="admin-sky-ad-url"
+                            className="text-[11px] font-medium text-[#cbd5e1]"
+                          >
+                            3D Sky Ad Frame Direct Link URL
+                          </label>
+                          <span
+                            className={`font-mono-num text-[10.5px] ${
+                              skyUrlInvalid
+                                ? 'text-[#fecaca]'
+                                : sanitizedSkyUrl
+                                  ? 'text-[#a7f3d0]'
+                                  : 'text-[#94a3b8]'
+                            }`}
+                          >
+                            {skyUrlInvalid
+                              ? 'Must start with https:// or http://'
+                              : sanitizedSkyUrl
+                                ? 'Valid URL · Ready'
+                                : 'Optional / Standby'}
+                          </span>
+                        </div>
+                        <input
+                          id="admin-sky-ad-url"
+                          type="url"
+                          maxLength={1024}
+                          value={draftDirectLink.skyAdDirectLinkUrl}
+                          onChange={(e) =>
+                            setDraftDirectLink((p) => ({
+                              ...p,
+                              skyAdDirectLinkUrl: e.target.value,
+                            }))
+                          }
+                          onBlur={() => commitDirectLink(draftDirectLink)}
+                          placeholder="https://example.com/sky-sponsor-link"
+                          className="rf-input font-mono-num min-h-[38px] w-full rounded-xl border border-white/15 bg-[#050814]/85 px-3 py-1.5 text-xs text-[#e0f2fe]"
+                        />
+                      </div>
+
+                      <div>
+                        <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+                          <label
+                            htmlFor="admin-sky-ad-banner-html"
+                            className="text-[11px] font-medium text-[#cbd5e1]"
+                          >
+                            Optional 3D Sky Ad Banner / Script Code (Sandboxed Frame)
+                          </label>
+                          <span
+                            className={`font-mono-num text-[10.5px] ${
+                              skyBannerInvalid
+                                ? 'text-[#fecaca]'
+                                : sanitizedSkyBanner
+                                  ? 'text-[#a7f3d0]'
+                                  : 'text-[#94a3b8]'
+                            }`}
+                          >
+                            {skyBannerInvalid
+                              ? 'Blocked: javascript: URLs not allowed'
+                              : sanitizedSkyBanner
+                                ? `${sanitizedSkyBanner.length} chars · Sandboxed`
+                                : 'Empty (compact sky fallback)'}
+                          </span>
+                        </div>
+                        <textarea
+                          id="admin-sky-ad-banner-html"
+                          rows={2}
+                          maxLength={4096}
+                          value={draftDirectLink.skyAdBannerHtml}
+                          onChange={(e) =>
+                            setDraftDirectLink((p) => ({
+                              ...p,
+                              skyAdBannerHtml: e.target.value,
+                            }))
+                          }
+                          onBlur={() => commitDirectLink(draftDirectLink)}
+                          placeholder='<script src="https://..."></script> or compact sky banner HTML'
+                          className="rf-input font-mono-num w-full rounded-xl border border-white/15 bg-[#050814]/85 px-3 py-2 text-[11px] leading-relaxed text-[#e0f2fe]"
+                        />
+                      </div>
+                    </div>
+
+                    {draftDirectLink.requireUnlockForPark && !sanitizedUrl && (
+                      <p className="flex items-center gap-1.5 text-[11px] text-[#fde68a]">
+                        <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        <span>
+                          Gate is enabled, but no Direct Link Ad URL is set yet. Enter a valid https:// URL above and click Publish to All Visitors.
+                        </span>
+                      </p>
+                    )}
+
+                    <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                      <button
+                        type="submit"
+                        className="rf-cta-luminous inline-flex min-h-[36px] items-center gap-1.5 rounded-full bg-gradient-to-r from-[#7dd3fc] to-[#34d399] px-4 text-xs font-bold text-[#050814]"
+                      >
+                        <Save className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Save Ad &amp; Direct Link Settings</span>
+                      </button>
+
+                      {draftDirectLink.directLinkAdUrl && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            commitDirectLink({ ...draftDirectLink, directLinkAdUrl: '' })
+                          }
+                          className="rf-control-btn inline-flex min-h-[36px] items-center gap-1.5 rounded-full px-3.5 text-xs font-medium text-[#cbd5e1]"
+                        >
+                          <Trash2 className="h-3.5 w-3.5 text-[#ff5a5f]" aria-hidden="true" />
+                          <span>Clear Main URL</span>
+                        </button>
+                      )}
+
+                      {draftDirectLink.homeAdBannerHtml && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            commitDirectLink({ ...draftDirectLink, homeAdBannerHtml: '' })
+                          }
+                          className="rf-control-btn inline-flex min-h-[36px] items-center gap-1.5 rounded-full px-3.5 text-xs font-medium text-[#cbd5e1]"
+                        >
+                          <Trash2 className="h-3.5 w-3.5 text-[#ff5a5f]" aria-hidden="true" />
+                          <span>Clear Home Banner</span>
+                        </button>
+                      )}
+
+                      {(draftDirectLink.skyAdDirectLinkUrl || draftDirectLink.skyAdBannerHtml) && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            commitDirectLink({
+                              ...draftDirectLink,
+                              skyAdDirectLinkUrl: '',
+                              skyAdBannerHtml: '',
+                            })
+                          }
+                          className="rf-control-btn inline-flex min-h-[36px] items-center gap-1.5 rounded-full px-3.5 text-xs font-medium text-[#cbd5e1]"
+                        >
+                          <Trash2 className="h-3.5 w-3.5 text-[#ff5a5f]" aria-hidden="true" />
+                          <span>Clear Sky Ad</span>
+                        </button>
+                      )}
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onResetAllVisitorDemoState();
+                          flashSavedBanner('Visitor Demo State Reset (Gist Safe)');
+                        }}
+                        className="rf-control-btn inline-flex min-h-[36px] items-center gap-1.5 rounded-full border-[#fbbf24]/45 bg-[#fbbf24]/12 px-3.5 text-xs font-semibold text-[#fde68a]"
+                      >
+                        <RotateCcw className="h-3.5 w-3.5 text-[#fbbf24]" aria-hidden="true" />
+                        <span>Reset All Visitor Demo State</span>
                       </button>
                     </div>
                   </form>
@@ -3635,7 +4086,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
               </div>
 
               <p className="text-[11.5px] leading-relaxed text-[#cbd5e1]">
-                Publish your <strong>3 Movies, Custom Posters, Coin/Ticket settings, VIP Pre-Login Access Code, Countdown Gate, Creator Greeting</strong> &amp; <strong>VR Gift</strong> so every visitor logging in from any phone or browser automatically receives your latest updates.
+                Publish your <strong>3 Movies, Custom Posters, Direct Link Ad Gate, Coin/Ticket settings, VIP Pre-Login Access Code, Countdown Gate, Creator Greeting</strong> &amp; <strong>VR Gift</strong> so every visitor logging in from any phone or browser automatically receives your latest updates.
               </p>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -3861,6 +4312,42 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                   )}
                 </button>
 
+                {!confirmResetDemoState ? (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmResetDemoState(true)}
+                    className="rf-control-btn inline-flex min-h-[38px] items-center gap-1.5 rounded-full border-[#fbbf24]/45 bg-[#fbbf24]/12 px-4 text-xs font-semibold text-[#fde68a]"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5 text-[#fbbf24]" aria-hidden="true" />
+                    <span>Reset All Visitor Demo State</span>
+                  </button>
+                ) : (
+                  <div className="flex flex-wrap items-center gap-2 rounded-full border border-[#fbbf24]/55 bg-[#fbbf24]/18 px-3 py-1">
+                    <span className="text-[11px] font-semibold text-[#fde68a]">
+                      Reset visitor 0/3 unlock, coins &amp; quests? (Keeps Gist &amp; Token safe)
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onResetAllVisitorDemoState();
+                        setExactCoinInput('0');
+                        setConfirmResetDemoState(false);
+                        flashSavedBanner('Visitor Demo State Reset (Gist & Token Safe)');
+                      }}
+                      className="rounded-full bg-[#fbbf24] px-3 py-1 text-[11px] font-bold text-[#050814]"
+                    >
+                      Confirm Demo Reset
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmResetDemoState(false)}
+                      className="rounded-full bg-white/10 px-2.5 py-1 text-[11px] text-[#e0f2fe]"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                )}
+
                 {!confirmResetAll ? (
                   <button
                     type="button"
@@ -3880,6 +4367,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                       onClick={() => {
                         onResetAllAdminConfig();
                         setDraftCountdown({ ...DEFAULT_COUNTDOWN_CONFIG });
+                        setDraftDirectLink({ ...DEFAULT_DIRECT_LINK_CONFIG });
                         setDraftAdminCode(DEFAULT_ADMIN_ACCESS_CODE);
                         const freshCinema = createDefaultCinemaConfig();
                         setDraftCinema(freshCinema);

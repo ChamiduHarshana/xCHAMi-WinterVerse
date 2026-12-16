@@ -765,6 +765,44 @@ export const DEFAULT_ADMIN_WORLD_OVERRIDES: AdminWorldOverrides = {
   coinDropMultiplier: 1,
 };
 
+export interface DirectLinkUnlockConfig {
+  directLinkAdUrl: string;
+  requireUnlockForPark: boolean;
+  homeAdEnabled: boolean;
+  homeAdBannerHtml: string;
+  skyAdEnabled: boolean;
+  skyAdDirectLinkUrl: string;
+  skyAdBannerHtml: string;
+}
+
+export const DEFAULT_DIRECT_LINK_CONFIG: DirectLinkUnlockConfig = {
+  directLinkAdUrl: '',
+  requireUnlockForPark: true,
+  homeAdEnabled: true,
+  homeAdBannerHtml: '',
+  skyAdEnabled: true,
+  skyAdDirectLinkUrl: '',
+  skyAdBannerHtml: '',
+};
+
+export interface DirectLinkUnlockProgress {
+  adsCompleted: number;
+  lifetimeParkUnlocked: boolean;
+  pendingAdStep: boolean;
+  pendingStartedAt: number | null;
+  lastStepMessage: string | null;
+  unlockedAt: string | null;
+}
+
+export const DEFAULT_DIRECT_LINK_PROGRESS: DirectLinkUnlockProgress = {
+  adsCompleted: 0,
+  lifetimeParkUnlocked: false,
+  pendingAdStep: false,
+  pendingStartedAt: null,
+  lastStepMessage: null,
+  unlockedAt: null,
+};
+
 export interface UnifiedAdminStore {
   version: 1;
   lastSavedAt: string | null;
@@ -773,6 +811,7 @@ export interface UnifiedAdminStore {
   creatorGreeting: CreatorGreetingConfig;
   vrGift: VrGiftConfig;
   world: AdminWorldOverrides;
+  directLink: DirectLinkUnlockConfig;
   economy: {
     coinsBalance: number;
     movieTicket: MovieTicketRecord | null;

@@ -6,6 +6,8 @@ import {
   DEFAULT_CINEMA_MOVIES,
   DEFAULT_COUNTDOWN_CONFIG,
   DEFAULT_CREATOR_GREETING,
+  DEFAULT_DIRECT_LINK_CONFIG,
+  DEFAULT_DIRECT_LINK_PROGRESS,
   DEFAULT_VIP_ACCESS_CODE,
   DEFAULT_VR_GIFT_CLUES,
   DEFAULT_VR_GIFT_CONFIG,
@@ -18,6 +20,8 @@ import {
   type CinemaTheaterConfig,
   type CountdownLockMode,
   type CreatorGreetingConfig,
+  type DirectLinkUnlockConfig,
+  type DirectLinkUnlockProgress,
   type GhostWaypoint,
   type GraphicsQualityMode,
   type MovieTicketRecord,
@@ -1313,6 +1317,55 @@ export function sanitizeWorldOverrides(
   };
 }
 
+export function sanitizeDirectLinkAdUrl(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  const trimmed = raw.trim().slice(0, 1024);
+  if (!trimmed) return '';
+  if (/^\.\/[^\s"'<>]+$/.test(trimmed)) {
+    return trimmed;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      return parsed.toString();
+    }
+  } catch {
+    // Ignore invalid URL syntax
+  }
+  return '';
+}
+
+export function sanitizeHomeAdBannerHtml(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  const trimmed = raw.trim().slice(0, 4096);
+  if (!trimmed) return '';
+  if (/javascript\s*:/i.test(trimmed)) return '';
+  return trimmed;
+}
+
+export function sanitizeDirectLinkConfig(
+  raw: Partial<DirectLinkUnlockConfig> | null | undefined,
+): DirectLinkUnlockConfig {
+  return {
+    directLinkAdUrl: sanitizeDirectLinkAdUrl(raw?.directLinkAdUrl),
+    requireUnlockForPark:
+      typeof raw?.requireUnlockForPark === 'boolean'
+        ? raw.requireUnlockForPark
+        : DEFAULT_DIRECT_LINK_CONFIG.requireUnlockForPark,
+    homeAdEnabled:
+      typeof raw?.homeAdEnabled === 'boolean'
+        ? raw.homeAdEnabled
+        : DEFAULT_DIRECT_LINK_CONFIG.homeAdEnabled,
+    homeAdBannerHtml: sanitizeHomeAdBannerHtml(raw?.homeAdBannerHtml),
+    skyAdEnabled:
+      typeof raw?.skyAdEnabled === 'boolean'
+        ? raw.skyAdEnabled
+        : DEFAULT_DIRECT_LINK_CONFIG.skyAdEnabled,
+    skyAdDirectLinkUrl: sanitizeDirectLinkAdUrl(raw?.skyAdDirectLinkUrl),
+    skyAdBannerHtml: sanitizeHomeAdBannerHtml(raw?.skyAdBannerHtml),
+  };
+}
+
 function buildDefaultUnifiedStore(): UnifiedAdminStore {
   return {
     version: 1,
@@ -1322,6 +1375,7 @@ function buildDefaultUnifiedStore(): UnifiedAdminStore {
     creatorGreeting: { ...DEFAULT_CREATOR_GREETING },
     vrGift: { ...DEFAULT_VR_GIFT_CONFIG, clueHints: [...DEFAULT_VR_GIFT_CLUES] },
     world: { ...DEFAULT_ADMIN_WORLD_OVERRIDES },
+    directLink: { ...DEFAULT_DIRECT_LINK_CONFIG },
     economy: {
       coinsBalance: 0,
       movieTicket: null,
@@ -1343,6 +1397,7 @@ function sanitizeUnifiedStore(raw: Partial<UnifiedAdminStore> | null | undefined
     creatorGreeting: sanitizeCreatorGreeting(raw?.creatorGreeting),
     vrGift: sanitizeVrGiftConfig(raw?.vrGift),
     world: sanitizeWorldOverrides(raw?.world),
+    directLink: sanitizeDirectLinkConfig(raw?.directLink),
     economy: {
       coinsBalance,
       movieTicket: sanitizeMovieTicket(raw?.economy?.movieTicket),
@@ -1438,6 +1493,7 @@ export function loadUnifiedAdminStore(): UnifiedAdminStore {
       creatorGreeting: sanitizeCreatorGreeting(legacyGreeting),
       vrGift: sanitizeVrGiftConfig(legacyVrGift),
       world: sanitizeWorldOverrides(legacySettings),
+      directLink: { ...DEFAULT_DIRECT_LINK_CONFIG },
       economy: {
         coinsBalance: Number.isFinite(legacyCoins) && legacyCoins > 0 ? legacyCoins : 0,
         movieTicket: legacyTicket ? sanitizeMovieTicket(legacyTicket) : null,
@@ -1479,7 +1535,7 @@ export function saveWorldOverrides(patch: Partial<AdminWorldOverrides>): Unified
 /**
  * Applies a fetched Global Config (GitHub Gist / ./winterverse-config.json) cleanly
  * onto the shared store sections while STRICTLY preserving visitor personal state:
- * economy.coinsBalance, economy.movieTicket, and audio volume.
+ * economy.coinsBalance, economy.movieTicket, directLinkUnlockProgress, and audio volume.
  */
 export function applyRemoteGlobalConfigToStore(remoteConfig: {
   publishedAt?: string | null;
@@ -1488,6 +1544,7 @@ export function applyRemoteGlobalConfigToStore(remoteConfig: {
   creatorGreeting?: Partial<CreatorGreetingConfig>;
   vrGift?: Partial<VrGiftConfig>;
   world?: Partial<AdminWorldOverrides>;
+  directLink?: Partial<DirectLinkUnlockConfig>;
 }): UnifiedAdminStore {
   const current = loadUnifiedAdminStore();
   const next = sanitizeUnifiedStore({
@@ -1508,6 +1565,9 @@ export function applyRemoteGlobalConfigToStore(remoteConfig: {
     world: remoteConfig.world
       ? sanitizeWorldOverrides({ ...current.world, ...remoteConfig.world })
       : current.world,
+    directLink: remoteConfig.directLink
+      ? sanitizeDirectLinkConfig(remoteConfig.directLink)
+      : current.directLink,
     economy: current.economy,
   });
   persistUnifiedStoreToStorage(next);
@@ -2055,4 +2115,147 @@ export function isCountdownLockActive(
   return !parts.reached;
 }
 
+// =========================================================================
+// 3-Step Direct Link Ad + 5-Second Return Verification -> Lifetime Park Unlock
+// =========================================================================
 
+const DIRECT_LINK_UNLOCK_STORAGE_KEY = 'xchami_winterverse_direct_unlock_v1';
+let memoryDirectLinkUnlockProgress: DirectLinkUnlockProgress = { ...DEFAULT_DIRECT_LINK_PROGRESS };
+
+export function sanitizeDirectLinkUnlockProgress(
+  raw: Partial<DirectLinkUnlockProgress> | null | undefined,
+): DirectLinkUnlockProgress {
+  const adsRaw = Number(raw?.adsCompleted);
+  const adsCompleted = Number.isFinite(adsRaw) ? Math.max(0, Math.min(3, Math.floor(adsRaw))) : 0;
+  const lifetimeParkUnlocked = Boolean(raw?.lifetimeParkUnlocked) || adsCompleted >= 3;
+  const normalizedAds = lifetimeParkUnlocked ? 3 : adsCompleted;
+  return {
+    adsCompleted: normalizedAds,
+    lifetimeParkUnlocked,
+    pendingAdStep: lifetimeParkUnlocked ? false : Boolean(raw?.pendingAdStep),
+    pendingStartedAt:
+      !lifetimeParkUnlocked &&
+      raw?.pendingAdStep &&
+      typeof raw?.pendingStartedAt === 'number' &&
+      Number.isFinite(raw.pendingStartedAt)
+        ? raw.pendingStartedAt
+        : null,
+    lastStepMessage:
+      typeof raw?.lastStepMessage === 'string' && raw.lastStepMessage.trim()
+        ? raw.lastStepMessage.trim().slice(0, 120)
+        : normalizedAds === 1
+          ? '1 Ad Watched (1/3)'
+          : normalizedAds === 2
+            ? '2 Ads Watched (2/3)'
+            : lifetimeParkUnlocked
+              ? 'Lifetime Park Access Unlocked (3/3)'
+              : null,
+    unlockedAt:
+      lifetimeParkUnlocked && typeof raw?.unlockedAt === 'string' && raw.unlockedAt
+        ? raw.unlockedAt
+        : null,
+  };
+}
+
+export function loadDirectLinkUnlockProgress(): DirectLinkUnlockProgress {
+  if (typeof window === 'undefined') return { ...memoryDirectLinkUnlockProgress };
+  try {
+    const raw = window.localStorage.getItem(DIRECT_LINK_UNLOCK_STORAGE_KEY);
+    if (!raw) return { ...memoryDirectLinkUnlockProgress };
+    const parsed = JSON.parse(raw) as Partial<DirectLinkUnlockProgress>;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return { ...memoryDirectLinkUnlockProgress };
+    }
+    const clean = sanitizeDirectLinkUnlockProgress(parsed);
+    memoryDirectLinkUnlockProgress = clean;
+    return clean;
+  } catch {
+    return { ...memoryDirectLinkUnlockProgress };
+  }
+}
+
+export function saveDirectLinkUnlockProgress(
+  next: DirectLinkUnlockProgress,
+): DirectLinkUnlockProgress {
+  const clean = sanitizeDirectLinkUnlockProgress(next);
+  memoryDirectLinkUnlockProgress = clean;
+  if (typeof window !== 'undefined') {
+    try {
+      window.localStorage.setItem(DIRECT_LINK_UNLOCK_STORAGE_KEY, JSON.stringify(clean));
+    } catch {
+      // Ignore storage quota or private-mode restrictions
+    }
+  }
+  return clean;
+}
+
+export function resetDirectLinkUnlockProgress(): DirectLinkUnlockProgress {
+  const fresh: DirectLinkUnlockProgress = { ...DEFAULT_DIRECT_LINK_PROGRESS };
+  memoryDirectLinkUnlockProgress = fresh;
+  if (typeof window !== 'undefined') {
+    try {
+      window.localStorage.removeItem(DIRECT_LINK_UNLOCK_STORAGE_KEY);
+    } catch {
+      // Ignore storage errors
+    }
+  }
+  return fresh;
+}
+
+export function loadDirectLinkConfig(): DirectLinkUnlockConfig {
+  return { ...loadUnifiedAdminStore().directLink };
+}
+
+export function saveDirectLinkConfig(
+  config: DirectLinkUnlockConfig,
+): DirectLinkUnlockConfig {
+  const sanitized = sanitizeDirectLinkConfig(config);
+  const store = patchUnifiedAdminStore((prev) => ({
+    ...prev,
+    directLink: sanitized,
+  }));
+  return { ...store.directLink };
+}
+
+export function resetDirectLinkConfig(): DirectLinkUnlockConfig {
+  const store = patchUnifiedAdminStore((prev) => ({
+    ...prev,
+    directLink: { ...DEFAULT_DIRECT_LINK_CONFIG },
+  }));
+  return { ...store.directLink };
+}
+
+/**
+ * Resets all visitor-side demo progress (Direct Link 0/3 unlock state, coins, ticket,
+ * passport stamps, mystery/chest cooldowns, VR gift claims & clue progress)
+ * while strictly keeping GitHub Gist credentials, PAT tokens, Admin code, and Global Config safe.
+ */
+export function resetVisitorDemoProgressStore(): void {
+  resetDirectLinkUnlockProgress();
+  resetDailyMysteryState();
+  resetPassportState();
+  clearAllVrGiftClaims();
+  clearTimeCapsule();
+  resetMasterSantaHelper();
+  resetLuckyChestCooldown();
+
+  if (typeof window !== 'undefined') {
+    try {
+      window.localStorage.removeItem(VR_CLUE_CHAIN_PROGRESS_KEY);
+      window.localStorage.removeItem(ONBOARDING_DISMISSED_KEY);
+      window.localStorage.removeItem(CANDY_MASTER_KEY);
+      window.localStorage.removeItem(SLEIGH_QUEST_DONE_KEY);
+      window.localStorage.removeItem(MEMORY_GHOST_TRAIL_KEY);
+    } catch {
+      // Ignore private-mode restrictions
+    }
+  }
+
+  patchUnifiedAdminStore((prev) => ({
+    ...prev,
+    economy: {
+      coinsBalance: 0,
+      movieTicket: null,
+    },
+  }));
+}

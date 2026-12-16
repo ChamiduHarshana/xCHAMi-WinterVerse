@@ -1,9 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Activity,
   ArrowLeft,
   ArrowRight,
   Award,
   Bell,
+  Bookmark,
   BookOpen,
   Camera,
   Check,
@@ -40,6 +42,7 @@ import {
   Music,
   Package,
   PlaneLanding,
+  RefreshCw,
   RotateCcw,
   Send,
   Settings,
@@ -90,6 +93,10 @@ import {
   type WalkInputState,
   type ExperienceMode,
 } from '../park/types';
+import {
+  ACCENT_COLOR_PRESETS,
+  useWinterversePreferences,
+} from '../context/WinterversePreferencesContext';
 import type { LocalSongState } from '../park/useLocalSong';
 import { BoardingPassModal } from './BoardingPassModal';
 import { HolidayPassportModal } from './HolidayPassportModal';
@@ -246,6 +253,9 @@ interface ParkHUDProps {
   isSettingsModalOpen?: boolean;
   onOpenSettings?: () => void;
   onSwitchMode?: (mode: ExperienceMode) => void;
+  onOpenVoiceNote?: () => void;
+  onCopySceneBookmark?: (spotId?: string) => void;
+  onRefreshApp?: () => void;
 }
 
 const LANTERN_SWATCHES = [
@@ -417,7 +427,21 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
   isSettingsModalOpen = false,
   onOpenSettings,
   onSwitchMode,
+  onOpenVoiceNote,
+  onCopySceneBookmark,
+  onRefreshApp,
 }) => {
+  const {
+    language,
+    toggleLanguage,
+    t,
+    accentId,
+    setAccentId,
+    showTelemetryPill,
+    toggleTelemetryPill,
+    quietMode,
+    toggleQuietMode,
+  } = useWinterversePreferences();
   const [pureView, setPureView] = useState(false);
   const [showCompassTape, setShowCompassTape] = useState(
     () => typeof window !== 'undefined' && window.innerWidth >= 1024,
@@ -2426,6 +2450,132 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
                 )}
 
                 <PWAInstallButton variant="menu" />
+
+                {/* Personalize, Language, Telemetry, Voice Note & Scene Bookmark */}
+                <div className="rf-gel-well space-y-2.5 rounded-2xl p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-medium text-[#94a3b8]">
+                      {t('preferencesTitle')}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={toggleLanguage}
+                      className="rf-gel-chip rounded-full px-2.5 py-0.5 font-mono-num text-[10.5px] font-semibold text-[#e0f2fe]"
+                    >
+                      {language === 'en' ? 'EN / සිං' : 'සිං / EN'}
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {onOpenVoiceNote && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMoreMenuOpen(false);
+                          onOpenVoiceNote();
+                        }}
+                        className="rf-control-btn inline-flex min-h-[36px] items-center gap-1.5 rounded-xl px-2.5 text-[11px] font-medium text-cyan-100"
+                      >
+                        <Mic className="h-3.5 w-3.5 text-[var(--rf-accent)] shrink-0" aria-hidden="true" />
+                        <span className="truncate">{t('voiceNote')}</span>
+                      </button>
+                    )}
+
+                    {onCopySceneBookmark && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMoreMenuOpen(false);
+                          if (telemetry.cinemaStage && telemetry.cinemaStage !== 'inactive') {
+                            onCopySceneBookmark('movie-hall');
+                            return;
+                          }
+                          let nearestSpotId = TELEPORT_SPOTS[0]?.id;
+                          let bestDist = Infinity;
+                          for (const sp of TELEPORT_SPOTS) {
+                            const d = Math.hypot(radarData.playerX - sp.x, radarData.playerZ - sp.z);
+                            if (d < bestDist) {
+                              bestDist = d;
+                              nearestSpotId = sp.id;
+                            }
+                          }
+                          onCopySceneBookmark(nearestSpotId);
+                        }}
+                        className="rf-control-btn inline-flex min-h-[36px] items-center gap-1.5 rounded-xl px-2.5 text-[11px] font-medium text-[#fde68a]"
+                      >
+                        <Bookmark className="h-3.5 w-3.5 text-[#fbbf24] shrink-0" aria-hidden="true" />
+                        <span className="truncate">{t('bookmarkScene')}</span>
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={toggleQuietMode}
+                      aria-pressed={quietMode}
+                      className={`rf-control-btn inline-flex min-h-[36px] items-center gap-1.5 rounded-xl px-2.5 text-[11px] font-medium ${
+                        quietMode
+                          ? 'border-emerald-300/55 bg-emerald-500/18 text-emerald-100'
+                          : 'text-[#cbd5e1]'
+                      }`}
+                    >
+                      <VolumeX className="h-3.5 w-3.5 text-emerald-300 shrink-0" aria-hidden="true" />
+                      <span className="truncate">{t('quietMode')} (Q)</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={toggleTelemetryPill}
+                      aria-pressed={showTelemetryPill}
+                      className={`rf-control-btn inline-flex min-h-[36px] items-center gap-1.5 rounded-xl px-2.5 text-[11px] font-medium ${
+                        showTelemetryPill
+                          ? 'border-cyan-300/55 bg-cyan-500/18 text-cyan-100'
+                          : 'text-[#cbd5e1]'
+                      }`}
+                    >
+                      <Activity className="h-3.5 w-3.5 text-[var(--rf-accent)] shrink-0" aria-hidden="true" />
+                      <span className="truncate">FPS Pill</span>
+                    </button>
+
+                    {onRefreshApp && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMoreMenuOpen(false);
+                          onRefreshApp();
+                        }}
+                        title={t('refreshExperience')}
+                        className="rf-control-btn col-span-2 inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border-cyan-300/35 bg-cyan-500/10 px-2.5 text-[11px] font-medium text-[#bae6fd] hover:border-cyan-200/60 hover:bg-cyan-500/20"
+                      >
+                        <RefreshCw className="h-3.5 w-3.5 text-[var(--rf-accent)] shrink-0" aria-hidden="true" />
+                        <span className="truncate">{t('refreshExperience')}</span>
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 pt-0.5">
+                    <span className="text-[11px] text-[#94a3b8]">{t('accentColorLabel')}</span>
+                    <div className="flex items-center gap-1.5">
+                      {ACCENT_COLOR_PRESETS.map((preset) => {
+                        const chosen = preset.id === accentId;
+                        return (
+                          <button
+                            key={preset.id}
+                            type="button"
+                            onClick={() => setAccentId(preset.id)}
+                            aria-label={language === 'si' ? preset.labelSi : preset.label}
+                            title={language === 'si' ? preset.labelSi : preset.label}
+                            className={`h-5 w-5 rounded-full border-2 transition-transform ${
+                              chosen
+                                ? 'scale-115 border-white ring-2 ring-white/50'
+                                : 'border-white/25 opacity-80 hover:opacity-100'
+                            }`}
+                            style={{ backgroundColor: preset.color }}
+                          />
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
               </div>
             </div>
             </>

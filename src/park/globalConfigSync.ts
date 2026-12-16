@@ -2,6 +2,7 @@ import type {
   AdminWorldOverrides,
   CinemaTheaterConfig,
   CreatorGreetingConfig,
+  DirectLinkUnlockConfig,
   ParkCountdownConfig,
   UnifiedAdminStore,
   VrGiftConfig,
@@ -11,6 +12,7 @@ import {
   sanitizeCinemaConfig,
   sanitizeCountdownConfig,
   sanitizeCreatorGreeting,
+  sanitizeDirectLinkConfig,
   sanitizeVrGiftConfig,
   sanitizeWorldOverrides,
 } from './visitorStorage';
@@ -36,6 +38,7 @@ export interface WinterverseGlobalConfigPayload {
   creatorGreeting: CreatorGreetingConfig;
   vrGift: VrGiftConfig;
   world: AdminWorldOverrides;
+  directLink: DirectLinkUnlockConfig;
 }
 
 export interface GlobalSyncCredentials {
@@ -186,6 +189,7 @@ export function buildGlobalConfigPayload(
     creatorGreeting: sanitizeCreatorGreeting(store.creatorGreeting),
     vrGift: sanitizeVrGiftConfig(store.vrGift),
     world: sanitizeWorldOverrides(store.world),
+    directLink: sanitizeDirectLinkConfig(store.directLink),
   };
 }
 
@@ -213,7 +217,8 @@ export function parseAndSanitizeGlobalConfig(
       source.countdown ||
       source.creatorGreeting ||
       source.vrGift ||
-      source.world,
+      source.world ||
+      source.directLink,
   );
   if (!hasKnownSection) return null;
 
@@ -234,6 +239,7 @@ export function parseAndSanitizeGlobalConfig(
     creatorGreeting: sanitizeCreatorGreeting(source.creatorGreeting),
     vrGift: sanitizeVrGiftConfig(source.vrGift),
     world: sanitizeWorldOverrides(source.world),
+    directLink: sanitizeDirectLinkConfig(source.directLink),
   };
 }
 
@@ -400,6 +406,7 @@ export function applyFetchedGlobalConfig(
     creatorGreeting: payload.creatorGreeting,
     vrGift: payload.vrGift,
     world: payload.world,
+    directLink: payload.directLink,
   });
 }
 

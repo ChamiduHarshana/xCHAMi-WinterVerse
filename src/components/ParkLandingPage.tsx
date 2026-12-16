@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowRight,
+  Bookmark,
   Camera,
   Check,
   Coins,
@@ -13,7 +14,10 @@ import {
   HeartHandshake,
   KeyRound,
   Keyboard,
+  Lock,
+  Mic,
   QrCode,
+  RefreshCw,
   Settings,
   ShieldCheck,
   Smartphone,
@@ -29,16 +33,25 @@ import {
   Zap,
 } from 'lucide-react';
 import {
+  ACCENT_COLOR_PRESETS,
+  useWinterversePreferences,
+} from '../context/WinterversePreferencesContext';
+import {
   CHARACTER_PRESETS,
   HAT_SCARF_SWATCHES,
   PARK_CREATOR_INFO,
   type CharacterPersona,
   type CinemaTheaterConfig,
+  type DirectLinkUnlockConfig,
+  type DirectLinkUnlockProgress,
   type GraphicsQualityMode,
   type MovieTicketRecord,
   type ParkGreeting,
 } from '../park/types';
 import type { LocalSongState } from '../park/useLocalSong';
+import type { DirectLinkVerificationPhase } from '../park/useDirectLinkUnlock';
+import { HomeAdSlotCard, HomeDirectLinkUnlockCard } from './HomeDirectLinkUnlockCard';
+import { HomeRotatingMovieCard } from './HomeRotatingMovieCard';
 import { LandingSnowCanvas, ParkPreviewArtwork } from './ParkPreviewArtwork';
 import { PWAInstallButton } from './PWAInstallButton';
 import { QrInviteCard } from './QrInviteCard';
@@ -57,6 +70,19 @@ interface ParkLandingPageProps {
   coinsBalance: number;
   movieTicket: MovieTicketRecord | null;
   cinemaConfig: CinemaTheaterConfig;
+  directLinkConfig: DirectLinkUnlockConfig;
+  directLinkProgress: DirectLinkUnlockProgress;
+  safeDirectLinkUrl: string;
+  directLinkVerificationPhase: DirectLinkVerificationPhase;
+  directLinkCountdownSec: number;
+  directLinkCountdownProgress: number;
+  directLinkNoUrlNotice: boolean;
+  directLinkAwaitingFallbackReady: boolean;
+  isParkAccessUnlocked: boolean;
+  onDirectLinkClick: () => void;
+  onTriggerDirectLinkVerification: () => void;
+  onCancelPendingDirectLink: () => void;
+  onLockedParkAttempt?: () => void;
   onOpenAdminPanel?: () => void;
   onOpenSettings?: () => void;
   onSelectPersona: (persona: CharacterPersona) => void;
@@ -66,7 +92,11 @@ interface ParkLandingPageProps {
   onExportVisitors: () => void;
   onOpenVrGiftScanner: () => void;
   onOpenTimeCapsule?: () => void;
-  onOpenMovieTheater: () => void;
+  onOpenMovieTheater: (preferredMovieIndex?: 0 | 1 | 2) => void;
+  onOpenVoiceNote?: () => void;
+  onCopyBookmark?: () => void;
+  onSecretEasterEggTrigger?: () => void;
+  onRefreshApp?: () => void;
 }
 
 const LANTERN_SWATCHES = [
@@ -97,6 +127,19 @@ export const ParkLandingPage: React.FC<ParkLandingPageProps> = ({
   coinsBalance,
   movieTicket,
   cinemaConfig,
+  directLinkConfig,
+  directLinkProgress,
+  safeDirectLinkUrl,
+  directLinkVerificationPhase,
+  directLinkCountdownSec,
+  directLinkCountdownProgress,
+  directLinkNoUrlNotice,
+  directLinkAwaitingFallbackReady,
+  isParkAccessUnlocked,
+  onDirectLinkClick,
+  onTriggerDirectLinkVerification,
+  onCancelPendingDirectLink,
+  onLockedParkAttempt,
   onOpenAdminPanel,
   onOpenSettings,
   onSelectPersona,
@@ -107,7 +150,20 @@ export const ParkLandingPage: React.FC<ParkLandingPageProps> = ({
   onOpenVrGiftScanner,
   onOpenTimeCapsule,
   onOpenMovieTheater,
+  onOpenVoiceNote,
+  onCopyBookmark,
+  onSecretEasterEggTrigger,
+  onRefreshApp,
 }) => {
+  const {
+    language,
+    toggleLanguage,
+    t,
+    accentId,
+    setAccentId,
+    quietMode,
+    toggleQuietMode,
+  } = useWinterversePreferences();
   const [selectedPresetId, setSelectedPresetId] = useState(persona.id);
   const [draftSwatch, setDraftSwatch] = useState({
     color: persona.lanternColor,
@@ -118,10 +174,22 @@ export const ParkLandingPage: React.FC<ParkLandingPageProps> = ({
     hex: persona.hatScarfHex,
   });
   const [exportedNotice, setExportedNotice] = useState(false);
+  const [bookmarkCopiedNotice, setBookmarkCopiedNotice] = useState(false);
+  const [unlockHighlightPulse, setUnlockHighlightPulse] = useState(false);
   const [isQrModalOpen, setIsQrModalOpen] = useState(false);
   const [inviteSender, setInviteSender] = useState(visitorName.trim());
   const [inviteWish, setInviteWish] = useState('Wishing you peace, wonder & starlight in 2027!');
   const [inviteAccent, setInviteAccent] = useState(persona.hatScarfColor || '#fbbf24');
+  const tapStreakRef = useRef<{ count: number; lastAt: number }>({ count: 0, lastAt: 0 });
+  const unlockHighlightTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (unlockHighlightTimerRef.current !== null) {
+        window.clearTimeout(unlockHighlightTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (visitorName.trim()) {
@@ -178,7 +246,28 @@ export const ParkLandingPage: React.FC<ParkLandingPageProps> = ({
     });
   };
 
+  const scrollToUnlockCard = () => {
+    setUnlockHighlightPulse(true);
+    if (unlockHighlightTimerRef.current !== null) {
+      window.clearTimeout(unlockHighlightTimerRef.current);
+    }
+    unlockHighlightTimerRef.current = window.setTimeout(() => {
+      setUnlockHighlightPulse(false);
+    }, 2200);
+    if (typeof document !== 'undefined') {
+      document.getElementById('direct-link-unlock')?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'center',
+      });
+    }
+    onLockedParkAttempt?.();
+  };
+
   const handleEnter = (mode: 'enter' | 'quick') => {
+    if (!isParkAccessUnlocked) {
+      scrollToUnlockCard();
+      return;
+    }
     song.unlockPlay();
     onSelectPersona({
       ...activePreset,
@@ -194,6 +283,26 @@ export const ParkLandingPage: React.FC<ParkLandingPageProps> = ({
     onExportVisitors();
     setExportedNotice(true);
     window.setTimeout(() => setExportedNotice(false), 2600);
+  };
+
+  const handleTitleTap = () => {
+    const now = Date.now();
+    if (now - tapStreakRef.current.lastAt > 1800) {
+      tapStreakRef.current = { count: 1, lastAt: now };
+      return;
+    }
+    const nextCount = tapStreakRef.current.count + 1;
+    tapStreakRef.current = { count: nextCount, lastAt: now };
+    if (nextCount >= 5) {
+      tapStreakRef.current = { count: 0, lastAt: 0 };
+      onSecretEasterEggTrigger?.();
+    }
+  };
+
+  const handleBookmarkClick = () => {
+    onCopyBookmark?.();
+    setBookmarkCopiedNotice(true);
+    window.setTimeout(() => setBookmarkCopiedNotice(false), 2200);
   };
 
   const shareUrl = (() => {
@@ -258,32 +367,48 @@ export const ParkLandingPage: React.FC<ParkLandingPageProps> = ({
               href="#park-home"
               className="transition-colors hover:text-[#f8fafc] hover:underline underline-offset-4 whitespace-nowrap shrink-0"
             >
-              Overview
+              {t('navOverview')}
+            </a>
+            <a
+              href="#cinema-showcase"
+              className="transition-colors hover:text-[#fde68a] hover:underline underline-offset-4 whitespace-nowrap shrink-0"
+            >
+              {t('navCinema')}
             </a>
             <a
               href="#journey"
               className="transition-colors hover:text-[#f8fafc] hover:underline underline-offset-4 whitespace-nowrap shrink-0"
             >
-              Journey
+              {t('navJourney')}
             </a>
             <a
               href="#how-to-move"
               className="transition-colors hover:text-[#f8fafc] hover:underline underline-offset-4 whitespace-nowrap shrink-0"
             >
-              Controls
+              {t('navControls')}
             </a>
             <a
               href="#vr-gift-portal"
               className="transition-colors hover:text-[#ffd166] hover:underline underline-offset-4 whitespace-nowrap shrink-0"
             >
-              VR Gift
+              {t('navVrGift')}
             </a>
           </nav>
 
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <button
               type="button"
-              onClick={onOpenMovieTheater}
+              onClick={toggleLanguage}
+              title={t('languageLabel')}
+              aria-label={t('languageLabel')}
+              className="rf-control-btn inline-flex min-h-[40px] items-center justify-center rounded-full px-2.5 sm:px-3 py-1.5 font-mono-num text-[11px] font-semibold text-[#e0f2fe] whitespace-nowrap shrink-0"
+            >
+              {language === 'en' ? 'සිං' : 'EN'}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onOpenMovieTheater()}
               title={`Golden Coins (${coinsBalance}) — Tickets are redeemed inside the 3D Movie Theater Hall`}
               aria-label={`Golden Coin Balance ${coinsBalance}. Enter 3D Movie Theater Hall`}
               className="rf-control-btn inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-full border-[#fbbf24]/50 bg-[#fbbf24]/14 px-2.5 sm:px-3 py-1.5 text-xs font-bold text-[#fde68a] whitespace-nowrap shrink-0"
@@ -302,7 +427,7 @@ export const ParkLandingPage: React.FC<ParkLandingPageProps> = ({
                 className="rf-control-btn inline-flex min-h-[40px] min-w-[40px] sm:min-w-0 items-center justify-center gap-1.5 rounded-full border-[#ffd166]/50 bg-[#ffd166]/14 px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-[#ffd166] whitespace-nowrap shrink-0"
               >
                 <ShieldCheck className="h-3.5 w-3.5 text-[#ffd166] shrink-0" aria-hidden="true" />
-                <span className="hidden sm:inline">Admin</span>
+                <span className="hidden sm:inline">{t('admin')}</span>
               </button>
             )}
 
@@ -315,7 +440,7 @@ export const ParkLandingPage: React.FC<ParkLandingPageProps> = ({
                 className="rf-control-btn inline-flex min-h-[40px] min-w-[40px] sm:min-w-0 items-center justify-center gap-1.5 rounded-full px-2.5 sm:px-3 py-1.5 text-xs font-medium text-[#e0f2fe] whitespace-nowrap shrink-0"
               >
                 <Settings className="h-3.5 w-3.5 text-[#7dd3fc] shrink-0" aria-hidden="true" />
-                <span className="hidden sm:inline">Settings</span>
+                <span className="hidden sm:inline">{t('settings')}</span>
               </button>
             )}
 
@@ -325,8 +450,8 @@ export const ParkLandingPage: React.FC<ParkLandingPageProps> = ({
               className="rf-control-btn inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-full px-2.5 sm:px-3.5 py-1.5 text-xs font-medium text-[#e0f2fe] whitespace-nowrap shrink-0"
             >
               <UserCheck className="h-3.5 w-3.5 text-[#67e8f9] shrink-0" aria-hidden="true" />
-              <span className="sm:hidden">{cleanVisitorName ? 'Pass' : 'Sign In'}</span>
-              <span className="hidden sm:inline">{cleanVisitorName ? 'Switch Pass' : 'Sign In'}</span>
+              <span className="sm:hidden">{cleanVisitorName ? 'Pass' : t('signIn')}</span>
+              <span className="hidden sm:inline">{cleanVisitorName ? t('switchPass') : t('signIn')}</span>
             </button>
           </div>
         </div>
@@ -393,7 +518,7 @@ export const ParkLandingPage: React.FC<ParkLandingPageProps> = ({
         {/* Hero Section: Modern Festive Entry Showcase */}
         <section
           id="park-home"
-          className="grid grid-cols-1 lg:grid-cols-12 items-stretch gap-5 sm:gap-6 lg:gap-8 pt-6 sm:pt-10 pb-8 sm:pb-12"
+          className="grid grid-cols-1 lg:grid-cols-12 items-stretch gap-5 sm:gap-6 lg:gap-7 pt-5 sm:pt-8 pb-6 sm:pb-10"
         >
           {/* Left Column: Hero Header, Primary Action & Quick Controls */}
           <div className="lg:col-span-6 min-w-0 flex flex-col justify-between gap-5 sm:gap-6">
@@ -416,7 +541,8 @@ export const ParkLandingPage: React.FC<ParkLandingPageProps> = ({
               </p>
 
               <h1
-                className="font-display mt-1.5 font-bold tracking-tight text-[#f8fafc] text-balance leading-[1.04]"
+                onClick={handleTitleTap}
+                className="font-display mt-1.5 font-bold tracking-tight text-[#f8fafc] text-balance leading-[1.04] cursor-default"
                 style={{ fontSize: 'clamp(2.15rem, 4.4vw, 3.85rem)' }}
               >
                 Christmas Park VR
@@ -442,11 +568,22 @@ export const ParkLandingPage: React.FC<ParkLandingPageProps> = ({
               <button
                 type="button"
                 onClick={() => handleEnter('enter')}
-                className="rf-cta-luminous flex min-h-[52px] w-full min-w-0 items-center justify-center gap-2.5 rounded-full bg-gradient-to-r from-[#ffd166] via-[#f59e0b] to-[#fbbf24] px-5 py-3 text-sm sm:text-base font-bold text-[#030610]"
+                className={`rf-cta-luminous flex min-h-[52px] w-full min-w-0 items-center justify-center gap-2.5 rounded-full px-5 py-3 text-sm sm:text-base font-bold ${
+                  isParkAccessUnlocked
+                    ? 'bg-gradient-to-r from-[#ffd166] via-[#f59e0b] to-[#fbbf24] text-[#030610]'
+                    : 'bg-gradient-to-r from-[#ffd166]/90 via-[#f59e0b]/85 to-[#7dd3fc]/85 text-[#030610]'
+                }`}
               >
-                <Sparkles className="h-4 w-4 shrink-0" aria-hidden="true" />
+                {isParkAccessUnlocked ? (
+                  <Sparkles className="h-4 w-4 shrink-0" aria-hidden="true" />
+                ) : (
+                  <Lock className="h-4 w-4 shrink-0" aria-hidden="true" />
+                )}
                 <span className="truncate">
-                  {hasVisitedPark ? 'Resume Christmas Park VR' : 'Enter Christmas Park VR'}
+                  {hasVisitedPark ? t('resumePark') : t('enterPark')}
+                  {!isParkAccessUnlocked
+                    ? ` (${directLinkProgress.adsCompleted}/3)`
+                    : ''}
                 </span>
                 <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
               </button>
@@ -459,7 +596,7 @@ export const ParkLandingPage: React.FC<ParkLandingPageProps> = ({
                   className="rf-control-btn inline-flex min-h-[44px] min-w-0 items-center justify-center gap-1.5 rounded-full px-3 py-2 text-xs font-semibold text-[#ffd166] whitespace-nowrap"
                 >
                   <Zap className="h-3.5 w-3.5 text-[#ffd166] shrink-0" aria-hidden="true" />
-                  <span className="truncate">Quick Start</span>
+                  <span className="truncate">{t('quickStart')}</span>
                 </button>
 
                 <button
@@ -468,7 +605,7 @@ export const ParkLandingPage: React.FC<ParkLandingPageProps> = ({
                   className="rf-control-btn inline-flex min-h-[44px] min-w-0 items-center justify-center gap-1.5 rounded-full px-3 py-2 text-xs font-semibold text-[#67e8f9] whitespace-nowrap"
                 >
                   <QrCode className="h-3.5 w-3.5 text-[#67e8f9] shrink-0" aria-hidden="true" />
-                  <span className="truncate">Invite &amp; QR</span>
+                  <span className="truncate">{t('inviteQr')}</span>
                 </button>
               </div>
 
@@ -493,7 +630,7 @@ export const ParkLandingPage: React.FC<ParkLandingPageProps> = ({
 
                 <button
                   type="button"
-                  onClick={onOpenMovieTheater}
+                  onClick={() => onOpenMovieTheater()}
                   className="rf-cta-luminous inline-flex min-h-[44px] min-w-0 items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#fbbf24] via-[#f59e0b] to-[#34d399] px-3.5 py-2 text-xs font-bold text-[#030610] whitespace-nowrap"
                 >
                   <Film className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -512,7 +649,7 @@ export const ParkLandingPage: React.FC<ParkLandingPageProps> = ({
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#cbd5e1]">
                     <Gauge className="h-3.5 w-3.5 text-[#67e8f9] shrink-0" aria-hidden="true" />
-                    <span>Graphics Quality</span>
+                    <span>{t('graphicsQuality')}</span>
                   </span>
 
                   <div
@@ -541,7 +678,7 @@ export const ParkLandingPage: React.FC<ParkLandingPageProps> = ({
                   </div>
                 </div>
 
-                {/* Music, Export, Install & Time Capsule Utility Grid */}
+                {/* Music, Export, Install, Voice Note, Bookmark & Quiet Mode Utility Grid */}
                 <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
                   <button
                     type="button"
@@ -558,15 +695,73 @@ export const ParkLandingPage: React.FC<ParkLandingPageProps> = ({
                           <span className="rf-eq-bar rf-eq-3" />
                         </span>
                         <Volume2 className="h-3.5 w-3.5 text-[#67e8f9] shrink-0" aria-hidden="true" />
-                        <span className="truncate">Music On</span>
+                        <span className="truncate">{t('musicOn')}</span>
                       </>
                     ) : (
                       <>
                         <VolumeX className="h-3.5 w-3.5 text-[#cbd5e1] shrink-0" aria-hidden="true" />
-                        <span className="truncate">Music Off</span>
+                        <span className="truncate">{t('musicOff')}</span>
                       </>
                     )}
                   </button>
+
+                  {onOpenVoiceNote && (
+                    <button
+                      type="button"
+                      onClick={onOpenVoiceNote}
+                      className="rf-control-btn inline-flex min-h-[42px] min-w-0 items-center justify-center sm:justify-start gap-1.5 rounded-full px-3.5 py-2 text-xs font-medium text-cyan-100 whitespace-nowrap"
+                    >
+                      <Mic className="h-3.5 w-3.5 text-[var(--rf-accent)] shrink-0" aria-hidden="true" />
+                      <span className="truncate">{t('voiceNote')}</span>
+                    </button>
+                  )}
+
+                  {onCopyBookmark && (
+                    <button
+                      type="button"
+                      onClick={handleBookmarkClick}
+                      className="rf-control-btn inline-flex min-h-[42px] min-w-0 items-center justify-center sm:justify-start gap-1.5 rounded-full px-3.5 py-2 text-xs font-medium text-[#e0f2fe] whitespace-nowrap"
+                    >
+                      {bookmarkCopiedNotice ? (
+                        <>
+                          <Check className="h-3.5 w-3.5 text-[#34d399] shrink-0" aria-hidden="true" />
+                          <span className="truncate text-[#a7f3d0]">Copied!</span>
+                        </>
+                      ) : (
+                        <>
+                          <Bookmark className="h-3.5 w-3.5 text-[#ffd166] shrink-0" aria-hidden="true" />
+                          <span className="truncate">{t('bookmarkScene')}</span>
+                        </>
+                      )}
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={toggleQuietMode}
+                    aria-pressed={quietMode}
+                    title="Shortcut: Q"
+                    className={`rf-control-btn inline-flex min-h-[42px] min-w-0 items-center justify-center sm:justify-start gap-1.5 rounded-full px-3.5 py-2 text-xs font-medium whitespace-nowrap ${
+                      quietMode
+                        ? 'border-emerald-300/55 bg-emerald-500/18 text-emerald-100'
+                        : 'text-[#cbd5e1]'
+                    }`}
+                  >
+                    <VolumeX className="h-3.5 w-3.5 text-emerald-300 shrink-0" aria-hidden="true" />
+                    <span className="truncate">{t('quietMode')}</span>
+                  </button>
+
+                  {onRefreshApp && (
+                    <button
+                      type="button"
+                      onClick={onRefreshApp}
+                      title={t('refreshExperience')}
+                      className="rf-control-btn inline-flex min-h-[42px] min-w-0 items-center justify-center sm:justify-start gap-1.5 rounded-full px-3.5 py-2 text-xs font-medium text-[#bae6fd] whitespace-nowrap"
+                    >
+                      <RefreshCw className="h-3.5 w-3.5 text-[var(--rf-accent)] shrink-0" aria-hidden="true" />
+                      <span className="truncate">{t('refreshApp')}</span>
+                    </button>
+                  )}
 
                   <button
                     type="button"
@@ -699,8 +894,61 @@ export const ParkLandingPage: React.FC<ParkLandingPageProps> = ({
                   </div>
                 </div>
               </div>
+
+              {/* Glass UI Accent Color Personalization Swatches */}
+              <div className="rf-gel-divider" />
+              <div className="flex items-center justify-between gap-2.5 pt-0.5">
+                <span className="text-xs text-[#cbd5e1]">{t('accentColorLabel')}</span>
+                <div className="flex items-center gap-2">
+                  {ACCENT_COLOR_PRESETS.map((preset) => {
+                    const chosen = preset.id === accentId;
+                    return (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        onClick={() => setAccentId(preset.id)}
+                        aria-label={language === 'si' ? preset.labelSi : preset.label}
+                        title={language === 'si' ? preset.labelSi : preset.label}
+                        className={`h-7 w-7 sm:h-6 sm:w-6 rounded-full border-2 shadow-[inset_0_2px_2px_rgba(255,255,255,0.65),0_3px_10px_rgba(0,0,0,0.45)] transition-transform ${
+                          chosen
+                            ? 'scale-115 border-white ring-2 ring-white/55'
+                            : 'border-white/25 opacity-85 hover:opacity-100 hover:scale-105'
+                        }`}
+                        style={{ backgroundColor: preset.color }}
+                      />
+                    );
+                  })}
+                </div>
+              </div>
             </div>
           </div>
+
+          {/* Gel / Jelly Glass 3-Step Direct Link -> Lifetime Park Unlock Card */}
+          <HomeDirectLinkUnlockCard
+            progress={directLinkProgress}
+            requireUnlockForPark={directLinkConfig.requireUnlockForPark}
+            safeDirectLinkUrl={safeDirectLinkUrl}
+            verificationPhase={directLinkVerificationPhase}
+            countdownSec={directLinkCountdownSec}
+            countdownProgress={directLinkCountdownProgress}
+            noUrlNotice={directLinkNoUrlNotice}
+            awaitingFallbackReady={directLinkAwaitingFallbackReady}
+            highlightPulse={unlockHighlightPulse}
+            isAdminMode={isAdminMode}
+            onDirectLinkClick={onDirectLinkClick}
+            onTriggerReturnVerification={onTriggerDirectLinkVerification}
+            onCancelPendingStep={onCancelPendingDirectLink}
+            onEnterParkUnlocked={() => handleEnter('enter')}
+          />
+
+          {/* Gel / Jelly Glass Rotating 3-Movie Showcase Card */}
+          <HomeRotatingMovieCard
+            cinemaConfig={cinemaConfig}
+            coinsBalance={coinsBalance}
+            movieTicket={movieTicket}
+            onOpenMovieTheater={onOpenMovieTheater}
+            onEnterParkForTrain={() => handleEnter('enter')}
+          />
         </section>
 
         {/* Modern Bento Journey Preview (5 Clean Icon-Led Cards) */}
@@ -899,6 +1147,14 @@ export const ParkLandingPage: React.FC<ParkLandingPageProps> = ({
             </div>
           </div>
         </section>
+
+        {/* Dedicated Non-Overlapping Home Page Ad Container (above footer) */}
+        <HomeAdSlotCard
+          homeAdEnabled={directLinkConfig.homeAdEnabled}
+          homeAdBannerHtml={directLinkConfig.homeAdBannerHtml}
+          safeDirectLinkUrl={safeDirectLinkUrl}
+          onDirectLinkClick={onDirectLinkClick}
+        />
 
         {/* Quiet Safe-Area Footer */}
         <footer

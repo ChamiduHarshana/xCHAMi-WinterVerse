@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AdminPanelModal } from './components/AdminPanelModal';
 import { CinemaTheaterOverlay } from './components/CinemaTheaterOverlay';
 import { CountdownLockScreen } from './components/CountdownLockScreen';
+import { GlobalExperienceOverlays } from './components/GlobalExperienceOverlays';
+import { LocalVoiceNoteModal } from './components/LocalVoiceNoteModal';
 import { ParkErrorBoundary } from './components/ParkErrorBoundary';
 import { ParkHUD } from './components/ParkHUD';
 import { ParkLandingPage } from './components/ParkLandingPage';
@@ -11,15 +13,18 @@ import { TicketWalletModal } from './components/TicketWalletModal';
 import { TimeCapsuleModal } from './components/TimeCapsuleModal';
 import { VisitorLoginStep } from './components/VisitorLoginStep';
 import { VrGiftScannerModal } from './components/VrGiftScannerModal';
+import { useWinterversePreferences } from './context/WinterversePreferencesContext';
 import type { CarillonTriggerResult } from './park/buildHolidayDelights';
 import type { SleighDropHitResult } from './park/buildSleighDropChallenge';
 import { ParkVRCanvas } from './park/ParkVRCanvas';
 import {
   CHARACTER_PRESETS,
+  DEFAULT_DIRECT_LINK_CONFIG,
   HAT_SCARF_SWATCHES,
   PASSPORT_STAMPS,
   SANTA_WORD,
   SKY_MOOD_OPTIONS,
+  TELEPORT_SPOTS,
   TOTAL_CANDY_CANES,
   type ActivityToast,
   type AdminSceneJumpTarget,
@@ -29,6 +34,7 @@ import {
   type CinemaReactionKind,
   type CinemaTheaterConfig,
   type CreatorGreetingConfig,
+  type DirectLinkUnlockConfig,
   type ExperienceMode,
   type GhostWaypoint,
   type GraphicsQualityMode,
@@ -58,6 +64,7 @@ import {
   applyFetchedGlobalConfig,
   fetchGlobalConfigWithFallback,
 } from './park/globalConfigSync';
+import { useDirectLinkUnlock } from './park/useDirectLinkUnlock';
 import { useLocalSong } from './park/useLocalSong';
 import { useMicBreath } from './park/useMicBreath';
 import {
@@ -104,10 +111,12 @@ import {
   resetCountdownConfig,
   resetCreatorGreetingConfig,
   resetDailyMysteryState,
+  resetDirectLinkConfig,
   resetLuckyChestCooldown,
   resetMasterSantaHelper,
   resetPassportState,
   resetUnifiedAdminStoreToDefaults,
+  resetVisitorDemoProgressStore,
   resetVrGiftConfig,
   revokeMovieTicket,
   saveActiveVisitor,
@@ -115,6 +124,7 @@ import {
   saveCinemaConfig,
   saveCountdownConfig,
   saveCreatorGreetingConfig,
+  saveDirectLinkConfig,
   saveGhostTrail,
   saveTimeCapsule,
   saveVisitorRecord,
@@ -194,6 +204,33 @@ function loadStoredWishes(): ParkWish[] {
   }
 }
 
+function parseDeepLinkFromUrl(): {
+  view: 'park' | 'movie-hall' | 'home';
+  spotId?: string;
+} | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const params = new URLSearchParams(window.location.search);
+    let viewRaw = (params.get('view') || '').trim().toLowerCase();
+    let spotRaw = (params.get('spot') || '').trim();
+    if (!viewRaw && window.location.hash.includes('?')) {
+      const hParams = new URLSearchParams(window.location.hash.split('?')[1]);
+      viewRaw = (hParams.get('view') || '').trim().toLowerCase();
+      spotRaw = (hParams.get('spot') || '').trim();
+    }
+    if (viewRaw === 'park' || viewRaw === 'movie-hall' || viewRaw === 'home') {
+      const validSpot = TELEPORT_SPOTS.find((s) => s.id === spotRaw)?.id;
+      return {
+        view: viewRaw,
+        spotId: validSpot || undefined,
+      };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 function saveStoredWishes(wishes: ParkWish[]) {
   if (typeof window === 'undefined') return;
   try {
@@ -204,6 +241,13 @@ function saveStoredWishes(wishes: ParkWish[]) {
 }
 
 export default function App() {
+  const {
+    quietMode,
+    toggleQuietMode,
+    retroWireframe,
+    toggleRetroWireframe,
+    t,
+  } = useWinterversePreferences();
   const [initialAdminStore] = useState(() => loadUnifiedAdminStore());
   const [adminLastSavedAt, setAdminLastSavedAt] = useState<string | null>(
     initialAdminStore.lastSavedAt,
@@ -211,8 +255,13 @@ export default function App() {
   const [countdownConfig, setCountdownConfig] = useState<ParkCountdownConfig>(
     () => initialAdminStore.countdown,
   );
+  const [directLinkConfig, setDirectLinkConfig] = useState<DirectLinkUnlockConfig>(
+    () => initialAdminStore.directLink || DEFAULT_DIRECT_LINK_CONFIG,
+  );
   const [adminAccessCode, setAdminAccessCode] = useState<string>(() => loadAdminAccessCode());
   const [isPreviewingCountdown, setIsPreviewingCountdown] = useState(false);
+  const [isBootLoading, setIsBootLoading] = useState(true);
+  const [bootCycleKey, setBootCycleKey] = useState(0);
   const [viewStage, setViewStage] = useState<ViewStage>(() =>
     isCountdownLockActive(initialAdminStore.countdown, false) ? 'countdown' : 'login',
   );
@@ -566,6 +615,22 @@ export default function App() {
     }, durationMs);
   }, []);
 
+  const directLink = useDirectLinkUnlock({
+    directLinkAdUrl: directLinkConfig.directLinkAdUrl,
+    activeOnLanding: !isBootLoading && viewStage === 'landing',
+    onStepCredited: (_ads, unlocked, message) => {
+      showActivityToast(
+        unlocked ? '🎉 Lifetime Park Access Unlocked (3/3)!' : `✨ ${message}`,
+        unlocked ? 4600 : 3200,
+      );
+    },
+  });
+
+  const isParkAccessUnlocked =
+    !directLinkConfig.requireUnlockForPark ||
+    directLink.progress.lifetimeParkUnlocked ||
+    isAdminMode;
+
   const showRecoveryNotice = useCallback((message: string, durationMs = 5200) => {
     if (recoveryTimerRef.current !== null) {
       window.clearTimeout(recoveryTimerRef.current);
@@ -585,6 +650,24 @@ export default function App() {
   const [globalSyncStatusLabel, setGlobalSyncStatusLabel] = useState<string>(
     'Auto-syncing global config...',
   );
+  const [isOnline, setIsOnline] = useState<boolean>(() =>
+    typeof navigator !== 'undefined' ? navigator.onLine : true,
+  );
+  const [networkSyncIssue, setNetworkSyncIssue] = useState<'offline' | 'slow' | null>(null);
+  const [isRetryingSync, setIsRetryingSync] = useState(false);
+  const [syncBannerDismissed, setSyncBannerDismissed] = useState(false);
+
+  const [isVoiceNoteOpen, setIsVoiceNoteOpen] = useState(false);
+  const [voiceNoteUrl, setVoiceNoteUrl] = useState<string | null>(null);
+  const [voiceNoteDurationSec, setVoiceNoteDurationSec] = useState(0);
+  const voiceNoteUrlRef = useRef<string | null>(null);
+
+  const pendingDeepLinkRef = useRef<{
+    view: 'park' | 'movie-hall' | 'home';
+    spotId?: string;
+  } | null>(parseDeepLinkFromUrl());
+  const quietAudioPausedRef = useRef(false);
+
   const isAdminModeRef = useRef(false);
   const isVipPreLoginRef = useRef(false);
   const viewStageRef = useRef<ViewStage>(viewStage);
@@ -592,6 +675,7 @@ export default function App() {
 
   const applySharedStoreState = useCallback((s: UnifiedAdminStore) => {
     setCountdownConfig(s.countdown);
+    setDirectLinkConfig(s.directLink || DEFAULT_DIRECT_LINK_CONFIG);
     setCinemaConfig(s.cinema);
     setCreatorGreeting(s.creatorGreeting);
     setVrGiftConfig(s.vrGift);
@@ -618,29 +702,195 @@ export default function App() {
   const syncGlobalConfigFromRemote = useCallback(
     async (forceEvenIfAdmin = false) => {
       if (!forceEvenIfAdmin && isAdminModeRef.current) return;
-      const res = await fetchGlobalConfigWithFallback();
-      if (!res.ok) {
-        setGlobalSyncStatusLabel('Local defaults active');
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        setNetworkSyncIssue('offline');
+        setGlobalSyncStatusLabel('Offline — local cache active');
         return;
       }
-      if (!forceEvenIfAdmin && isAdminModeRef.current) return;
-      const applied = applyFetchedGlobalConfig(res.payload);
-      applySharedStoreState(applied);
-      const sourceText =
-        res.source === 'gist-api'
-          ? 'Synced via GitHub Gist API'
-          : res.source === 'gist-raw'
-            ? 'Synced via GitHub Gist CDN'
-            : 'Synced via ./winterverse-config.json';
-      setGlobalSyncStatusLabel(sourceText);
+      const slowTimer = window.setTimeout(() => {
+        setNetworkSyncIssue((prev) => prev || 'slow');
+      }, 3500);
+      try {
+        const res = await fetchGlobalConfigWithFallback();
+        window.clearTimeout(slowTimer);
+        if (!res.ok) {
+          setGlobalSyncStatusLabel('Local defaults active');
+          setNetworkSyncIssue('slow');
+          return;
+        }
+        if (!forceEvenIfAdmin && isAdminModeRef.current) return;
+        const applied = applyFetchedGlobalConfig(res.payload);
+        applySharedStoreState(applied);
+        const sourceText =
+          res.source === 'gist-api'
+            ? 'Synced via GitHub Gist API'
+            : res.source === 'gist-raw'
+              ? 'Synced via GitHub Gist CDN'
+              : 'Synced via ./winterverse-config.json';
+        setGlobalSyncStatusLabel(sourceText);
+        setNetworkSyncIssue(null);
+      } catch {
+        window.clearTimeout(slowTimer);
+        setNetworkSyncIssue(typeof navigator !== 'undefined' && !navigator.onLine ? 'offline' : 'slow');
+      }
     },
     [applySharedStoreState],
   );
 
-  // Fetch global config on initial app load for every visitor
+  // Fetch global config on initial app load & monitor online/offline connectivity
   useEffect(() => {
     void syncGlobalConfigFromRemote(false);
+    const handleOnline = () => {
+      setIsOnline(true);
+      setNetworkSyncIssue(null);
+      setSyncBannerDismissed(false);
+      void syncGlobalConfigFromRemote(false);
+    };
+    const handleOffline = () => {
+      setIsOnline(false);
+      setNetworkSyncIssue('offline');
+      setSyncBannerDismissed(false);
+    };
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
   }, [syncGlobalConfigFromRemote]);
+
+  // Preload Movie Hall showcase images cleanly in background during initial loading
+  useEffect(() => {
+    const movies = cinemaConfig.movies || [];
+    const preloaded: HTMLImageElement[] = [];
+    movies.forEach((slot) => {
+      const src = slot?.posterImage?.trim();
+      if (!src) return;
+      const img = new Image();
+      img.decoding = 'async';
+      img.referrerPolicy = 'no-referrer';
+      img.src = src;
+      preloaded.push(img);
+    });
+    return () => {
+      preloaded.length = 0;
+    };
+  }, [cinemaConfig.movies]);
+
+  const handleRetrySync = useCallback(async () => {
+    setIsRetryingSync(true);
+    setSyncBannerDismissed(false);
+    try {
+      await syncGlobalConfigFromRemote(false);
+    } finally {
+      setIsRetryingSync(false);
+    }
+  }, [syncGlobalConfigFromRemote]);
+
+  const handleSaveVoiceNote = useCallback((blobUrl: string, durationSec: number) => {
+    if (voiceNoteUrlRef.current && voiceNoteUrlRef.current !== blobUrl) {
+      URL.revokeObjectURL(voiceNoteUrlRef.current);
+    }
+    voiceNoteUrlRef.current = blobUrl;
+    setVoiceNoteUrl(blobUrl);
+    setVoiceNoteDurationSec(durationSec);
+  }, []);
+
+  const handleDeleteVoiceNote = useCallback(() => {
+    if (voiceNoteUrlRef.current) {
+      URL.revokeObjectURL(voiceNoteUrlRef.current);
+      voiceNoteUrlRef.current = null;
+    }
+    setVoiceNoteUrl(null);
+    setVoiceNoteDurationSec(0);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (voiceNoteUrlRef.current) {
+        URL.revokeObjectURL(voiceNoteUrlRef.current);
+        voiceNoteUrlRef.current = null;
+      }
+    };
+  }, []);
+
+  // Coordinate Quiet Mode with audio playback without mutating user's saved volume slider
+  useEffect(() => {
+    if (quietMode) {
+      quietAudioPausedRef.current = true;
+      song.pauseForExternalMedia();
+    } else if (quietAudioPausedRef.current) {
+      quietAudioPausedRef.current = false;
+      song.resumeAfterExternalMedia();
+    }
+  }, [quietMode, song]);
+
+  // Global keyboard shortcuts: 'Q' for Instant Quiet Mode + Konami sequence for Retro Wireframe
+  useEffect(() => {
+    const KONAMI = [
+      'arrowup',
+      'arrowup',
+      'arrowdown',
+      'arrowdown',
+      'arrowleft',
+      'arrowright',
+      'arrowleft',
+      'arrowright',
+      'b',
+      'a',
+    ];
+    let konamiIdx = 0;
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const activeEl = document.activeElement as HTMLElement | null;
+      const isTextInput =
+        target?.tagName === 'INPUT' ||
+        target?.tagName === 'TEXTAREA' ||
+        target?.tagName === 'SELECT' ||
+        target?.isContentEditable ||
+        activeEl?.tagName === 'INPUT' ||
+        activeEl?.tagName === 'TEXTAREA' ||
+        activeEl?.tagName === 'SELECT';
+      if (isTextInput) return;
+
+      const keyLower = (e.key || '').toLowerCase();
+      if (keyLower === 'q' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault();
+        toggleQuietMode();
+        return;
+      }
+
+      if (keyLower === KONAMI[konamiIdx]) {
+        konamiIdx += 1;
+        if (konamiIdx === KONAMI.length) {
+          konamiIdx = 0;
+          toggleRetroWireframe();
+          showActivityToast(
+            !retroWireframe
+              ? '👾 Secret Retro Wireframe Mode Unlocked!'
+              : '✨ Restored Standard 3D Park Shaders',
+            3200,
+          );
+        }
+      } else {
+        konamiIdx = keyLower === KONAMI[0] ? 1 : 0;
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [toggleQuietMode, toggleRetroWireframe, retroWireframe, showActivityToast]);
+
+  const handleTriggerRetroEasterEgg = useCallback(() => {
+    toggleRetroWireframe();
+    showActivityToast(
+      !retroWireframe
+        ? '👾 Secret Retro Wireframe Mode Unlocked!'
+        : '✨ Restored Standard 3D Park Shaders',
+      3200,
+    );
+  }, [toggleRetroWireframe, retroWireframe, showActivityToast]);
 
   const grantStamp = useCallback(
     (stampId: PassportStampId) => {
@@ -807,6 +1057,58 @@ export default function App() {
     showActivityToast('Countdown restored to December 23 (00:00) default.', 2600);
   }, [showActivityToast, syncAdminSavedTimestamp]);
 
+  const handleSaveDirectLinkConfig = useCallback(
+    (next: DirectLinkUnlockConfig) => {
+      const saved = saveDirectLinkConfig(next);
+      setDirectLinkConfig(saved);
+      syncAdminSavedTimestamp();
+      showActivityToast(
+        saved.directLinkAdUrl
+          ? 'Direct Link Ad URL & 3-Step Gate saved!'
+          : 'Direct Link Gate settings saved.',
+        2800,
+      );
+    },
+    [showActivityToast, syncAdminSavedTimestamp],
+  );
+
+  const handleResetDirectLinkConfig = useCallback(() => {
+    const reset = resetDirectLinkConfig();
+    setDirectLinkConfig(reset);
+    syncAdminSavedTimestamp();
+    showActivityToast('Direct Link settings restored to defaults.', 2600);
+  }, [showActivityToast, syncAdminSavedTimestamp]);
+
+  const handleResetAllVisitorDemoState = useCallback(() => {
+    resetVisitorDemoProgressStore();
+    directLink.resetProgress();
+    setCoinsBalance(0);
+    setCoinStreak(0);
+    setMovieTicket(null);
+    admittedCinemaSerialRef.current = null;
+    setHasActiveHallAdmission(false);
+    setCollectedGiftIds([]);
+    setSantaLetterSlots([false, false, false, false, false]);
+    setMysteryState(loadDailyMysteryState());
+    setPassportState(loadPassportState());
+    setVrGiftClaims(loadVrGiftClaims());
+    setClueProgress(loadVrClueChainProgress());
+    setMasterSantaHelper(false);
+    setTimeCapsuleEntry(null);
+    setCandyMastered(false);
+    setSleighPortalUnlocked(false);
+    setHasChristmasStar(false);
+    setTreeStarCrowned(false);
+    setLuckyChestReady(true);
+    setShowOnboardingTip(true);
+    setOnboardingStep(0);
+    syncAdminSavedTimestamp();
+    showActivityToast(
+      'Visitor demo state reset (0/3 unlock, coins & ticket cleared — GitHub Gist & tokens untouched).',
+      3800,
+    );
+  }, [directLink, showActivityToast, syncAdminSavedTimestamp]);
+
   const handleSaveAdminAccessCode = useCallback(
     (nextCode: string) => {
       const saved = saveAdminAccessCode(nextCode);
@@ -842,13 +1144,17 @@ export default function App() {
 
   const handleEnterFromLanding = useCallback(
     (mode: 'enter' | 'quick') => {
+      if (!isParkAccessUnlocked) {
+        showActivityToast(t('directLinkGateBlockedNotice'), 3800);
+        return;
+      }
       if (mode === 'quick') {
         handleQuickStart();
       } else {
         handleBeginEnterPark();
       }
     },
-    [handleQuickStart, handleBeginEnterPark],
+    [isParkAccessUnlocked, handleQuickStart, handleBeginEnterPark, showActivityToast, t],
   );
 
   const handleExportVisitors = useCallback(() => {
@@ -919,6 +1225,59 @@ export default function App() {
     setPointerLocked(false);
     setViewStage('landing');
   }, [micBreath, song]);
+
+  const handleRefreshExperience = useCallback(() => {
+    micBreath.disableMic();
+    if (typeof document !== 'undefined' && document.pointerLockElement && typeof document.exitPointerLock === 'function') {
+      try {
+        document.exitPointerLock();
+      } catch {
+        // Ignore pointer lock exit errors in restricted iframes
+      }
+    }
+    setIsExploring(false);
+    setIsCapturing(false);
+    setIsCharacterModalOpen(false);
+    setIsInviteModalOpen(false);
+    setIsWishModalOpen(false);
+    setIsGreetingCardOpen(false);
+    setIsGiantGiftRevealOpen(false);
+    setIsBoardingPassOpen(false);
+    setIsReturnChoiceOpen(false);
+    setIsWorkshopBlueprintOpen(false);
+    setIsPassportModalOpen(false);
+    setIsPostOfficeOpen(false);
+    setIsTimeCapsuleOpen(false);
+    setIsTicketWalletOpen(false);
+    setIsSettingsModalOpen(false);
+    setIsVrGiftModalOpen(false);
+    setIsVoiceNoteOpen(false);
+    setIsAdminPanelOpen(false);
+    setTicketGateDeniedOpen(false);
+    admittedCinemaSerialRef.current = null;
+    setHasActiveHallAdmission(false);
+    setCinemaStage('inactive');
+    setExitCinemaTheaterTrigger((c) => c + 1);
+    setSnowGlobeActive(false);
+    setPostcardUrl(null);
+    if (starCrownChoiceTimerRef.current !== null) {
+      window.clearTimeout(starCrownChoiceTimerRef.current);
+      starCrownChoiceTimerRef.current = null;
+    }
+    setHasChristmasStar(false);
+    setTreeStarCrowned(false);
+    setTrainPalaceStage('inactive');
+    setTrainWindowLookMode('ahead');
+    setResetTrainPalaceTrigger((c) => c + 1);
+    setPointerLocked(false);
+    setParkMounted(false);
+    setSceneReady(false);
+    song.reinitialize();
+    setViewStage((prev) => (prev === 'park' || prev === 'loading' ? 'landing' : prev));
+    setBootCycleKey((k) => k + 1);
+    setIsBootLoading(true);
+    void syncGlobalConfigFromRemote(false);
+  }, [micBreath, song, syncGlobalConfigFromRemote]);
 
   const handleGiftCollected = useCallback(
     (giftId: string, giftLabel: string) => {
@@ -2123,29 +2482,119 @@ export default function App() {
   const hasUnusedTicket = isMovieTicketUnused(movieTicket);
   const hasCinemaHallAccess = hasUnusedTicket || hasActiveHallAdmission;
 
-  const handleOpenMovieTheater = useCallback(() => {
-    setIsTicketWalletOpen(false);
-    setIsAdminPanelOpen(false);
-    setIsSettingsModalOpen(false);
-    setTicketGateDeniedOpen(false);
-    if (isMovieTicketUnused(movieTicket) && movieTicket?.movieId) {
-      const lockedIdx = cinemaConfig.movies?.findIndex((m) => m.id === movieTicket.movieId);
-      if (lockedIdx === 0 || lockedIdx === 1 || lockedIdx === 2) {
-        const synced = setActiveCinemaMovie(lockedIdx);
+  const handleCopySceneBookmark = useCallback(
+    (spotIdOverride?: string) => {
+      if (typeof window === 'undefined') return;
+      try {
+        const url = new URL(window.location.href);
+        if (spotIdOverride === 'movie-hall' || (viewStage === 'park' && cinemaStage !== 'inactive')) {
+          url.searchParams.set('view', 'movie-hall');
+          url.searchParams.delete('spot');
+        } else if (viewStage === 'park' || (spotIdOverride && spotIdOverride !== 'home')) {
+          url.searchParams.set('view', 'park');
+          if (spotIdOverride && spotIdOverride !== 'home') {
+            url.searchParams.set('spot', spotIdOverride);
+          } else {
+            url.searchParams.delete('spot');
+          }
+        } else {
+          url.searchParams.set('view', 'home');
+          url.searchParams.delete('spot');
+        }
+        const finalUrl = url.toString();
+        const copyFallback = () => {
+          const ta = document.createElement('textarea');
+          ta.value = finalUrl;
+          ta.setAttribute('readonly', '');
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand('copy');
+          document.body.removeChild(ta);
+        };
+        if (navigator.clipboard?.writeText) {
+          navigator.clipboard.writeText(finalUrl).catch(copyFallback);
+        } else {
+          copyFallback();
+        }
+        showActivityToast(t('bookmarkCopied'), 2600);
+      } catch {
+        // Ignore clipboard errors
+      }
+    },
+    [viewStage, cinemaStage, showActivityToast, t],
+  );
+
+  const handleOpenMovieTheater = useCallback(
+    (preferredMovieIndex?: 0 | 1 | 2) => {
+      setIsTicketWalletOpen(false);
+      setIsAdminPanelOpen(false);
+      setIsSettingsModalOpen(false);
+      setTicketGateDeniedOpen(false);
+      if (isMovieTicketUnused(movieTicket) && movieTicket?.movieId) {
+        const lockedIdx = cinemaConfig.movies?.findIndex((m) => m.id === movieTicket.movieId);
+        if (lockedIdx === 0 || lockedIdx === 1 || lockedIdx === 2) {
+          const synced = setActiveCinemaMovie(lockedIdx);
+          setCinemaConfig(synced);
+        }
+      } else if (
+        preferredMovieIndex === 0 ||
+        preferredMovieIndex === 1 ||
+        preferredMovieIndex === 2
+      ) {
+        const synced = setActiveCinemaMovie(preferredMovieIndex);
         setCinemaConfig(synced);
       }
+      admittedCinemaSerialRef.current = null;
+      setHasActiveHallAdmission(false);
+      cinemaReturnDestRef.current = viewStage === 'park' ? 'park' : 'home';
+      song.unlockPlay();
+      setParkMounted(true);
+      setHasVisitedPark(true);
+      setIsCharacterModalOpen(false);
+      setIsExploring(true);
+      setViewStage('park');
+      setEnterCinemaTheaterTrigger((c) => c + 1);
+    },
+    [viewStage, song, movieTicket, cinemaConfig.movies],
+  );
+
+  // Apply shareable deep-link target once unlocked to the landing page
+  useEffect(() => {
+    if (viewStage !== 'landing') return;
+    const pending = pendingDeepLinkRef.current;
+    if (!pending) return;
+    pendingDeepLinkRef.current = null;
+
+    if (pending.view === 'movie-hall') {
+      handleOpenMovieTheater();
+      return;
     }
-    admittedCinemaSerialRef.current = null;
-    setHasActiveHallAdmission(false);
-    cinemaReturnDestRef.current = viewStage === 'park' ? 'park' : 'home';
-    song.unlockPlay();
-    setParkMounted(true);
-    setHasVisitedPark(true);
-    setIsCharacterModalOpen(false);
-    setIsExploring(true);
-    setViewStage('park');
-    setEnterCinemaTheaterTrigger((c) => c + 1);
-  }, [viewStage, song, movieTicket, cinemaConfig.movies]);
+
+    if (pending.view === 'park') {
+      if (!isParkAccessUnlocked) {
+        showActivityToast(t('directLinkGateBlockedNotice'), 3800);
+        return;
+      }
+      song.unlockPlay();
+      setParkMounted(true);
+      setHasVisitedPark(true);
+      setIsCharacterModalOpen(false);
+      setIsExploring(true);
+      setViewStage('park');
+      if (pending.spotId) {
+        const spot = TELEPORT_SPOTS.find((s) => s.id === pending.spotId);
+        if (spot) {
+          window.setTimeout(() => {
+            teleportCounterRef.current += 1;
+            setTeleportRequest({ id: teleportCounterRef.current, spot });
+            showActivityToast(`Landed at bookmarked spot: ${spot.label}`, 3000);
+          }, 380);
+        }
+      }
+    }
+  }, [viewStage, isParkAccessUnlocked, handleOpenMovieTheater, song, showActivityToast, t]);
 
   const handleExitCinemaTheater = useCallback(() => {
     song.resumeAfterExternalMedia();
@@ -2354,6 +2803,7 @@ export default function App() {
       cinema: CinemaTheaterConfig;
       creatorGreeting: CreatorGreetingConfig;
       vrGift: VrGiftConfig;
+      directLink?: DirectLinkUnlockConfig;
       world?: Partial<AdminWorldOverrides>;
     }) => {
       const saved = patchUnifiedAdminStore((prev) => ({
@@ -2362,9 +2812,11 @@ export default function App() {
         cinema: bundle.cinema,
         creatorGreeting: bundle.creatorGreeting,
         vrGift: bundle.vrGift,
+        directLink: bundle.directLink ? bundle.directLink : prev.directLink,
         world: bundle.world ? { ...prev.world, ...bundle.world } : prev.world,
       }));
       setCountdownConfig(saved.countdown);
+      setDirectLinkConfig(saved.directLink);
       setCinemaConfig(saved.cinema);
       setCreatorGreeting(saved.creatorGreeting);
       setVrGiftConfig(saved.vrGift);
@@ -2388,6 +2840,7 @@ export default function App() {
       if (!res.ok) return { ok: false, error: res.error };
       const s = res.store;
       setCountdownConfig(s.countdown);
+      setDirectLinkConfig(s.directLink);
       setCinemaConfig(s.cinema);
       setCreatorGreeting(s.creatorGreeting);
       setVrGiftConfig(s.vrGift);
@@ -2414,6 +2867,7 @@ export default function App() {
     const s = resetUnifiedAdminStoreToDefaults();
     setAdminAccessCode(resetAdminAccessCode());
     setCountdownConfig(s.countdown);
+    setDirectLinkConfig(s.directLink);
     setCinemaConfig(s.cinema);
     setCreatorGreeting(s.creatorGreeting);
     setVrGiftConfig(s.vrGift);
@@ -2503,14 +2957,21 @@ export default function App() {
               persona={persona}
               isExploring={isExploring}
               isPaused={
+                isBootLoading ||
                 viewStage === 'countdown' ||
                 viewStage === 'login' ||
                 viewStage === 'landing'
               }
+              retroWireframe={retroWireframe}
+              quietMode={quietMode}
+              skyAdEnabled={directLinkConfig.skyAdEnabled}
+              skyAdDirectLinkUrl={directLinkConfig.skyAdDirectLinkUrl}
+              skyAdBannerHtml={directLinkConfig.skyAdBannerHtml}
+              pointerLocked={pointerLocked}
               skyAmbience={skyAmbience}
               ambiencePreset={ambiencePreset}
               qualityMode={qualityMode}
-              sfxEnabled={sfxEnabled}
+              sfxEnabled={sfxEnabled && !quietMode}
               sfxVolume={song.volumePct / 100}
               greeting={greeting}
               visitorName={visitorName}
@@ -2810,21 +3271,42 @@ export default function App() {
             isSettingsModalOpen={isSettingsModalOpen}
             onOpenSettings={() => setIsSettingsModalOpen(true)}
             onSwitchMode={handleSwitchMode}
+            onOpenVoiceNote={() => setIsVoiceNoteOpen(true)}
+            onCopySceneBookmark={handleCopySceneBookmark}
+            onRefreshApp={handleRefreshExperience}
           />
         )}
 
-        {viewStage === 'loading' && (
+        {isBootLoading && (
           <ParkLoadingScreen
+            key={`boot-${bootCycleKey}`}
+            mode="boot"
+            durationMs={10000}
+            sceneReady={true}
+            personaName={persona.displayName}
+            visitorName={visitorName}
+            greeting={greeting}
+            syncStatusLabel={globalSyncStatusLabel}
+            song={song}
+            onFinished={() => setIsBootLoading(false)}
+          />
+        )}
+
+        {!isBootLoading && viewStage === 'loading' && (
+          <ParkLoadingScreen
+            mode="park"
             sceneReady={sceneReady}
             personaName={persona.displayName}
             visitorName={visitorName}
             greeting={greeting}
             isReturnVisit={hasVisitedPark}
+            syncStatusLabel={globalSyncStatusLabel}
+            song={song}
             onFinished={handleLoadingFinished}
           />
         )}
 
-        {viewStage === 'landing' && (
+        {!isBootLoading && viewStage === 'landing' && (
           <ParkLandingPage
             persona={persona}
             greeting={greeting}
@@ -2848,11 +3330,28 @@ export default function App() {
             coinsBalance={coinsBalance}
             movieTicket={movieTicket}
             cinemaConfig={cinemaConfig}
+            directLinkConfig={directLinkConfig}
+            directLinkProgress={directLink.progress}
+            safeDirectLinkUrl={directLink.safeDirectLinkUrl}
+            directLinkVerificationPhase={directLink.verificationPhase}
+            directLinkCountdownSec={directLink.countdownSec}
+            directLinkCountdownProgress={directLink.countdownProgress}
+            directLinkNoUrlNotice={directLink.noUrlNotice}
+            directLinkAwaitingFallbackReady={directLink.awaitingFallbackReady}
+            isParkAccessUnlocked={isParkAccessUnlocked}
+            onDirectLinkClick={directLink.handleDirectLinkClick}
+            onTriggerDirectLinkVerification={directLink.triggerReturnVerification}
+            onCancelPendingDirectLink={directLink.cancelPendingStep}
+            onLockedParkAttempt={() => showActivityToast(t('directLinkGateBlockedNotice'), 3800)}
             onOpenMovieTheater={handleOpenMovieTheater}
+            onOpenVoiceNote={() => setIsVoiceNoteOpen(true)}
+            onCopyBookmark={() => handleCopySceneBookmark('home')}
+            onSecretEasterEggTrigger={handleTriggerRetroEasterEgg}
+            onRefreshApp={handleRefreshExperience}
           />
         )}
 
-        {viewStage === 'countdown' && (
+        {!isBootLoading && viewStage === 'countdown' && (
           <CountdownLockScreen
             config={countdownConfig}
             adminAccessCode={adminAccessCode}
@@ -2866,7 +3365,7 @@ export default function App() {
           />
         )}
 
-        {viewStage === 'login' && (
+        {!isBootLoading && viewStage === 'login' && (
           <VisitorLoginStep
             visitorName={visitorName}
             visitorPhone={visitorPhone}
@@ -2958,11 +3457,16 @@ export default function App() {
           onGrantFreeTicket={handleGrantFreeTicket}
           onRevokeTicket={handleRevokeTicket}
           onRegenerateTicketSerial={handleRegenerateTicketSerial}
-          onOpenTheaterPreview={handleOpenMovieTheater}
+          onOpenTheaterPreview={() => handleOpenMovieTheater()}
           countdownConfig={countdownConfig}
           onSaveCountdownConfig={handleSaveCountdownConfig}
           onResetCountdownConfig={handleResetCountdownConfig}
           onPreviewCountdownScreen={handlePreviewCountdownScreen}
+          directLinkConfig={directLinkConfig}
+          directLinkProgress={directLink.progress}
+          onSaveDirectLinkConfig={handleSaveDirectLinkConfig}
+          onResetDirectLinkConfig={handleResetDirectLinkConfig}
+          onResetAllVisitorDemoState={handleResetAllVisitorDemoState}
           adminAccessCode={adminAccessCode}
           onSaveAdminAccessCode={handleSaveAdminAccessCode}
           onResetAdminAccessCode={handleResetAdminAccessCode}
@@ -3007,7 +3511,7 @@ export default function App() {
           visitorName={visitorName}
           isAdminMode={isAdminMode}
           onRedeemTicket={handleRedeemMovieTicket}
-          onOpenTheater={handleOpenMovieTheater}
+          onOpenTheater={() => handleOpenMovieTheater()}
           onEnterParkToCollect={() => {
             setIsTicketWalletOpen(false);
             handleEnterFromLanding('enter');
@@ -3039,7 +3543,31 @@ export default function App() {
                 }
               : undefined
           }
+          onOpenVoiceNote={() => setIsVoiceNoteOpen(true)}
+          onRefreshApp={handleRefreshExperience}
           onClose={() => setIsSettingsModalOpen(false)}
+        />
+
+        <LocalVoiceNoteModal
+          isOpen={isVoiceNoteOpen}
+          voiceNoteUrl={voiceNoteUrl}
+          voiceNoteDurationSec={voiceNoteDurationSec}
+          onSaveVoiceNote={handleSaveVoiceNote}
+          onDeleteVoiceNote={handleDeleteVoiceNote}
+          onPauseBackgroundMusic={song.pauseForExternalMedia}
+          onResumeBackgroundMusic={song.resumeAfterExternalMedia}
+          onClose={() => setIsVoiceNoteOpen(false)}
+        />
+
+        <GlobalExperienceOverlays
+          diagnostics={viewStage === 'park' ? diagnostics : null}
+          viewStage={viewStage === 'loading' ? 'landing' : viewStage}
+          isCinemaFullscreen={cinemaStage === 'watching'}
+          isOnline={isOnline}
+          networkSyncIssue={syncBannerDismissed ? null : networkSyncIssue}
+          isRetryingSync={isRetryingSync}
+          onRetrySync={() => void handleRetrySync()}
+          onDismissSyncBanner={() => setSyncBannerDismissed(true)}
         />
 
         {viewStage === 'park' && (

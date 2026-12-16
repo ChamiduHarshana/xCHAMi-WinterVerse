@@ -1,6 +1,7 @@
 import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
 import { ParkErrorBoundary } from './components/ParkErrorBoundary';
+import { WinterversePreferencesProvider } from './context/WinterversePreferencesContext';
 import './index.css';
 
 interface BootGuardWindow extends Window {
@@ -31,7 +32,9 @@ function mountApplication() {
           window.location.reload();
         }}
       >
-        <App />
+        <WinterversePreferencesProvider>
+          <App />
+        </WinterversePreferencesProvider>
       </ParkErrorBoundary>,
     );
     win.__RF_APP_MOUNTED__ = true;

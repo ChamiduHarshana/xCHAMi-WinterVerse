@@ -18,6 +18,7 @@ export interface LocalSongState {
   pauseForExternalMedia: () => void;
   resumeAfterExternalMedia: () => void;
   duckForBurst: (durationMs?: number) => void;
+  reinitialize: () => void;
 }
 
 export function useLocalSong(): LocalSongState {
@@ -31,6 +32,7 @@ export function useLocalSong(): LocalSongState {
   const userStoppedRef = useRef<boolean>(false);
   const externalMediaHoldRef = useRef<boolean>(false);
   const resumeAfterExternalRef = useRef<boolean>(false);
+  const pausedByVisibilityRef = useRef<boolean>(false);
   const loadFailedRef = useRef<boolean>(false);
   const isDisposingRef = useRef<boolean>(false);
   const duckFactorRef = useRef<number>(1);
@@ -162,6 +164,27 @@ export function useLocalSong(): LocalSongState {
     const events: (keyof DocumentEventMap)[] = ['click', 'touchend', 'keydown'];
     events.forEach((ev) => document.addEventListener(ev, unlock, { passive: true }));
 
+    const onVisibilityChange = () => {
+      if (!song) return;
+      if (document.hidden) {
+        if (!song.paused) {
+          pausedByVisibilityRef.current = true;
+          try {
+            song.pause();
+          } catch {
+            // Ignore pause error on tab hide
+          }
+        }
+      } else if (pausedByVisibilityRef.current) {
+        pausedByVisibilityRef.current = false;
+        if (!externalMediaHoldRef.current && !userStoppedRef.current && !loadFailedRef.current) {
+          connectAudioGraph();
+          song.play().catch(() => {});
+        }
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+
     try {
       song.play().catch(() => {});
     } catch {
@@ -170,6 +193,7 @@ export function useLocalSong(): LocalSongState {
 
     return () => {
       isDisposingRef.current = true;
+      document.removeEventListener('visibilitychange', onVisibilityChange);
       events.forEach((ev) => document.removeEventListener(ev, unlock));
       if (song) {
         song.removeEventListener('play', onPlay);
@@ -297,8 +321,9 @@ export function useLocalSong(): LocalSongState {
   const pauseForExternalMedia = useCallback(() => {
     externalMediaHoldRef.current = true;
     const song = songRef.current;
-    if (song && !song.paused) {
+    if (song && (!song.paused || pausedByVisibilityRef.current)) {
       resumeAfterExternalRef.current = true;
+      pausedByVisibilityRef.current = false;
       try {
         song.pause();
       } catch {
@@ -334,6 +359,35 @@ export function useLocalSong(): LocalSongState {
     [applyVolume],
   );
 
+  const reinitialize = useCallback(() => {
+    if (duckTimerRef.current !== null) {
+      window.clearTimeout(duckTimerRef.current);
+      duckTimerRef.current = null;
+    }
+    duckFactorRef.current = 1;
+    pausedByVisibilityRef.current = false;
+    resumeAfterExternalRef.current = false;
+    const storedPct = loadStoredAudioVolumePct();
+    const vol = storedPct / 100;
+    volumeRef.current = vol;
+    setVolumePctState(storedPct);
+    applyVolume(vol);
+
+    const song = songRef.current;
+    if (!song) return;
+    try {
+      if (song.readyState >= 1) {
+        song.currentTime = 0;
+      }
+      if (!externalMediaHoldRef.current && !userStoppedRef.current && !loadFailedRef.current) {
+        connectAudioGraph();
+        song.play().catch(() => {});
+      }
+    } catch {
+      // Ignore audio seek/play reset failures
+    }
+  }, [applyVolume, connectAudioGraph]);
+
   return {
     isPlaying,
     volumePct,
@@ -345,5 +399,6 @@ export function useLocalSong(): LocalSongState {
     pauseForExternalMedia,
     resumeAfterExternalMedia,
     duckForBurst,
+    reinitialize,
   };
 }

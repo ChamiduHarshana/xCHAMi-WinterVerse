@@ -7,6 +7,7 @@ import { createResilientWebGLRenderer } from './webglHelpers';
 import { buildChristmasParkWorld } from './buildParkWorld';
 import { buildSantaSleigh } from './buildSantaSleigh';
 import { buildFireworksSystem } from './buildFireworks';
+import { SkyAdFrameOverlay } from '../components/SkyAdFrameOverlay';
 import type { CarillonTriggerResult } from './buildHolidayDelights';
 import type { SleighDropHitResult } from './buildSleighDropChallenge';
 import { generateQrMatrix } from './qrCode';
@@ -216,6 +217,12 @@ interface ParkVRCanvasProps {
   onCinemaSeatChange?: (info: { index: number; label: string }) => void;
   onCinemaSnackTapped?: () => void;
   onTicketGateDenied?: () => void;
+  retroWireframe?: boolean;
+  quietMode?: boolean;
+  skyAdEnabled?: boolean;
+  skyAdDirectLinkUrl?: string;
+  skyAdBannerHtml?: string;
+  pointerLocked?: boolean;
 }
 
 function isObjectVisibleInHierarchy(obj: THREE.Object3D): boolean {
@@ -231,6 +238,12 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
   persona,
   isExploring,
   isPaused = false,
+  retroWireframe = false,
+  quietMode = false,
+  skyAdEnabled = true,
+  skyAdDirectLinkUrl = '',
+  skyAdBannerHtml = '',
+  pointerLocked = false,
   skyAmbience,
   ambiencePreset,
   qualityMode = 'auto',
@@ -540,6 +553,13 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
   const coinShowerTriggerRef = useRef(coinShowerTrigger);
 
   const initialGhostTrailRef = useRef<GhostWaypoint[]>(initialGhostTrail);
+  const retroWireframeRef = useRef(retroWireframe);
+  retroWireframeRef.current = retroWireframe;
+  const quietModeRef = useRef(quietMode);
+  quietModeRef.current = quietMode;
+  const skyAdFrameRef = useRef<HTMLDivElement | null>(null);
+  const skyAdEnabledRef = useRef(skyAdEnabled);
+  skyAdEnabledRef.current = skyAdEnabled;
 
   const callbacksRef = useRef({
     onSceneReady,
@@ -691,6 +711,7 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
     setSfxEnabled: (enabled: boolean) => void;
     setSfxVolume: (vol01: number) => void;
     setPaused: (paused: boolean) => void;
+    setRetroWireframe: (active: boolean) => void;
     updateLanternColor: (hex: number) => void;
     updateScarfColor: (hex: number) => void;
     setSnowIntensity: (mult: number) => void;
@@ -988,8 +1009,12 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
   }, [qualityMode]);
 
   useEffect(() => {
-    controlActionRef.current?.setSfxEnabled(sfxEnabled);
-  }, [sfxEnabled]);
+    controlActionRef.current?.setSfxEnabled(sfxEnabled && !quietMode);
+  }, [sfxEnabled, quietMode]);
+
+  useEffect(() => {
+    controlActionRef.current?.setRetroWireframe(retroWireframe);
+  }, [retroWireframe]);
 
   useEffect(() => {
     controlActionRef.current?.setSfxVolume(sfxVolume);
@@ -2336,6 +2361,10 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
     const _teleEyePos = new THREE.Vector3();
     const _globeCamPos = new THREE.Vector3();
     const _globeCenter = new THREE.Vector3(0, 3.2, -11);
+    const _skyAdWorldPos = new THREE.Vector3();
+    const _skyAdProjected = new THREE.Vector3();
+    let skyAdSmoothX: number | null = null;
+    let skyAdSmoothY: number | null = null;
     const _fwdYawPitch = { yaw: 0, pitch: 0 };
     const _audioZonesBuf: ParkAudioZoneLevels = {
       fireProximity: 0,
@@ -2471,6 +2500,24 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
           z: _santaPos.z,
           phase: activeSanta.getPhase(),
         },
+      });
+    };
+
+    const originalWireframes = new WeakMap<THREE.Material, boolean>();
+    const applyRetroWireframeMode = (enabled: boolean) => {
+      scene.traverse((obj) => {
+        if (!(obj instanceof THREE.Mesh)) return;
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        for (const mat of mats) {
+          if (!mat || !('wireframe' in mat)) continue;
+          if (mat.side === THREE.BackSide) continue;
+          const wireMat = mat as THREE.Material & { wireframe: boolean };
+          if (!originalWireframes.has(mat)) {
+            originalWireframes.set(mat, Boolean(wireMat.wireframe));
+          }
+          wireMat.wireframe = enabled ? true : Boolean(originalWireframes.get(mat));
+          wireMat.needsUpdate = true;
+        }
       });
     };
 
@@ -3391,6 +3438,9 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
       setSfxVolume: (vol01: number) => {
         sfx.setVolume(vol01);
       },
+      setRetroWireframe: (active: boolean) => {
+        applyRetroWireframeMode(active);
+      },
       setPaused: (paused: boolean) => {
         if (paused) {
           cancelAnimationFrame(frameId);
@@ -4064,6 +4114,8 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
     };
     window.addEventListener('pagehide', onPageHide);
 
+    let isDocumentHidden = typeof document !== 'undefined' ? document.hidden : false;
+
     const afterDraw = (cb: () => void) => {
       if (disposed || isContextCurrentlyLost) return;
       try {
@@ -4093,7 +4145,7 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
     };
 
     const tick = () => {
-      if (disposed || pausedRef.current || isContextCurrentlyLost) return;
+      if (disposed || pausedRef.current || isContextCurrentlyLost || isDocumentHidden) return;
       try {
         const rawDelta = clock.getDelta();
         const delta = Math.min(rawDelta, 0.08);
@@ -4953,7 +5005,7 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
           }
         }
 
-        if (!exploringRef.current && !reducedMotion && rideStageNow === 'idle') {
+        if (!exploringRef.current && !reducedMotion && !quietModeRef.current && rideStageNow === 'idle') {
           yaw = Math.sin(elapsed * 0.14) * 0.25;
         }
 
@@ -5134,6 +5186,71 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
         }
 
         renderer.render(scene, camera);
+
+        const skyAdEl = skyAdFrameRef.current;
+        if (
+          skyAdEl &&
+          skyAdEnabledRef.current &&
+          !quietModeRef.current &&
+          !pausedRef.current &&
+          exploringRef.current &&
+          activeWorld.cinemaTheater.getStage() === 'inactive'
+        ) {
+          const viewW = Math.max(1, container.clientWidth || window.innerWidth);
+          const viewH = Math.max(1, container.clientHeight || window.innerHeight);
+          const isSmall = viewW < 640;
+          const isShortViewport = viewH < 500;
+          const frameW = skyAdEl.offsetWidth || (isSmall ? 198 : 244);
+          const frameH = skyAdEl.offsetHeight || (isSmall ? 124 : 138);
+
+          _skyAdWorldPos.set(9.5, 18.6 + Math.sin(elapsed * 0.55) * 0.35, -18.0);
+          _skyAdProjected.copy(_skyAdWorldPos).project(camera);
+
+          if (_skyAdProjected.z > 1) {
+            _skyAdProjected.x = -_skyAdProjected.x;
+            _skyAdProjected.y = 0.78;
+          }
+
+          const rawX = (_skyAdProjected.x * 0.5 + 0.5) * viewW;
+          const rawY = (-_skyAdProjected.y * 0.5 + 0.5) * viewH;
+
+          const padX = isSmall ? 10 : 18;
+          const minCenterX = padX + frameW * 0.5;
+          const maxCenterX = Math.max(minCenterX, viewW - padX - frameW * 0.5);
+          let clampedX = THREE.MathUtils.clamp(rawX, minCenterX, maxCenterX);
+
+          if (isShortViewport) {
+            const halfW = frameW * 0.5;
+            const centerSafeMargin = 32;
+            const screenMidX = viewW * 0.5;
+            if (Math.abs(clampedX - screenMidX) < halfW + centerSafeMargin) {
+              clampedX = clampedX >= screenMidX ? maxCenterX : minCenterX;
+            }
+          }
+
+          const topSafe = isShortViewport ? 56 : isSmall ? 94 : 104;
+          const bottomSafe = isShortViewport ? 110 : isSmall ? 190 : 165;
+          const minCenterY = topSafe + frameH * 0.5;
+          const skyCapY = isShortViewport
+            ? viewH - bottomSafe - frameH * 0.5
+            : Math.min(viewH * 0.43 - frameH * 0.5, viewH - bottomSafe - frameH * 0.5);
+          const maxCenterY = Math.max(minCenterY, skyCapY);
+          const clampedY = THREE.MathUtils.clamp(rawY, minCenterY, maxCenterY);
+
+          const lerpAmt = Math.min(1, 1 - Math.exp(-12 * delta));
+          if (skyAdSmoothX === null || skyAdSmoothY === null) {
+            skyAdSmoothX = clampedX;
+            skyAdSmoothY = clampedY;
+          } else {
+            skyAdSmoothX += (clampedX - skyAdSmoothX) * lerpAmt;
+            skyAdSmoothY += (clampedY - skyAdSmoothY) * lerpAmt;
+          }
+
+          const tx = Math.round((skyAdSmoothX - frameW * 0.5) * 10) / 10;
+          const ty = Math.round((skyAdSmoothY - frameH * 0.5) * 10) / 10;
+          skyAdEl.style.transform = `translate3d(${tx}px, ${ty}px, 0)`;
+        }
+
         renderFailureCount = 0;
       } catch (renderErr) {
         if (renderer.getContext()?.isContextLost?.()) {
@@ -5271,10 +5388,31 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
       // Allow loop or fallback handler to take over gracefully
     }
     isWebglReadyRef.current = true;
+    sfx.setEnabled(Boolean(sfxEnabledRef.current && !quietModeRef.current));
+    if (retroWireframeRef.current) {
+      applyRetroWireframeMode(true);
+    }
     emitRadarNow();
     callbacksRef.current.onSceneReady?.();
 
-    if (!pausedRef.current && !isContextCurrentlyLost) {
+    const onVisibilityChange = () => {
+      isDocumentHidden = document.hidden;
+      if (isDocumentHidden) {
+        cancelAnimationFrame(frameId);
+        clearTimeout(frameId);
+      } else if (!disposed && !pausedRef.current && !isContextCurrentlyLost) {
+        clock.getDelta();
+        if (isSoftwareGl) {
+          afterDraw(tick);
+        } else {
+          cancelAnimationFrame(frameId);
+          frameId = requestAnimationFrame(tick);
+        }
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+
+    if (!pausedRef.current && !isContextCurrentlyLost && !isDocumentHidden) {
       if (isSoftwareGl) {
         afterDraw(tick);
       } else {
@@ -5307,6 +5445,7 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
       window.removeEventListener('orientationchange', onResize);
       window.visualViewport?.removeEventListener('resize', onResize);
       window.removeEventListener('pagehide', onPageHide);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
       canvasEl.removeEventListener('webglcontextlost', onContextLost);
       canvasEl.removeEventListener('webglcontextrestored', onContextRestored);
       canvasEl.removeEventListener('touchstart', onCanvasTouchStart);
@@ -5345,6 +5484,22 @@ export const ParkVRCanvas: React.FC<ParkVRCanvasProps> = ({
   return (
     <div className="relative w-full h-full bg-[#060b16] touch-none select-none overflow-hidden">
       <div ref={mountRef} className="absolute inset-0 w-full h-full z-0 touch-none" />
+
+      <SkyAdFrameOverlay
+        frameRef={skyAdFrameRef}
+        visible={
+          Boolean(skyAdEnabled) &&
+          !isPaused &&
+          isExploring &&
+          !quietMode &&
+          cinemaStageProp === 'inactive' &&
+          !contextLost &&
+          !webglFailed
+        }
+        safeDirectLinkUrl={skyAdDirectLinkUrl}
+        bannerHtml={skyAdBannerHtml}
+        pointerLocked={pointerLocked}
+      />
 
       {(contextLost || webglFailed) && (
         <div

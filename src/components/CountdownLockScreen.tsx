@@ -15,6 +15,7 @@ import {
   type ParkCountdownConfig,
   type ParkGreeting,
 } from '../park/types';
+import { useWinterversePreferences } from '../context/WinterversePreferencesContext';
 import type { LocalSongState } from '../park/useLocalSong';
 import { getCountdownParts } from '../park/visitorStorage';
 import { LandingSnowCanvas } from './ParkPreviewArtwork';
@@ -46,6 +47,7 @@ export const CountdownLockScreen: React.FC<CountdownLockScreenProps> = ({
   onCountdownReached,
   onExitPreview,
 }) => {
+  const { language, toggleLanguage, t } = useWinterversePreferences();
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [accessCodeInput, setAccessCodeInput] = useState('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -152,6 +154,15 @@ export const CountdownLockScreen: React.FC<CountdownLockScreenProps> = ({
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={toggleLanguage}
+              aria-label={t('languageLabel')}
+              className="rf-control-btn inline-flex min-h-[40px] items-center rounded-full px-3 py-1.5 font-mono-num text-[11px] font-semibold text-[#e0f2fe] whitespace-nowrap"
+            >
+              {language === 'en' ? 'සිං' : 'EN'}
+            </button>
+
             {showPreviewReturn && onExitPreview && (
               <button
                 type="button"
@@ -172,12 +183,12 @@ export const CountdownLockScreen: React.FC<CountdownLockScreenProps> = ({
               {song.isPlaying ? (
                 <>
                   <Volume2 className="h-3.5 w-3.5 text-[#67e8f9]" aria-hidden="true" />
-                  <span>Music On</span>
+                  <span>{t('musicOn')}</span>
                 </>
               ) : (
                 <>
                   <VolumeX className="h-3.5 w-3.5 text-[#94a3b8]" aria-hidden="true" />
-                  <span>Play Music</span>
+                  <span>{t('playMusic')}</span>
                 </>
               )}
             </button>
@@ -308,7 +319,7 @@ export const CountdownLockScreen: React.FC<CountdownLockScreenProps> = ({
                     <span>North Pole Pass</span>
                   </div>
                   <h2 className="font-display mt-1 text-2xl font-bold tracking-tight text-[#f8fafc]">
-                    Pre Login for VIP Members
+                    {t('vipPreLoginTitle')}
                   </h2>
                 </div>
                 <span className="font-mono-num text-[10.5px] uppercase tracking-wider text-[#94a3b8] shrink-0">
@@ -377,7 +388,7 @@ export const CountdownLockScreen: React.FC<CountdownLockScreenProps> = ({
                 className="rf-cta-luminous flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#ffd166] via-[#f59e0b] to-[#fbbf24] px-5 py-2.5 text-sm font-bold text-[#030610]"
               >
                 <Sparkles className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>Unlock Pre-Login Access</span>
+                <span>{t('vipUnlockBtn')}</span>
                 <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
               </button>
             </div>

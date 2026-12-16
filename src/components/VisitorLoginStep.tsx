@@ -15,6 +15,7 @@ import {
   HAT_SCARF_SWATCHES,
   type ParkGreeting,
 } from '../park/types';
+import { useWinterversePreferences } from '../context/WinterversePreferencesContext';
 import type { LocalSongState } from '../park/useLocalSong';
 import { isValidPhoneInput } from '../park/visitorStorage';
 import { LandingSnowCanvas } from './ParkPreviewArtwork';
@@ -54,6 +55,7 @@ export const VisitorLoginStep: React.FC<VisitorLoginStepProps> = ({
   onAdminLogin,
   adminAccessCode = DEFAULT_ADMIN_ACCESS_CODE,
 }) => {
+  const { language, toggleLanguage, t } = useWinterversePreferences();
   const [nameInput, setNameInput] = useState(visitorName);
   const [phoneInput, setPhoneInput] = useState(visitorPhone);
   const [selectedScarfId, setSelectedScarfId] = useState(() => {
@@ -161,25 +163,36 @@ export const VisitorLoginStep: React.FC<VisitorLoginStepProps> = ({
             </span>
           </div>
 
-          <button
-            type="button"
-            data-audio-toggle="true"
-            onClick={song.togglePlay}
-            aria-pressed={song.isPlaying}
-            className="rf-control-btn inline-flex min-h-[40px] items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-medium text-[#e0f2fe] whitespace-nowrap shrink-0"
-          >
-            {song.isPlaying ? (
-              <>
-                <Volume2 className="h-3.5 w-3.5 text-[#67e8f9]" aria-hidden="true" />
-                <span>Music On</span>
-              </>
-            ) : (
-              <>
-                <VolumeX className="h-3.5 w-3.5 text-[#94a3b8]" aria-hidden="true" />
-                <span>Play Music</span>
-              </>
-            )}
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={toggleLanguage}
+              aria-label={t('languageLabel')}
+              className="rf-control-btn inline-flex min-h-[40px] items-center rounded-full px-3 py-1.5 font-mono-num text-[11px] font-semibold text-[#e0f2fe] whitespace-nowrap"
+            >
+              {language === 'en' ? 'සිං' : 'EN'}
+            </button>
+
+            <button
+              type="button"
+              data-audio-toggle="true"
+              onClick={song.togglePlay}
+              aria-pressed={song.isPlaying}
+              className="rf-control-btn inline-flex min-h-[40px] items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-medium text-[#e0f2fe] whitespace-nowrap shrink-0"
+            >
+              {song.isPlaying ? (
+                <>
+                  <Volume2 className="h-3.5 w-3.5 text-[#67e8f9]" aria-hidden="true" />
+                  <span>{t('musicOn')}</span>
+                </>
+              ) : (
+                <>
+                  <VolumeX className="h-3.5 w-3.5 text-[#94a3b8]" aria-hidden="true" />
+                  <span>{t('playMusic')}</span>
+                </>
+              )}
+            </button>
+          </div>
         </header>
 
         {/* Centered Compact "North Pole Entry Pass" Gel Glass Card */}
@@ -225,7 +238,7 @@ export const VisitorLoginStep: React.FC<VisitorLoginStepProps> = ({
               </div>
 
               <h1 className="font-display mt-2 text-3xl sm:text-[2.35rem] font-bold leading-[1.06] tracking-tight text-[#f8fafc] text-balance">
-                North Pole Entry Pass
+                {t('entryPassTitle')}
               </h1>
               <p className="mt-1.5 text-xs sm:text-sm leading-relaxed text-[#cbd5e1]">
                 Check in to personalize your winter scarf accent, Giant Gift reveal, and 2027 sleigh ticket.
@@ -397,7 +410,7 @@ export const VisitorLoginStep: React.FC<VisitorLoginStepProps> = ({
                   className="rf-cta-luminous flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#ffd166] via-[#f59e0b] to-[#fbbf24] px-5 py-2.5 text-sm sm:text-base font-bold text-[#030610]"
                 >
                   <Sparkles className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>Continue to Park</span>
+                  <span>{t('continueToPark')}</span>
                   <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
                 </button>
 
@@ -406,7 +419,7 @@ export const VisitorLoginStep: React.FC<VisitorLoginStepProps> = ({
                   onClick={handleGuest}
                   className="rf-control-btn flex min-h-[44px] w-full items-center justify-center rounded-full px-4 py-2 text-xs sm:text-sm font-medium text-[#cbd5e1]"
                 >
-                  Continue as Guest
+                  {t('continueAsGuest')}
                 </button>
               </div>
             </div>

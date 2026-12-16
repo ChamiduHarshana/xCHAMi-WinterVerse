@@ -93,5 +93,14 @@
     "festiveLightingBoost": false,
     "luckyChestEnabled": true,
     "coinDropMultiplier": 1
+  },
+  "directLink": {
+    "directLinkAdUrl": "",
+    "requireUnlockForPark": true,
+    "homeAdEnabled": true,
+    "homeAdBannerHtml": "",
+    "skyAdEnabled": true,
+    "skyAdDirectLinkUrl": "",
+    "skyAdBannerHtml": ""
   }
 }
