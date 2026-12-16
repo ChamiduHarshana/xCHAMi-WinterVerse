@@ -55,13 +55,13 @@ export const QrInviteCard: React.FC<QrInviteCardProps> = ({
 
   return (
     <div
-      className={`rounded-xl border border-white/10 bg-[#030610]/65 ${
+      className={`rf-gel-well rounded-[20px] ${
         compact ? 'p-3' : 'p-4'
       }`}
     >
       <div className="flex flex-col sm:flex-row items-center gap-3.5">
         <div
-          className={`shrink-0 rounded-xl bg-white p-2 shadow-[0_10px_28px_rgba(0,0,0,0.45)] ${
+          className={`shrink-0 rounded-2xl bg-white p-2 ring-2 ring-white/25 shadow-[0_10px_28px_rgba(0,0,0,0.45)] ${
             compact ? 'h-[108px] w-[108px]' : 'h-[132px] w-[132px]'
           }`}
           aria-label="Scannable QR code for this Christmas Park invitation"

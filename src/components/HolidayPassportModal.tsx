@@ -30,10 +30,10 @@ export const HolidayPassportModal: React.FC<HolidayPassportModalProps> = ({
       aria-modal="true"
       aria-label="Digital Holiday Passport"
     >
-      <div className="rf-glass-panel rf-modal-enter my-auto w-full max-w-lg rounded-[26px] border border-[#fbbf24]/35 p-5 sm:p-6 text-[#f8fafc] shadow-2xl">
-        <div className="mb-3 flex items-start justify-between gap-3 border-b border-white/10 pb-3">
+      <div className="rf-glass-panel rf-modal-enter my-auto w-full max-w-lg rounded-[28px] border-[#fbbf24]/38 p-5 sm:p-6 text-[#f8fafc]">
+        <div className="mb-3 flex items-start justify-between gap-3 pb-3">
           <div className="flex items-center gap-2.5">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#fbbf24]/45 bg-[#fbbf24]/16">
+            <span className="rf-gel-orb flex h-9 w-9 items-center justify-center rounded-2xl border border-[#fbbf24]/45">
               <Award className="h-4.5 w-4.5 text-[#fbbf24]" aria-hidden="true" />
             </span>
             <div>
@@ -56,12 +56,14 @@ export const HolidayPassportModal: React.FC<HolidayPassportModalProps> = ({
           </button>
         </div>
 
+        <div className="rf-gel-divider mb-3.5" />
+
         {/* Master Santa Helper Badge Banner */}
         <div
-          className={`mb-3.5 flex items-center justify-between gap-2.5 rounded-2xl border px-3.5 py-2.5 text-xs ${
+          className={`rf-gel-well mb-3.5 flex items-center justify-between gap-2.5 rounded-2xl px-3.5 py-2.5 text-xs ${
             masterSantaHelper
-              ? 'border-[#fbbf24]/55 bg-gradient-to-r from-[#fbbf24]/18 via-[#f59e0b]/12 to-[#34d399]/14 text-[#fde68a]'
-              : 'border-white/12 bg-white/[0.03] text-[#94a3b8]'
+              ? 'border-[#fbbf24]/55 bg-gradient-to-r from-[#fbbf24]/16 via-transparent to-[#34d399]/14 text-[#fde68a]'
+              : 'text-[#94a3b8]'
           }`}
         >
           <div className="flex items-center gap-2 min-w-0">
@@ -101,9 +103,9 @@ export const HolidayPassportModal: React.FC<HolidayPassportModalProps> = ({
               {earnedCount} / {PASSPORT_STAMPS.length} ({pct}%)
             </span>
           </div>
-          <div className="h-2 w-full overflow-hidden rounded-full bg-white/10">
+          <div className="rf-gel-well h-2.5 w-full overflow-hidden rounded-full p-0.5">
             <div
-              className="h-full rounded-full bg-gradient-to-r from-[#7dd3fc] via-[#fbbf24] to-[#34d399] transition-[width] duration-300"
+              className="h-full rounded-full bg-gradient-to-r from-[#7dd3fc] via-[#fbbf24] to-[#34d399] shadow-[inset_0_1px_1px_rgba(255,255,255,0.65)] transition-[width] duration-300"
               style={{ width: `${pct}%` }}
             />
           </div>
@@ -117,10 +119,10 @@ export const HolidayPassportModal: React.FC<HolidayPassportModalProps> = ({
             return (
               <div
                 key={stamp.id}
-                className={`flex items-start gap-2.5 rounded-2xl border p-3 transition-colors ${
+                className={`rf-gel-well flex items-start gap-2.5 rounded-2xl p-3 transition-colors ${
                   earned
-                    ? 'border-[#34d399]/40 bg-[#34d399]/10'
-                    : 'border-white/10 bg-white/[0.03] opacity-75'
+                    ? 'border-[#34d399]/45 bg-[#34d399]/12'
+                    : 'opacity-75'
                 }`}
               >
                 <span

@@ -203,7 +203,7 @@ export const LuxuryMovieTicketCard: React.FC<LuxuryMovieTicketCardProps> = ({
 
   return (
     <div
-      className="relative overflow-hidden rounded-[20px] border border-[#fbbf24]/38 bg-gradient-to-br from-[#060c1a]/96 via-[#030610]/98 to-[#0e0814]/96 text-[#f8fafc] shadow-[0_18px_50px_rgba(0,0,0,0.68),0_0_28px_rgba(251,191,36,0.12)]"
+      className="rf-glass-panel relative overflow-hidden rounded-[26px] border border-[#fbbf24]/40 bg-gradient-to-br from-[#060c1a]/92 via-[#030610]/96 to-[#0e0814]/92 text-[#f8fafc] shadow-[0_18px_50px_rgba(0,0,0,0.68),0_0_28px_rgba(251,191,36,0.12)]"
       role="region"
       aria-label="Official Christmas Movie Theater Ticket"
     >
@@ -260,7 +260,7 @@ export const LuxuryMovieTicketCard: React.FC<LuxuryMovieTicketCardProps> = ({
               type="button"
               onClick={() => void handleCopySerial()}
               title="Copy Ticket Pass Serial"
-              className="inline-flex items-center gap-1 rounded-full border border-white/12 bg-[#030610]/70 px-2.5 py-0.5 font-mono-num text-[10.5px] font-bold tracking-wider text-[#fde68a] transition hover:border-[#fbbf24]/45 hover:bg-[#fbbf24]/10"
+              className="rf-gel-chip inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-mono-num text-[10.5px] font-bold tracking-wider text-[#fde68a] hover:border-[#fbbf24]/50"
             >
               <span>#{serialCode}</span>
               {serialCopied ? (
@@ -311,7 +311,7 @@ export const LuxuryMovieTicketCard: React.FC<LuxuryMovieTicketCardProps> = ({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 rounded-xl border border-white/10 bg-[#030610]/65 p-3 text-xs">
+          <div className="rf-gel-well grid grid-cols-1 sm:grid-cols-2 gap-2.5 rounded-2xl p-3 text-xs">
             <div className="min-w-0">
               <p className="text-[10px] uppercase tracking-wider text-[#94a3b8]">Ticket Holder</p>
               <p className="mt-0.5 font-semibold text-[#fde68a] truncate">{holderName}</p>
@@ -360,7 +360,7 @@ export const LuxuryMovieTicketCard: React.FC<LuxuryMovieTicketCardProps> = ({
             <button
               type="button"
               onClick={() => void handleCopyInviteLink()}
-              className={`inline-flex min-h-[32px] shrink-0 items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-semibold transition ${
+              className={`rf-gel-chip inline-flex min-h-[32px] shrink-0 items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-semibold ${
                 inviteCopied
                   ? 'border-[#34d399]/60 bg-[#34d399]/20 text-[#a7f3d0]'
                   : 'border-[#7dd3fc]/40 bg-[#7dd3fc]/10 text-[#bae6fd] hover:border-[#fbbf24]/55 hover:bg-[#fbbf24]/15 hover:text-[#fde68a]'
@@ -412,7 +412,7 @@ export const LuxuryMovieTicketCard: React.FC<LuxuryMovieTicketCardProps> = ({
           }`}
         >
           <div className="flex sm:flex-col items-center gap-2 text-center">
-            <div className="flex h-11 w-11 items-center justify-center rounded-full border border-[#fbbf24]/55 bg-gradient-to-br from-[#fbbf24]/25 to-[#f59e0b]/10 shadow-[0_0_20px_rgba(251,191,36,0.22)]">
+            <div className="rf-gel-orb flex h-12 w-12 items-center justify-center rounded-full border-[#fbbf24]/55 shadow-[0_0_22px_rgba(251,191,36,0.24)]">
               <Star className="h-5 w-5 text-[#fde047] fill-[#fbbf24]/55" aria-hidden="true" />
             </div>
             <div className="text-left sm:text-center">

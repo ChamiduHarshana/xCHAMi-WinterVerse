@@ -388,7 +388,7 @@ export async function fetchGlobalConfigWithFallback(
 
 /**
  * Applies a validated global config payload to localStorage while keeping each visitor's
- * personal coin wallet, single-use movie ticket, audio volume, and Forest Quest hero badge intact.
+ * personal coin wallet, single-use movie ticket, and audio volume intact.
  */
 export function applyFetchedGlobalConfig(
   payload: WinterverseGlobalConfigPayload,

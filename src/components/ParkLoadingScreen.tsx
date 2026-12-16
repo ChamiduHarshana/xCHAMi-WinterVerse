@@ -104,9 +104,9 @@ export const ParkLoadingScreen: React.FC<ParkLoadingScreenProps> = ({
         className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_38%,rgba(255,209,102,0.10),transparent_48%),radial-gradient(circle_at_24%_70%,rgba(103,232,249,0.09),transparent_44%),radial-gradient(circle_at_78%_76%,rgba(52,211,153,0.07),transparent_44%)]"
       />
 
-      {/* Obsidian Spatial Progress Frame */}
-      <div className="rf-glass-panel rf-modal-enter relative w-full max-w-md rounded-[24px] p-6 sm:p-8 text-center text-[#f8fafc]">
-        {/* Architectural Star Orbital Reticle */}
+      {/* Gel Glass Spatial Progress Frame */}
+      <div className="rf-glass-panel rf-modal-enter relative w-full max-w-md rounded-[28px] p-6 sm:p-8 text-center text-[#f8fafc]">
+        {/* Architectural Star Orbital Gel Reticle */}
         <div className="relative mx-auto mb-6 flex h-24 w-24 items-center justify-center">
           <div
             aria-hidden="true"
@@ -114,10 +114,10 @@ export const ParkLoadingScreen: React.FC<ParkLoadingScreenProps> = ({
           />
           <div
             aria-hidden="true"
-            className="absolute inset-2.5 rounded-full border border-white/14 bg-white/[0.025]"
+            className="rf-gel-orb absolute inset-2.5 rounded-full"
           />
           <Star
-            className="relative h-7 w-7 text-[#ffd166] fill-[#ffd166]/70"
+            className="relative h-7 w-7 text-[#ffd166] fill-[#ffd166]/75"
             aria-hidden="true"
           />
           <Snowflake
@@ -143,11 +143,11 @@ export const ParkLoadingScreen: React.FC<ParkLoadingScreenProps> = ({
           <span>{LOADING_MESSAGES[messageIdx]}</span>
         </p>
 
-        {/* Hairline Spatial Progress Bar */}
-        <div className="mt-6 rounded-xl border border-white/12 bg-[#030610]/70 p-3.5">
-          <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+        {/* Plump Gel Progress Well */}
+        <div className="rf-gel-well mt-6 rounded-2xl p-3.5">
+          <div className="h-2.5 w-full overflow-hidden rounded-full bg-white/[0.08] p-0.5 shadow-[inset_0_1px_2px_rgba(0,0,0,0.55)]">
             <div
-              className="h-full rounded-full bg-gradient-to-r from-[#ffd166] via-[#67e8f9] to-[#34d399] transition-[width] duration-150 ease-out"
+              className="h-full rounded-full bg-gradient-to-r from-[#ffd166] via-[#67e8f9] to-[#34d399] shadow-[inset_0_1px_1px_rgba(255,255,255,0.6),0_0_12px_rgba(103,232,249,0.55)] transition-[width] duration-150 ease-out"
               style={{ width: `${progress}%` }}
             />
           </div>
@@ -163,7 +163,7 @@ export const ParkLoadingScreen: React.FC<ParkLoadingScreenProps> = ({
             <button
               type="button"
               onClick={() => onFinishedRef.current()}
-              className="rf-control-btn inline-flex min-h-[38px] items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-medium text-[#e0f2fe]"
+              className="rf-control-btn inline-flex min-h-[40px] items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-medium text-[#e0f2fe]"
             >
               <span>Enter Park Now</span>
               <ArrowRight className="h-3.5 w-3.5 text-[#ffd166]" aria-hidden="true" />

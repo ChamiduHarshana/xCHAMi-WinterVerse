@@ -945,10 +945,10 @@ export const VrGiftScannerModal: React.FC<VrGiftScannerModalProps> = ({
               giftTitle={config.giftTitle}
             />
 
-            {/* Sleek Gift Summary Card */}
-            <div className="rounded-2xl border border-[#ffd166]/30 bg-gradient-to-b from-[#0b152d]/90 to-[#050a18]/92 p-4 text-center space-y-2.5 shadow-inner">
+            {/* Sleek Gel Gift Summary Card */}
+            <div className="rf-gel-well rounded-[22px] border-[#ffd166]/35 p-4 text-center space-y-2.5">
               <div className="flex flex-wrap items-center justify-center gap-1.5">
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-[#34d399]/40 bg-[#34d399]/14 px-3 py-1 text-[11px] font-semibold text-[#a7f3d0]">
+                <span className="rf-gel-chip inline-flex items-center gap-1.5 rounded-full border-[#34d399]/45 bg-[#34d399]/16 px-3 py-1 text-[11px] font-semibold text-[#a7f3d0]">
                   <CheckCircle2 className="h-3.5 w-3.5 text-[#34d399]" aria-hidden="true" />
                   <span>{GIFT_TYPE_LABELS[config.giftType]}</span>
                 </span>
@@ -1241,7 +1241,7 @@ export const VrGiftScannerModal: React.FC<VrGiftScannerModalProps> = ({
 
             {/* Multi-Stage Clue Chain Hints (Clock Tower -> Forest Cabins -> Grand Castle) */}
             {config.clueChainEnabled && (
-              <div className="rounded-2xl border border-[#67e8f9]/25 bg-[#050a18]/65 p-3 space-y-2">
+              <div className="rf-gel-well rounded-[20px] border-[#67e8f9]/28 p-3 space-y-2">
                 <div className="flex items-center justify-between gap-2">
                   <button
                     type="button"
@@ -1268,12 +1268,12 @@ export const VrGiftScannerModal: React.FC<VrGiftScannerModalProps> = ({
                           key={stage.id}
                           type="button"
                           onClick={() => setActiveClueStage(idx)}
-                          className={`rounded-xl border px-2 py-1.5 text-[10px] font-semibold transition-colors ${
+                          className={`rf-gel-chip rounded-xl px-2 py-1.5 text-[10px] font-semibold ${
                             activeClueStage === idx
-                              ? 'border-[#ffd166]/65 bg-[#ffd166]/14 text-[#fde68a]'
+                              ? 'border-[#ffd166]/65 bg-[#ffd166]/16 text-[#fde68a]'
                               : stage.unlocked
-                                ? 'border-[#34d399]/40 bg-[#34d399]/10 text-[#a7f3d0]'
-                                : 'border-white/12 bg-white/[0.03] text-[#94a3b8]'
+                                ? 'border-[#34d399]/40 bg-[#34d399]/12 text-[#a7f3d0]'
+                                : 'text-[#94a3b8]'
                           }`}
                         >
                           {stage.unlocked ? '✓ ' : ''}
@@ -1292,7 +1292,7 @@ export const VrGiftScannerModal: React.FC<VrGiftScannerModalProps> = ({
             {/* Paper-Word Entry + Friendly Wrong Word Hint + Demo Simulator */}
             <form
               onSubmit={handleManualSubmit}
-              className="rounded-2xl border border-white/12 bg-[#050a18]/70 p-3.5 space-y-2.5"
+              className="rf-gel-well rounded-[20px] p-3.5 space-y-2.5"
             >
               <label
                 htmlFor="vr-gift-manual-word"

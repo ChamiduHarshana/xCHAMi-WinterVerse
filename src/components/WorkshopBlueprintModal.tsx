@@ -35,10 +35,10 @@ export const WorkshopBlueprintModal: React.FC<WorkshopBlueprintModalProps> = ({
       aria-modal="true"
       aria-label="Castle Workshop Blueprint Mini-Terminal"
     >
-      <div className="rf-glass-panel rf-modal-enter my-auto w-full max-w-lg rounded-[26px] border border-[#38bdf8]/40 p-5 sm:p-6 text-[#f8fafc] shadow-[0_24px_56px_rgba(0,0,0,0.65)]">
-        <div className="mb-3 flex items-start justify-between gap-3 border-b border-white/10 pb-3">
+      <div className="rf-glass-panel rf-modal-enter my-auto w-full max-w-lg rounded-[28px] border-[#38bdf8]/40 p-5 sm:p-6 text-[#f8fafc]">
+        <div className="mb-3 flex items-start justify-between gap-3 pb-2">
           <div className="flex items-center gap-2.5">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#38bdf8]/45 bg-[#38bdf8]/15">
+            <span className="rf-gel-orb flex h-9 w-9 items-center justify-center rounded-2xl border border-[#38bdf8]/45">
               <Cpu className="h-4.5 w-4.5 text-[#7dd3fc]" aria-hidden="true" />
             </span>
             <div>
@@ -61,8 +61,10 @@ export const WorkshopBlueprintModal: React.FC<WorkshopBlueprintModalProps> = ({
           </button>
         </div>
 
+        <div className="rf-gel-divider mb-3.5" />
+
         {/* S-A-N-T-A Cipher Slots */}
-        <div className="mb-3 rounded-2xl border border-white/12 bg-[#050814]/60 p-3.5">
+        <div className="rf-gel-well mb-3 rounded-[20px] p-3.5">
           <div className="mb-2 flex items-center justify-between text-xs">
             <span className="font-medium text-[#e0f2fe]">S-A-N-T-A Door Cipher</span>
             <span className="font-mono-num font-semibold text-[#fde68a]">
@@ -77,7 +79,7 @@ export const WorkshopBlueprintModal: React.FC<WorkshopBlueprintModalProps> = ({
                   key={`${ch}-${idx}`}
                   className={`flex h-10 items-center justify-center rounded-xl border font-mono-num text-sm font-bold ${
                     collected
-                      ? 'border-[#34d399]/60 bg-[#34d399]/20 text-[#a7f3d0]'
+                      ? 'border-[#34d399]/65 bg-[#34d399]/22 text-[#a7f3d0] shadow-[inset_0_1px_1px_rgba(255,255,255,0.3)]'
                       : 'border-white/14 bg-white/[0.04] text-[#64748b]'
                   }`}
                 >
@@ -97,7 +99,7 @@ export const WorkshopBlueprintModal: React.FC<WorkshopBlueprintModalProps> = ({
 
         {/* 4 Collectible Diagnostics Tiles */}
         <div className="mb-4 grid grid-cols-2 gap-2.5">
-          <div className="rounded-2xl border border-white/12 bg-white/[0.04] p-3">
+          <div className="rf-gel-well rounded-2xl p-3">
             <div className="flex items-center gap-1.5 text-[11px] text-[#94a3b8]">
               <Gift className="h-3.5 w-3.5 text-[#fbbf24]" aria-hidden="true" />
               <span>Golden Gifts</span>
@@ -107,7 +109,7 @@ export const WorkshopBlueprintModal: React.FC<WorkshopBlueprintModalProps> = ({
             </p>
           </div>
 
-          <div className="rounded-2xl border border-white/12 bg-white/[0.04] p-3">
+          <div className="rf-gel-well rounded-2xl p-3">
             <div className="flex items-center gap-1.5 text-[11px] text-[#94a3b8]">
               <Sparkles className="h-3.5 w-3.5 text-[#ff5a5f]" aria-hidden="true" />
               <span>Candy Canes</span>
@@ -117,7 +119,7 @@ export const WorkshopBlueprintModal: React.FC<WorkshopBlueprintModalProps> = ({
             </p>
           </div>
 
-          <div className="rounded-2xl border border-white/12 bg-white/[0.04] p-3">
+          <div className="rf-gel-well rounded-2xl p-3">
             <div className="flex items-center gap-1.5 text-[11px] text-[#94a3b8]">
               <Star className="h-3.5 w-3.5 text-[#7dd3fc]" aria-hidden="true" />
               <span>Sky Constellation</span>
@@ -127,7 +129,7 @@ export const WorkshopBlueprintModal: React.FC<WorkshopBlueprintModalProps> = ({
             </p>
           </div>
 
-          <div className="rounded-2xl border border-white/12 bg-white/[0.04] p-3">
+          <div className="rf-gel-well rounded-2xl p-3">
             <div className="flex items-center gap-1.5 text-[11px] text-[#94a3b8]">
               <Compass className="h-3.5 w-3.5 text-[#34d399]" aria-hidden="true" />
               <span>2027 Finale</span>

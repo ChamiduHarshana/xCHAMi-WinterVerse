@@ -9,13 +9,17 @@ export interface NorthPoleTrainPalaceController {
   startTrainArrival: () => void;
   boardTrain: () => boolean;
   disembarkAtMovieHall: () => boolean;
+  boardReturnTrain: (opts?: { forceFromMovieHall?: boolean }) => boolean;
+  disembarkAtPark: () => boolean;
   jumpToMovieHallStopAdmin: () => void;
   resetToInactive: () => void;
   getCameraPos: (out: THREE.Vector3) => void;
   getForwardYawPitch: (out: { yaw: number; pitch: number }) => void;
   getTrainPos: (out: THREE.Vector3) => void;
   getDisembarkDoorPos: (out: THREE.Vector3) => void;
+  getParkDisembarkPos: (out: THREE.Vector3) => void;
   isPlayerNearTrainBoard: (pos: THREE.Vector3) => boolean;
+  isPlayerNearReturnTrain: (pos: THREE.Vector3) => boolean;
   setVisitorName: (name: string) => void;
   update: (
     elapsed: number,
@@ -1171,7 +1175,9 @@ export function buildNorthPoleTrainPalace(
   }
 
   function boardTrain(): boolean {
-    if (stage !== 'train_waiting' && stage !== 'train_arriving') return false;
+    if (stage !== 'train_waiting' && stage !== 'train_arriving' && stage !== 'park_docked') {
+      return false;
+    }
     stage = 'train_ride';
     stageProgress = 0;
     lastChugDist = 0;
@@ -1213,6 +1219,54 @@ export function buildNorthPoleTrainPalace(
     return true;
   }
 
+  function boardReturnTrain(opts?: { forceFromMovieHall?: boolean }): boolean {
+    const canBoard =
+      stage === 'movie_hall_docked' ||
+      stage === 'movie_hall_stop' ||
+      Boolean(opts?.forceFromMovieHall);
+    if (!canBoard) return false;
+    stage = 'train_return_ride';
+    stageProgress = 0;
+    lastChugDist = 0;
+    midRideWhistleFired = false;
+    coachGroup.position.y = COACH_BASE_Y;
+    coachGroup.rotation.z = 0;
+    rootGroup.visible = true;
+    trackAndForestGroup.visible = true;
+    rideCurve.getPointAt(1, currentTrainPos);
+    rideCurve.getTangentAt(1, _tmpTan).normalize();
+    currentTrainLook.copy(currentTrainPos).add(_tmpTan);
+    orientTrainAlong(currentTrainPos, currentTrainLook);
+    trainGroup.updateMatrixWorld(true);
+    currentCameraPos.set(0.44, 1.92, -0.18).applyMatrix4(coachGroup.matrixWorld);
+    _tmpVecB.copy(_tmpTan).negate();
+    currentForwardYawPitch.yaw = Math.atan2(-_tmpVecB.x, -_tmpVecB.z);
+    currentForwardYawPitch.pitch = THREE.MathUtils.clamp(
+      Math.atan2(_tmpVecB.y, Math.hypot(_tmpVecB.x, _tmpVecB.z)) - 0.02,
+      -0.36,
+      0.44,
+    );
+    return true;
+  }
+
+  function disembarkAtPark(): boolean {
+    if (stage !== 'park_return_stop' && !(stage === 'train_return_ride' && stageProgress >= 0.85)) {
+      return false;
+    }
+    stage = 'park_docked';
+    stageProgress = 1;
+    coachGroup.position.y = COACH_BASE_Y;
+    coachGroup.rotation.z = 0;
+    rootGroup.visible = true;
+    trackAndForestGroup.visible = true;
+    rideCurve.getPointAt(0, currentTrainPos);
+    rideCurve.getTangentAt(0, _tmpTan).normalize();
+    currentTrainLook.copy(currentTrainPos).add(_tmpTan);
+    orientTrainAlong(currentTrainPos, currentTrainLook);
+    trainGroup.updateMatrixWorld(true);
+    return true;
+  }
+
   function jumpToMovieHallStopAdmin() {
     stage = 'movie_hall_stop';
     stageProgress = 1;
@@ -1226,10 +1280,12 @@ export function buildNorthPoleTrainPalace(
     orientTrainAlong(currentTrainPos, currentTrainLook);
     trainGroup.updateMatrixWorld(true);
     currentCameraPos.set(0.44, 1.92, -0.18).applyMatrix4(coachGroup.matrixWorld);
-    _tmpLook.set(0, 3.6, CINEMA_THEATER_WORLD_Z + 5.2);
-    _tmpVecB.subVectors(_tmpLook, currentCameraPos).normalize();
-    currentForwardYawPitch.yaw = Math.atan2(-_tmpVecB.x, -_tmpVecB.z);
-    currentForwardYawPitch.pitch = 0.06;
+    currentForwardYawPitch.yaw = Math.atan2(-_tmpTan.x, -_tmpTan.z);
+    currentForwardYawPitch.pitch = THREE.MathUtils.clamp(
+      Math.atan2(_tmpTan.y, Math.hypot(_tmpTan.x, _tmpTan.z)) - 0.02,
+      -0.36,
+      0.44,
+    );
   }
 
   function resetToInactive() {
@@ -1258,9 +1314,23 @@ export function buildNorthPoleTrainPalace(
     out.set(1.25, 1.72, 0).applyMatrix4(coachGroup.matrixWorld);
   }
 
+  function getParkDisembarkPos(out: THREE.Vector3) {
+    out.set(0, 1.65, 18.8);
+  }
+
   function isPlayerNearTrainBoard(pos: THREE.Vector3): boolean {
-    if (stage !== 'train_waiting' && stage !== 'train_arriving') return false;
-    return Math.hypot(pos.x - currentTrainPos.x, pos.z - currentTrainPos.z) <= 13.5;
+    if (stage === 'train_waiting' || stage === 'train_arriving') {
+      return Math.hypot(pos.x - currentTrainPos.x, pos.z - currentTrainPos.z) <= 13.5;
+    }
+    if (stage === 'park_docked') {
+      return Math.hypot(pos.x - currentTrainPos.x, pos.z - currentTrainPos.z) <= 10.5;
+    }
+    return false;
+  }
+
+  function isPlayerNearReturnTrain(pos: THREE.Vector3): boolean {
+    if (stage !== 'movie_hall_docked') return false;
+    return Math.hypot(pos.x - MOVIE_HALL_STOP_POS.x, pos.z - MOVIE_HALL_STOP_POS.z) <= 16.0;
   }
 
   function setVisitorName(name: string) {
@@ -1367,29 +1437,89 @@ export function buildNorthPoleTrainPalace(
       orientTrainAlong(currentTrainPos, currentTrainLook);
       trainGroup.updateMatrixWorld(true);
 
-      // Look directly from left carriage window across platform at glowing Movie Hall entrance & 3-movie prism
+      // Keep camera seated inside left carriage window; ParkVRCanvas applies window look offsets cleanly
       currentCameraPos.set(0.44, 1.92, -0.18).applyMatrix4(coachGroup.matrixWorld);
-      _tmpLook.set(0, 3.6, CINEMA_THEATER_WORLD_Z + 5.2);
-      _tmpVecB.subVectors(_tmpLook, currentCameraPos).normalize();
+      currentForwardYawPitch.yaw = Math.atan2(-_tmpTan.x, -_tmpTan.z);
+      currentForwardYawPitch.pitch = THREE.MathUtils.clamp(
+        Math.atan2(_tmpTan.y, Math.hypot(_tmpTan.x, _tmpTan.z)) - 0.02,
+        -0.36,
+        0.44,
+      );
+    } else if (stage === 'train_return_ride') {
+      const dur = 15.5;
+      stageProgress = Math.min(1, stageProgress + dt / dur);
+      const sm =
+        stageProgress < 0.5
+          ? 2 * stageProgress * stageProgress
+          : 1 - Math.pow(-2 * stageProgress + 2, 2) / 2;
+      const u = 1 - sm;
+      rideCurve.getPointAt(u, _tmpVecA);
+      trainMovingSpeed = currentTrainPos.distanceTo(_tmpVecA) / Math.max(0.001, dt);
+      currentTrainPos.copy(_tmpVecA);
+      rideCurve.getTangentAt(u, _tmpTan).normalize();
+      currentTrainLook.copy(currentTrainPos).add(_tmpTan);
+      orientTrainAlong(currentTrainPos, currentTrainLook);
+
+      if (!reducedMotion) {
+        coachGroup.position.y = COACH_BASE_Y + Math.sin(totalTrainDist * 1.45) * 0.016;
+        coachGroup.rotation.z = Math.sin(elapsed * 2.0 + totalTrainDist * 0.35) * 0.014;
+      } else {
+        coachGroup.position.y = COACH_BASE_Y;
+        coachGroup.rotation.z = 0;
+      }
+      trainGroup.updateMatrixWorld(true);
+
+      currentCameraPos.set(0.44, 1.92, -0.18).applyMatrix4(coachGroup.matrixWorld);
+      _tmpVecB.copy(_tmpTan).negate();
       currentForwardYawPitch.yaw = Math.atan2(-_tmpVecB.x, -_tmpVecB.z);
       currentForwardYawPitch.pitch = THREE.MathUtils.clamp(
-        Math.atan2(_tmpVecB.y, Math.hypot(_tmpVecB.x, _tmpVecB.z)),
-        -0.35,
-        0.35,
+        Math.atan2(_tmpVecB.y, Math.hypot(_tmpVecB.x, _tmpVecB.z)) - 0.02,
+        -0.36,
+        0.44,
       );
+
+      if (!midRideWhistleFired && stageProgress >= 0.72) {
+        midRideWhistleFired = true;
+        onWhistleCue?.();
+      }
+      if (stageProgress >= 1) {
+        coachGroup.position.y = COACH_BASE_Y;
+        coachGroup.rotation.z = 0;
+        stage = 'park_return_stop';
+        spawnSparkleBurst(_tmpVecB.set(0, 1.8, 22.8), 0xfbbf24);
+        onStageChange?.('park_return_stop');
+      }
+    } else if (stage === 'park_return_stop' || stage === 'park_docked') {
+      rideCurve.getPointAt(0, currentTrainPos);
+      rideCurve.getTangentAt(0, _tmpTan).normalize();
+      currentTrainLook.copy(currentTrainPos).add(_tmpTan);
+      orientTrainAlong(currentTrainPos, currentTrainLook);
+      trainGroup.updateMatrixWorld(true);
+
+      if (stage === 'park_return_stop') {
+        currentCameraPos.set(0.44, 1.92, -0.18).applyMatrix4(coachGroup.matrixWorld);
+        _tmpVecB.copy(_tmpTan).negate();
+        currentForwardYawPitch.yaw = Math.atan2(-_tmpVecB.x, -_tmpVecB.z);
+        currentForwardYawPitch.pitch = THREE.MathUtils.clamp(
+          Math.atan2(_tmpVecB.y, Math.hypot(_tmpVecB.x, _tmpVecB.z)) - 0.02,
+          -0.36,
+          0.44,
+        );
+      }
     }
 
     // Rotate train wheels & chug rhythm + chimney steam puffs
     if (trainMovingSpeed > 0.15 && !reducedMotion) {
       const stepDist = trainMovingSpeed * dt;
       totalTrainDist += stepDist;
-      wheelAngle += stepDist / 0.55;
+      const wheelDir = stage === 'train_return_ride' ? -1 : 1;
+      wheelAngle += (wheelDir * stepDist) / 0.55;
       for (let i = 0; i < trainWheels.length; i++) {
         trainWheels[i].rotation.x = wheelAngle;
       }
       if (totalTrainDist - lastChugDist >= 2.2) {
         lastChugDist = totalTrainDist;
-        onChugTick?.(stage === 'train_ride' ? 1.0 : 0.72);
+        onChugTick?.(stage === 'train_ride' || stage === 'train_return_ride' ? 1.0 : 0.72);
       }
     }
 
@@ -1399,7 +1529,10 @@ export function buildNorthPoleTrainPalace(
       stage === 'train_waiting' ||
       stage === 'train_ride' ||
       stage === 'movie_hall_stop' ||
-      stage === 'movie_hall_docked';
+      stage === 'movie_hall_docked' ||
+      stage === 'train_return_ride' ||
+      stage === 'park_return_stop' ||
+      stage === 'park_docked';
     coachInteriorLight.intensity = THREE.MathUtils.damp(
       coachInteriorLight.intensity,
       wantCoachLight ? 14.5 : 0,
@@ -1414,7 +1547,9 @@ export function buildNorthPoleTrainPalace(
       (stage === 'train_arriving' ||
         stage === 'train_waiting' ||
         stage === 'train_ride' ||
-        stage === 'movie_hall_stop');
+        stage === 'movie_hall_stop' ||
+        stage === 'train_return_ride' ||
+        stage === 'park_return_stop');
     cabinSmokePoints.visible = showCabinSmoke;
     if (showCabinSmoke) {
       const cAttr = cabinSmokeGeo.attributes.position as THREE.BufferAttribute;
@@ -1480,13 +1615,17 @@ export function buildNorthPoleTrainPalace(
     startTrainArrival,
     boardTrain,
     disembarkAtMovieHall,
+    boardReturnTrain,
+    disembarkAtPark,
     jumpToMovieHallStopAdmin,
     resetToInactive,
     getCameraPos,
     getForwardYawPitch,
     getTrainPos,
     getDisembarkDoorPos,
+    getParkDisembarkPos,
     isPlayerNearTrainBoard,
+    isPlayerNearReturnTrain,
     setVisitorName,
     update,
     dispose,

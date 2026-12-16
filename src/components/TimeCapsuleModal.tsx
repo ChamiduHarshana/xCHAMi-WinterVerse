@@ -104,17 +104,17 @@ export const TimeCapsuleModal: React.FC<TimeCapsuleModalProps> = ({
       aria-modal="true"
       aria-label="2027 Crystal Time Capsule"
     >
-      <div className="rf-glass-panel rf-modal-enter my-auto w-full max-w-lg rounded-[26px] border border-[#7dd3fc]/35 p-5 sm:p-6 text-[#f8fafc] shadow-2xl">
+      <div className="rf-glass-panel rf-modal-enter my-auto w-full max-w-lg rounded-[28px] border-[#7dd3fc]/38 p-5 sm:p-6 text-[#f8fafc]">
         {/* Header */}
-        <div className="mb-4 flex items-start justify-between gap-3 border-b border-white/10 pb-3.5">
+        <div className="mb-3 flex items-start justify-between gap-3 pb-3">
           <div className="flex items-center gap-2.5">
             <span
-              className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border ${
+              className={`rf-gel-orb flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl ${
                 unlocked
-                  ? 'border-[#fbbf24]/55 bg-[#fbbf24]/20 text-[#fbbf24]'
+                  ? 'border-[#fbbf24]/55 text-[#fbbf24]'
                   : entry
-                    ? 'border-[#7dd3fc]/50 bg-[#7dd3fc]/18 text-[#7dd3fc]'
-                    : 'border-[#34d399]/45 bg-[#34d399]/16 text-[#34d399]'
+                    ? 'border-[#7dd3fc]/50 text-[#7dd3fc]'
+                    : 'border-[#34d399]/45 text-[#34d399]'
               }`}
             >
               {unlocked ? (
@@ -218,8 +218,8 @@ export const TimeCapsuleModal: React.FC<TimeCapsuleModalProps> = ({
         {/* Sealed & Locked State */}
         {entry && !unlocked && (
           <div className="space-y-4">
-            <div className="rounded-2xl border border-[#7dd3fc]/30 bg-[#050a18]/75 p-4 text-center space-y-3">
-              <div className="inline-flex items-center gap-1.5 rounded-full border border-[#7dd3fc]/35 bg-[#7dd3fc]/14 px-3 py-1 text-[11px] font-semibold text-[#7dd3fc]">
+            <div className="rf-gel-well rounded-[22px] border-[#7dd3fc]/30 p-4 text-center space-y-3">
+              <div className="rf-gel-chip inline-flex items-center gap-1.5 rounded-full border-[#7dd3fc]/40 px-3 py-1 text-[11px] font-semibold text-[#7dd3fc]">
                 <Clock className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Crystal Vault Sealed</span>
               </div>
@@ -233,7 +233,7 @@ export const TimeCapsuleModal: React.FC<TimeCapsuleModalProps> = ({
                 ].map((unit) => (
                   <div
                     key={unit.label}
-                    className="rounded-xl border border-white/12 bg-white/[0.04] px-2 py-2.5"
+                    className="rf-spatial-card rounded-2xl px-2 py-2.5"
                   >
                     <p className="font-mono-num text-xl sm:text-2xl font-bold text-[#f8fafc]">
                       {String(unit.value).padStart(2, '0')}

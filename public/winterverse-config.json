@@ -8,7 +8,8 @@
     "mode": "auto",
     "customTargetIso": "",
     "headline": "Christmas Park Opens December 23",
-    "subtext": "The glowing winter forest, Santa’s sleigh ride, and North Pole Express open on December 23 at midnight."
+    "subtext": "The glowing winter forest, Santa’s sleigh ride, and North Pole Express open on December 23 at midnight.",
+    "vipAccessCode": "best"
   },
   "cinema": {
     "venueName": "North Pole Midnight Cinema",
@@ -91,7 +92,6 @@
     "snowIntensity": 1,
     "festiveLightingBoost": false,
     "luckyChestEnabled": true,
-    "coinDropMultiplier": 1,
-    "forestBossDifficulty": "arcade"
+    "coinDropMultiplier": 1
   }
 }

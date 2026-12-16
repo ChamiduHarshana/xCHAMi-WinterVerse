@@ -17,6 +17,7 @@ import {
   Smartphone,
   Sparkles,
   Ticket,
+  TrainFront,
   Volume2,
   VolumeX,
   X,
@@ -67,6 +68,7 @@ interface CinemaTheaterOverlayProps {
   onSelectMovie?: (index: 0 | 1 | 2) => void;
   onSendReaction?: (emoji: CinemaReactionKind) => void;
   onEnjoySnack?: (kind: 'cocoa' | 'popcorn') => void;
+  onBoardReturnTrain?: () => void;
 }
 
 function formatVideoTime(sec: number): string {
@@ -100,6 +102,7 @@ export const CinemaTheaterOverlay: React.FC<CinemaTheaterOverlayProps> = ({
   onSelectMovie,
   onSendReaction,
   onEnjoySnack,
+  onBoardReturnTrain,
 }) => {
   const stageRef = useRef<HTMLDivElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -461,7 +464,7 @@ export const CinemaTheaterOverlay: React.FC<CinemaTheaterOverlayProps> = ({
           className="pointer-events-none fixed inset-x-0 z-20 flex justify-center px-2.5 sm:px-4"
           style={{ top: 'max(4.15rem, calc(env(safe-area-inset-top) + 3.6rem))' }}
         >
-          <div className="pointer-events-auto rf-glass-panel flex w-full max-w-[540px] items-center justify-between gap-2 rounded-2xl border border-[#fbbf24]/30 bg-[#040814]/82 px-2.5 py-1.5 backdrop-blur-md">
+          <div className="pointer-events-auto rf-glass-pill rf-fairy-strand flex w-full max-w-[560px] items-center justify-between gap-2 rounded-[24px] border border-[#fbbf24]/30 px-2.5 py-2">
             <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto no-scrollbar">
               {showcaseMovies.map((slot, idx) => {
                 const slotIdx = idx as 0 | 1 | 2;
@@ -484,14 +487,14 @@ export const CinemaTheaterOverlay: React.FC<CinemaTheaterOverlayProps> = ({
                         ? '1 active unused ticket already bound — use at gate first'
                         : `Select Movie ${idx + 1}: ${slot.movieTitle}`
                     }
-                    className={`group flex min-w-0 flex-1 items-center gap-1.5 rounded-xl border px-1.5 py-1 text-left transition-all ${
+                    className={`rf-gel-chip group flex min-w-0 flex-1 items-center gap-1.5 rounded-2xl px-1.5 py-1 text-left ${
                       lockedByUnused
-                        ? 'cursor-not-allowed border-white/10 bg-white/[0.02] opacity-50'
+                        ? 'cursor-not-allowed opacity-50'
                         : isSelected
-                          ? 'border-[#fbbf24]/75 bg-[#fbbf24]/16 shadow-[0_0_14px_rgba(251,191,36,0.2)]'
+                          ? 'border-[#fbbf24]/75 bg-[#fbbf24]/18 shadow-[0_0_16px_rgba(251,191,36,0.22)]'
                           : isSpotlight
-                            ? 'border-[#7dd3fc]/60 bg-[#7dd3fc]/10'
-                            : 'border-white/10 bg-white/[0.03] hover:border-white/25'
+                            ? 'border-[#7dd3fc]/60 bg-[#7dd3fc]/12'
+                            : 'hover:border-white/25'
                     }`}
                   >
                     <div className="relative h-8 w-6 shrink-0 overflow-hidden rounded-md border border-white/15 bg-[#060b18]">
@@ -533,7 +536,7 @@ export const CinemaTheaterOverlay: React.FC<CinemaTheaterOverlayProps> = ({
             <button
               type="button"
               onClick={onOpenTicketWallet}
-              className={`rf-control-btn inline-flex h-9 shrink-0 items-center gap-1 rounded-xl px-2.5 text-[10.5px] font-bold ${
+              className={`rf-control-btn inline-flex h-9 shrink-0 items-center gap-1 rounded-full px-3 text-[10.5px] font-bold ${
                 hasUnusedTicket
                   ? 'border-[#34d399]/60 bg-[#34d399]/18 text-[#a7f3d0]'
                   : 'border-[#fbbf24]/60 bg-[#fbbf24]/18 text-[#fde68a]'
@@ -561,12 +564,12 @@ export const CinemaTheaterOverlay: React.FC<CinemaTheaterOverlayProps> = ({
           aria-label={hasUsedTicket ? 'Movie Ticket Already Used' : 'Movie Ticket Required at Gate'}
           className="fixed inset-0 z-50 flex items-center justify-center bg-[#030610]/82 backdrop-blur-md p-3 sm:p-5"
         >
-          <div className="rf-glass-panel rf-spatial-card rf-modal-enter w-full max-w-md rounded-[24px] border-[#fbbf24]/35 p-5 sm:p-6 text-center text-[#f8fafc] space-y-3.5">
+          <div className="rf-glass-panel rf-spatial-card rf-modal-enter w-full max-w-md rounded-[28px] border-[#fbbf24]/35 p-5 sm:p-6 text-center text-[#f8fafc] space-y-3.5">
             <div
-              className={`mx-auto flex h-12 w-12 items-center justify-center rounded-xl border ${
+              className={`rf-gel-orb mx-auto flex h-13 w-13 items-center justify-center rounded-full ${
                 hasUsedTicket
-                  ? 'border-[#fb7185]/45 bg-[#fb7185]/14 text-[#fecdd3]'
-                  : 'border-[#fbbf24]/45 bg-[#fbbf24]/14 text-[#fbbf24]'
+                  ? 'border-[#fb7185]/50 text-[#fecdd3]'
+                  : 'border-[#fbbf24]/50 text-[#fbbf24]'
               }`}
             >
               <Ticket className="h-6 w-6" aria-hidden="true" />
@@ -618,6 +621,21 @@ export const CinemaTheaterOverlay: React.FC<CinemaTheaterOverlayProps> = ({
                 <span>Exit to Collect Coins</span>
               </button>
             </div>
+            {onBoardReturnTrain && (
+              <div className="pt-0.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    onDismissGateDenied();
+                    onBoardReturnTrain();
+                  }}
+                  className="rf-control-btn inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-full border-[#34d399]/45 bg-[#34d399]/14 px-4 text-xs font-semibold text-[#a7f3d0]"
+                >
+                  <TrainFront className="h-3.5 w-3.5 text-[#34d399]" aria-hidden="true" />
+                  <span>Take Train Back to Park</span>
+                </button>
+              </div>
+            )}
             {isAdminMode && onAdminGrantTicket && (
               <div className="pt-0.5">
                 <button
@@ -652,8 +670,8 @@ export const CinemaTheaterOverlay: React.FC<CinemaTheaterOverlayProps> = ({
           aria-label="Movie Ticket Required for Hall Entry"
           className="fixed inset-0 z-50 flex items-center justify-center bg-[#030610]/88 backdrop-blur-md p-4"
         >
-          <div className="rf-glass-panel rf-spatial-card rf-modal-enter w-full max-w-md rounded-[24px] border-[#fb7185]/35 p-5 sm:p-6 text-center text-[#f8fafc] space-y-3.5">
-            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl border border-[#fb7185]/45 bg-[#fb7185]/14 text-[#fecdd3]">
+          <div className="rf-glass-panel rf-spatial-card rf-modal-enter w-full max-w-md rounded-[28px] border-[#fb7185]/35 p-5 sm:p-6 text-center text-[#f8fafc] space-y-3.5">
+            <div className="rf-gel-orb mx-auto flex h-13 w-13 items-center justify-center rounded-full border-[#fb7185]/50 text-[#fecdd3]">
               <Ticket className="h-6 w-6" aria-hidden="true" />
             </div>
             <h2 className="font-display text-xl sm:text-2xl font-bold">
@@ -682,6 +700,18 @@ export const CinemaTheaterOverlay: React.FC<CinemaTheaterOverlayProps> = ({
                 <span>Exit Theater</span>
               </button>
             </div>
+            {onBoardReturnTrain && (
+              <div className="pt-0.5">
+                <button
+                  type="button"
+                  onClick={onBoardReturnTrain}
+                  className="rf-control-btn inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-full border-[#34d399]/45 bg-[#34d399]/14 px-4 text-xs font-semibold text-[#a7f3d0]"
+                >
+                  <TrainFront className="h-3.5 w-3.5 text-[#34d399]" aria-hidden="true" />
+                  <span>Take Train Back to Park</span>
+                </button>
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -693,9 +723,9 @@ export const CinemaTheaterOverlay: React.FC<CinemaTheaterOverlayProps> = ({
           aria-live="polite"
           className="fixed inset-0 z-40 flex items-center justify-center bg-[#030610]/70 backdrop-blur-sm p-4"
         >
-          <div className="rf-glass-panel rf-spatial-card rf-modal-enter w-full max-w-sm rounded-[24px] border-[#fbbf24]/35 p-5 sm:p-6 text-center text-[#f8fafc] space-y-3">
+          <div className="rf-glass-panel rf-spatial-card rf-modal-enter w-full max-w-sm rounded-[28px] border-[#fbbf24]/35 p-5 sm:p-6 text-center text-[#f8fafc] space-y-3">
             {activePosterImage && !posterFailed ? (
-              <div className="mx-auto h-24 w-16 overflow-hidden rounded-xl border border-[#fbbf24]/50 shadow-lg">
+              <div className="mx-auto h-24 w-16 overflow-hidden rounded-2xl border border-[#fbbf24]/55 shadow-lg">
                 <img
                   src={activePosterImage}
                   alt={cinemaConfig.movieTitle}
@@ -705,7 +735,7 @@ export const CinemaTheaterOverlay: React.FC<CinemaTheaterOverlayProps> = ({
                 />
               </div>
             ) : (
-              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full border border-[#fbbf24]/50 bg-[#fbbf24]/15 text-[#fbbf24]">
+              <div className="rf-gel-orb mx-auto flex h-13 w-13 items-center justify-center rounded-full border-[#fbbf24]/50 text-[#fbbf24]">
                 <Film className="h-6 w-6 animate-spin" aria-hidden="true" />
               </div>
             )}
@@ -719,8 +749,8 @@ export const CinemaTheaterOverlay: React.FC<CinemaTheaterOverlayProps> = ({
               Dimming house lights ({cinemaConfig.theaterHallAmbience || 'classic'}) &amp; warming up projector for{' '}
               <span className="font-semibold text-[#fde68a]">{cinemaConfig.movieTitle}</span>
             </p>
-            <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/10">
-              <div className="h-full w-2/3 rounded-full bg-gradient-to-r from-[#fbbf24] via-[#34d399] to-[#7dd3fc] transition-all duration-300" />
+            <div className="rf-gel-well h-2.5 w-full overflow-hidden rounded-full p-0.5">
+              <div className="h-full w-2/3 rounded-full bg-gradient-to-r from-[#fbbf24] via-[#34d399] to-[#7dd3fc] transition-all duration-300 shadow-[inset_0_1px_1px_rgba(255,255,255,0.45)]" />
             </div>
           </div>
         </div>
@@ -740,7 +770,7 @@ export const CinemaTheaterOverlay: React.FC<CinemaTheaterOverlayProps> = ({
         >
           {/* Top Screening Bar (360px+ Clean) */}
           <header className="pointer-events-auto mx-auto flex w-full max-w-5xl items-center justify-between gap-2 px-3 sm:px-6">
-            <div className="rf-glass-pill flex min-w-0 items-center gap-2 rounded-full border border-white/12 bg-[#040814]/84 px-3 sm:px-4 py-1.5">
+            <div className="rf-glass-pill rf-fairy-strand flex min-w-0 items-center gap-2 rounded-full px-3.5 sm:px-4 py-1.5">
               <Film className="h-3.5 w-3.5 text-[#fbbf24] shrink-0" aria-hidden="true" />
               <div className="min-w-0">
                 <p className="truncate text-xs font-bold text-[#f8fafc]">
@@ -801,7 +831,7 @@ export const CinemaTheaterOverlay: React.FC<CinemaTheaterOverlayProps> = ({
               className={`pointer-events-auto relative w-full overflow-hidden bg-[#02050d]/96 ${
                 isFullscreen
                   ? 'flex h-full flex-col rounded-none border-0'
-                  : 'rounded-[18px] sm:rounded-[20px] border border-[#fbbf24]/45 shadow-[0_20px_70px_rgba(0,0,0,0.88),0_0_40px_rgba(251,191,36,0.18)]'
+                  : 'rounded-[24px] border border-[#fbbf24]/45 shadow-[0_20px_70px_rgba(0,0,0,0.88),0_0_40px_rgba(251,191,36,0.18)]'
               }`}
             >
               {/* Fullscreen Mobile Portrait -> Landscape Rotation Prompt (auto-hides once rotated sideways) */}
@@ -809,13 +839,13 @@ export const CinemaTheaterOverlay: React.FC<CinemaTheaterOverlayProps> = ({
                 <div
                   role="status"
                   aria-live="polite"
-                  className="pointer-events-auto absolute inset-x-3 top-3 z-50 mx-auto flex max-w-md items-center justify-between gap-3 rounded-2xl border border-[#fbbf24]/65 bg-[#050814]/92 px-3.5 py-2.5 text-left text-[#f8fafc] shadow-[0_12px_32px_rgba(0,0,0,0.75)] backdrop-blur-md"
+                  className="rf-glass-panel pointer-events-auto absolute inset-x-3 top-3 z-50 mx-auto flex max-w-md items-center justify-between gap-3 rounded-[24px] border-[#fbbf24]/55 px-3.5 py-2.5 text-left text-[#f8fafc]"
                 >
                   <div className="flex min-w-0 items-center gap-2.5">
-                    <div className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#fbbf24]/45 bg-[#fbbf24]/15 text-[#fbbf24]">
+                    <div className="rf-gel-orb relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full border-[#fbbf24]/50 text-[#fbbf24]">
                       <Smartphone className="h-4 w-4 rotate-90 transition-transform" aria-hidden="true" />
                       <RotateCw
-                        className="absolute -bottom-1 -right-1 h-3 w-3 text-[#7dd3fc] animate-spin"
+                        className="absolute -bottom-0.5 -right-0.5 h-3 w-3 text-[#7dd3fc] animate-spin"
                         aria-hidden="true"
                       />
                     </div>
@@ -888,7 +918,7 @@ export const CinemaTheaterOverlay: React.FC<CinemaTheaterOverlayProps> = ({
                         aria-label="Play feature film"
                         className="absolute inset-0 flex items-center justify-center bg-[#02050d]/45 transition hover:bg-[#02050d]/30"
                       >
-                        <span className="flex h-16 w-16 items-center justify-center rounded-full border border-[#fbbf24]/70 bg-[#fbbf24] text-[#050814] shadow-[0_0_32px_rgba(251,191,36,0.55)]">
+                        <span className="rf-gel-orb flex h-16 w-16 items-center justify-center rounded-full border-[#fbbf24]/80 bg-gradient-to-br from-[#fde047] to-[#f59e0b] text-[#050814] shadow-[0_0_32px_rgba(251,191,36,0.55)]">
                           <Play className="h-7 w-7 ml-0.5" aria-hidden="true" />
                         </span>
                       </button>
@@ -959,7 +989,7 @@ export const CinemaTheaterOverlay: React.FC<CinemaTheaterOverlayProps> = ({
               </div>
 
               {/* Compact Theater Controls Strip */}
-              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/12 bg-[#050916]/94 px-3 py-2">
+              <div className="rf-gel-well flex flex-wrap items-center justify-between gap-2 border-t border-white/12 px-3 py-2">
                 {canPlayDirectVideo ? (
                   <>
                     <div className="flex items-center gap-2 min-w-0 flex-1">
@@ -1089,7 +1119,7 @@ export const CinemaTheaterOverlay: React.FC<CinemaTheaterOverlayProps> = ({
 
           {/* Bottom Interactive Theater Dock: Reactions, Seat Switcher & Cozy Snacks */}
           <footer className="pointer-events-auto mx-auto flex w-full max-w-3xl flex-col items-center gap-1.5 px-2.5 sm:px-4">
-            <div className="rf-glass-panel flex flex-wrap items-center justify-center gap-1.5 rounded-2xl sm:rounded-full border border-white/12 bg-[#040814]/84 px-2.5 py-1.5">
+            <div className="rf-glass-pill rf-fairy-strand flex flex-wrap items-center justify-center gap-1.5 rounded-[24px] sm:rounded-full px-3 py-2">
               {/* Live Reactions */}
               <div className="flex items-center gap-1" role="group" aria-label="Send theater reaction">
                 {CINEMA_REACTIONS.map((item) => (
@@ -1099,7 +1129,7 @@ export const CinemaTheaterOverlay: React.FC<CinemaTheaterOverlayProps> = ({
                     onClick={() => handleTriggerReaction(item.emoji)}
                     aria-label={`Send ${item.label} reaction`}
                     title={item.label}
-                    className="rf-control-btn flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-full bg-white/[0.04] text-base transition-transform active:scale-90"
+                    className="rf-gel-orb flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-full text-base"
                   >
                     <span>{item.emoji}</span>
                   </button>
@@ -1111,7 +1141,7 @@ export const CinemaTheaterOverlay: React.FC<CinemaTheaterOverlayProps> = ({
               {/* Movie Slot Indicator (Locked mid-screening so 1 ticket admits 1 screening) */}
               {(cinemaConfig.movies?.length || 0) >= 3 && (
                 <div
-                  className="flex items-center gap-1"
+                  className="rf-gel-well flex items-center gap-1 rounded-full p-1"
                   role="group"
                   aria-label="Current admitted movie screening"
                 >
@@ -1132,7 +1162,7 @@ export const CinemaTheaterOverlay: React.FC<CinemaTheaterOverlayProps> = ({
                             : `Locked during screening — 1 ticket admits 1 movie (${slotTitle})`
                         }
                         aria-pressed={active}
-                        className={`rf-control-btn inline-flex h-8 sm:h-9 items-center gap-1 rounded-full px-2.5 font-mono-num text-[10.5px] font-bold transition-colors ${
+                        className={`rf-gel-chip inline-flex h-7 sm:h-8 items-center gap-1 rounded-full px-2.5 font-mono-num text-[10.5px] font-bold ${
                           active
                             ? 'border-[#fbbf24]/70 bg-[#fbbf24]/22 text-[#fde68a]'
                             : 'cursor-not-allowed opacity-40 text-[#64748b]'

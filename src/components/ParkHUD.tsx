@@ -53,7 +53,6 @@ import {
   Ticket,
   TrainFront,
   Trash2,
-  Trees,
   User,
   Volume2,
   VolumeX,
@@ -216,7 +215,9 @@ interface ParkHUDProps {
   onSummonTrain: () => void;
   onBoardTrain: () => void;
   onTrainLook?: (mode: 'left' | 'ahead' | 'right') => void;
-  onStartSnowSlide: () => void;
+  onDisembarkTrain: () => void;
+  onBoardReturnTrain?: () => void;
+  onDisembarkParkTrain?: () => void;
   onExitFromPalace: () => void;
   onReturnHome: () => void;
   onAscendStarSummit: () => void;
@@ -385,7 +386,9 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
   onSummonTrain,
   onBoardTrain,
   onTrainLook,
-  onStartSnowSlide,
+  onDisembarkTrain,
+  onBoardReturnTrain,
+  onDisembarkParkTrain,
   onExitFromPalace,
   onReturnHome,
   onAscendStarSummit,
@@ -632,13 +635,11 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
     if (telemetry.cinemaStage === 'foyer_open') return 'Cinema Hall';
     if (telemetry.cinemaStage === 'outside_gate') return 'Cinema Gate';
     if (trainPalaceStage === 'train_ride') return 'Express Train';
-    if (trainPalaceStage === 'ridge_stop') return 'Snow Ridge';
-    if (trainPalaceStage === 'snow_slide') return 'Mountain Slide';
-    if (trainPalaceStage === 'palace_courtyard') {
-      if (telemetry.nearPalaceExit) return 'Palace Exit';
-      if (telemetry.inPalaceHall) return 'Party Palace';
-      return 'Party Valley';
-    }
+    if (trainPalaceStage === 'train_return_ride') return 'Return Express';
+    if (trainPalaceStage === 'movie_hall_stop') return 'Movie Hall Stop';
+    if (trainPalaceStage === 'movie_hall_docked') return 'Movie Hall';
+    if (trainPalaceStage === 'park_return_stop') return 'Park Station';
+    if (trainPalaceStage === 'park_docked') return 'Plaza Station';
     if (telemetry.inGiftRoom) return 'Gift Room';
     let bestLabel = 'Tree';
     let bestDist = Infinity;
@@ -653,8 +654,6 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
   }, [
     telemetry.cinemaStage,
     trainPalaceStage,
-    telemetry.nearPalaceExit,
-    telemetry.inPalaceHall,
     telemetry.inGiftRoom,
     telemetry.distanceFromTree,
     radarData.playerX,
@@ -907,6 +906,33 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
 
   // Context-sensitive Primary Action button descriptor for Bottom-Right Thumb Dock
   const primaryAction = (() => {
+    if (trainPalaceStage === 'park_return_stop') {
+      return {
+        label: 'Step Off into 3D Park',
+        icon: Sparkles,
+        highlighted: true,
+        tone: 'from-[#34d399] via-[#7dd3fc] to-[#fbbf24] text-[#050814] shadow-[0_10px_28px_rgba(52,211,153,0.46)]',
+        onClick: onDisembarkParkTrain || onContextInteract,
+      };
+    }
+    if (trainPalaceStage === 'train_waiting' || trainPalaceStage === 'train_arriving') {
+      return {
+        label: 'Sit by Window · Board Train',
+        icon: TrainFront,
+        highlighted: true,
+        tone: 'from-[#ff5a5f] via-[#fbbf24] to-[#34d399] text-[#050814] shadow-[0_10px_28px_rgba(251,191,36,0.45)]',
+        onClick: onBoardTrain,
+      };
+    }
+    if (trainPalaceStage === 'movie_hall_stop') {
+      return {
+        label: 'Get Off at Movie Hall',
+        icon: Film,
+        highlighted: true,
+        tone: 'from-[#34d399] via-[#7dd3fc] to-[#fbbf24] text-[#050814] shadow-[0_10px_28px_rgba(52,211,153,0.45)]',
+        onClick: onDisembarkTrain,
+      };
+    }
     if (telemetry.cinemaStage === 'outside_gate') {
       if (telemetry.nearCinemaTicketKiosk && onOpenCinemaBoothModal) {
         return {
@@ -918,6 +944,20 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
           highlighted: true,
           tone: 'from-[#fbbf24] via-[#f59e0b] to-[#34d399] text-[#050814] shadow-[0_10px_28px_rgba(251,191,36,0.46)]',
           onClick: onOpenCinemaBoothModal,
+        };
+      }
+      if (
+        telemetry.nearTrainReturn &&
+        !telemetry.nearCinemaGate &&
+        !telemetry.nearCinemaTicketKiosk &&
+        onBoardReturnTrain
+      ) {
+        return {
+          label: 'Take Train Back to Park',
+          icon: TrainFront,
+          highlighted: true,
+          tone: 'from-[#34d399] via-[#7dd3fc] to-[#fbbf24] text-[#050814] shadow-[0_10px_28px_rgba(52,211,153,0.46)]',
+          onClick: onBoardReturnTrain,
         };
       }
       if (movieTicket?.status !== 'unused' && !telemetry.nearCinemaGate && onOpenCinemaBoothModal) {
@@ -957,22 +997,22 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
         onClick: onSitAssignedSeat || onContextInteract,
       };
     }
-    if (trainPalaceStage === 'train_waiting' || trainPalaceStage === 'train_arriving') {
+    if (trainPalaceStage === 'movie_hall_docked' && onBoardReturnTrain) {
       return {
-        label: 'Sit by Window · Board Train',
+        label: 'Board Return Train · 3D Park',
+        icon: TrainFront,
+        highlighted: true,
+        tone: 'from-[#34d399] via-[#7dd3fc] to-[#fbbf24] text-[#050814] shadow-[0_10px_28px_rgba(52,211,153,0.45)]',
+        onClick: onBoardReturnTrain,
+      };
+    }
+    if (trainPalaceStage === 'park_docked' && telemetry.nearTrainBoard) {
+      return {
+        label: 'Board Express Train · Movie Hall',
         icon: TrainFront,
         highlighted: true,
         tone: 'from-[#ff5a5f] via-[#fbbf24] to-[#34d399] text-[#050814] shadow-[0_10px_28px_rgba(251,191,36,0.45)]',
         onClick: onBoardTrain,
-      };
-    }
-    if (trainPalaceStage === 'palace_courtyard' && telemetry.nearPalaceExit) {
-      return {
-        label: 'Exit Palace',
-        icon: LogOut,
-        highlighted: true,
-        tone: 'from-[#34d399] via-[#7dd3fc] to-[#fbbf24] text-[#050814] shadow-[0_10px_28px_rgba(52,211,153,0.45)]',
-        onClick: onExitFromPalace,
       };
     }
     if (telemetry.snowGlobeActive) {
@@ -1021,7 +1061,7 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
       };
     }
     if (
-      trainPalaceStage === 'inactive' &&
+      (trainPalaceStage === 'inactive' || trainPalaceStage === 'park_docked') &&
       !telemetry.inGiftRoom &&
       !telemetry.nearSecretDoor &&
       (telemetry.starCollected || canPlaceTreeStar) &&
@@ -1298,7 +1338,7 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
           {/* Single-Row Top Bar */}
           <header className="flex items-center justify-between gap-2">
             {/* Top-Left Pill: Compact S-A-N-T-A Progress + Subtle Landmark / Compass */}
-            <div className="pointer-events-auto rf-glass-pill flex h-10 sm:h-11 min-w-0 items-center gap-1.5 sm:gap-2 rounded-full border border-white/12 bg-[#040814]/82 px-1.5 sm:px-2.5">
+            <div className="pointer-events-auto rf-glass-pill rf-fairy-strand flex h-10 sm:h-11 min-w-0 items-center gap-1.5 sm:gap-2 rounded-full px-1.5 sm:px-2.5">
               <button
                 type="button"
                 onClick={onLetterHint}
@@ -1308,19 +1348,19 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
                     ? 'S-A-N-T-A complete! Tap for Secret Door direction'
                     : 'Tap for nearest S-A-N-T-A letter hint'
                 }
-                className="flex min-h-[34px] items-center gap-0.5 sm:gap-1 rounded-full transition-opacity hover:opacity-95 focus-visible:outline-none"
+                className="flex min-h-[34px] items-center gap-1 rounded-full transition-transform active:scale-95 focus-visible:outline-none"
               >
                 {SANTA_WORD.map((ch, idx) => {
                   const collected = Boolean(santaLetterSlots[idx]);
                   return (
                     <span
                       key={`${ch}-${idx}`}
-                      className={`flex h-[18px] w-[18px] sm:h-5 sm:w-5 items-center justify-center rounded-full font-mono-num text-[9.5px] sm:text-[10px] font-bold transition-colors ${
+                      className={`rf-gel-orb flex h-[20px] w-[20px] sm:h-[22px] sm:w-[22px] items-center justify-center rounded-full font-mono-num text-[9.5px] sm:text-[10px] font-bold ${
                         collected
                           ? allLettersFound
-                            ? 'border border-[#34d399]/70 bg-[#34d399]/24 text-[#a7f3d0]'
-                            : 'border border-[#fbbf24]/70 bg-[#fbbf24]/25 text-[#fde68a]'
-                          : 'border border-white/14 bg-white/[0.05] text-[#94a3b8]'
+                            ? '!border-[#34d399]/80 !bg-[#34d399]/28 text-[#a7f3d0] shadow-[0_0_12px_rgba(52,211,153,0.35)]'
+                            : '!border-[#fbbf24]/80 !bg-[#fbbf24]/28 text-[#fde68a] shadow-[0_0_12px_rgba(251,191,36,0.35)]'
+                          : 'text-[#94a3b8]'
                       }`}
                     >
                       {ch}
@@ -1329,7 +1369,7 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
                 })}
               </button>
 
-              <span className="h-4 w-px bg-white/12 shrink-0" aria-hidden="true" />
+              <span className="h-4 w-px bg-white/15 shrink-0" aria-hidden="true" />
 
               <button
                 type="button"
@@ -1337,7 +1377,7 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
                 aria-pressed={showCompassTape}
                 aria-label={`Heading ${telemetry.headingDeg} degrees ${cardinal}, near ${nearestLandmark}. Toggle compass bar`}
                 title="Toggle top bearing compass strip"
-                className="inline-flex min-h-[34px] items-center gap-1 rounded-full px-1 sm:px-1.5 font-mono-num text-[10.5px] sm:text-[11px] text-[#e0f2fe] hover:bg-white/[0.06] whitespace-nowrap"
+                className="inline-flex min-h-[34px] items-center gap-1 rounded-full px-1.5 sm:px-2 font-mono-num text-[10.5px] sm:text-[11px] text-[#e0f2fe] hover:bg-white/[0.08] whitespace-nowrap transition-colors"
               >
                 <Compass
                   className={`h-3.5 w-3.5 shrink-0 ${
@@ -1359,10 +1399,10 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
             </div>
 
             {/* Top-Right Pill: Audio (./song.mp3), Quick Map / Fast-Travel, Collapsible Menu (⋯) */}
-            <div className="pointer-events-auto rf-glass-pill flex h-10 sm:h-11 shrink-0 items-center gap-1 sm:gap-1.5 rounded-full border border-white/12 bg-[#040814]/82 p-0.5 sm:p-1">
+            <div className="pointer-events-auto rf-glass-pill rf-fairy-strand flex h-10 sm:h-11 shrink-0 items-center gap-1 sm:gap-1.5 rounded-full p-0.5 sm:p-1">
               {/* Local ./song.mp3 Audio Control */}
               <div
-                className={`flex items-center gap-1.5 rounded-full border border-white/12 bg-white/[0.04] p-0.5 md:pr-2 ${
+                className={`rf-gel-well flex items-center gap-1.5 rounded-full p-0.5 md:pr-2.5 ${
                   song.isPlaying ? 'rf-is-playing' : ''
                 }`}
                 role="region"
@@ -1553,7 +1593,7 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
             !moreMenuOpen && (
             <div className="pointer-events-none flex justify-center px-2">
               <div
-                className="rf-glass-pill relative h-7 w-[236px] sm:w-[320px] overflow-hidden rounded-full border border-white/12 bg-[#040814]/80"
+                className="rf-glass-pill relative h-7 w-[236px] sm:w-[320px] overflow-hidden rounded-full"
                 aria-label={`Compass heading ${telemetry.headingDeg} degrees`}
               >
                 <div
@@ -1610,7 +1650,7 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
           {/* Collapsible Quick Map & Fast-Travel Drawer (Top-Right under Top Bar) */}
           {sleighRideStage === 'idle' && radarOpen && !moreMenuOpen && (
             <div className="pointer-events-none flex justify-end">
-              <div className="pointer-events-auto max-h-[62dvh] overflow-y-auto rounded-[22px]">
+              <div className="pointer-events-auto max-h-[62dvh] overflow-y-auto rounded-[24px]">
                 <ParkRadarWidget
                   radar={radarData}
                   lanternColor={persona.lanternColor}
@@ -1634,8 +1674,8 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
                 onClick={() => setMoreMenuOpen(false)}
                 className="pointer-events-auto fixed inset-0 z-10"
               />
-              <div className="pointer-events-auto relative z-20 ml-auto w-full max-w-[348px] rf-glass-panel rf-spatial-card rf-modal-enter rounded-[22px] p-4 text-[#f8fafc] max-h-[72dvh] overflow-y-auto touch-pan-y">
-              <div className="mb-3 flex items-center justify-between gap-2 border-b border-white/10 pb-2.5">
+              <div className="pointer-events-auto relative z-20 ml-auto w-full max-w-[356px] rf-glass-panel rf-spatial-card rf-modal-enter rounded-[26px] p-4 text-[#f8fafc] max-h-[74dvh] overflow-y-auto touch-pan-y">
+              <div className="mb-3 flex items-center justify-between gap-2 pb-2.5">
                 <div className="min-w-0">
                   <p className="text-xs font-semibold text-[#f8fafc] truncate">
                     {persona.displayName}
@@ -1696,20 +1736,22 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
                 </div>
               </div>
 
+              <div className="rf-gel-divider mb-3" aria-hidden="true" />
+
               {/* Section 0: Smooth 3D Mode Switcher */}
               {onSwitchMode && (
-                <div className="space-y-1.5 pb-3 border-b border-white/10">
+                <div className="space-y-1.5 pb-3">
                   <p className="text-[11px] font-medium text-[#94a3b8]">Switch 3D Mode</p>
-                  <div className="grid grid-cols-3 gap-1.5">
+                  <div className="rf-gel-well grid grid-cols-2 gap-1.5 rounded-2xl p-1">
                     <button
                       type="button"
                       onClick={() => {
                         setMoreMenuOpen(false);
                         onSwitchMode('park');
                       }}
-                      className={`rf-control-btn inline-flex min-h-[38px] items-center justify-center gap-1 rounded-xl px-2 text-[11px] font-semibold whitespace-nowrap ${
+                      className={`rf-gel-chip inline-flex min-h-[38px] items-center justify-center gap-1 rounded-xl px-2 text-[11px] font-semibold whitespace-nowrap ${
                         !telemetry.cinemaStage || telemetry.cinemaStage === 'inactive'
-                          ? 'border-[#fbbf24]/60 bg-[#fbbf24]/18 text-[#fde68a]'
+                          ? '!border-[#fbbf24]/70 !bg-[#fbbf24]/22 text-[#fde68a]'
                           : 'text-[#cbd5e1]'
                       }`}
                     >
@@ -1722,32 +1764,23 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
                         setMoreMenuOpen(false);
                         onSwitchMode('cinema');
                       }}
-                      className={`rf-control-btn inline-flex min-h-[38px] items-center justify-center gap-1 rounded-xl px-2 text-[11px] font-semibold whitespace-nowrap ${
+                      className={`rf-gel-chip inline-flex min-h-[38px] items-center justify-center gap-1 rounded-xl px-2 text-[11px] font-semibold whitespace-nowrap ${
                         telemetry.cinemaStage && telemetry.cinemaStage !== 'inactive'
-                          ? 'border-[#fbbf24]/60 bg-[#fbbf24]/18 text-[#fde68a]'
+                          ? '!border-[#fbbf24]/70 !bg-[#fbbf24]/22 text-[#fde68a]'
                           : 'text-[#cbd5e1]'
                       }`}
                     >
                       <Film className="h-3 w-3 shrink-0" aria-hidden="true" />
                       <span>Cinema</span>
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setMoreMenuOpen(false);
-                        onSwitchMode('forest');
-                      }}
-                      className="rf-control-btn inline-flex min-h-[38px] items-center justify-center gap-1 rounded-xl border-[#34d399]/50 bg-[#34d399]/16 px-2 text-[11px] font-semibold text-[#a7f3d0] whitespace-nowrap"
-                    >
-                      <Trees className="h-3 w-3 shrink-0 text-[#34d399]" aria-hidden="true" />
-                      <span>Forest Quest</span>
-                    </button>
                   </div>
                 </div>
               )}
 
+              <div className="rf-gel-divider" aria-hidden="true" />
+
               {/* Section 1: Quick Park Actions */}
-              <div className="space-y-2 py-3 border-b border-white/10">
+              <div className="space-y-2 py-3">
                 <p className="text-[11px] font-medium text-[#94a3b8]">Park Experiences</p>
                 <div className="grid grid-cols-2 gap-1.5">
                   <button
@@ -1947,7 +1980,9 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
                   </button>
                 )}
 
-                {onReplaySleighDrop && sleighRideStage === 'idle' && trainPalaceStage === 'inactive' && (
+                {onReplaySleighDrop &&
+                  sleighRideStage === 'idle' &&
+                  (trainPalaceStage === 'inactive' || trainPalaceStage === 'park_docked') && (
                   <button
                     type="button"
                     onClick={() => {
@@ -1965,6 +2000,53 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
                     </span>
                   </button>
                 )}
+
+                {sleighRideStage === 'idle' &&
+                  (trainPalaceStage === 'inactive' || trainPalaceStage === 'park_docked') &&
+                  (!telemetry.cinemaStage || telemetry.cinemaStage === 'inactive') && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMoreMenuOpen(false);
+                        if (trainPalaceStage === 'park_docked') {
+                          onBoardTrain();
+                        } else {
+                          onSummonTrain();
+                        }
+                      }}
+                      className="rf-control-btn flex min-h-[38px] w-full items-center justify-between gap-2 rounded-xl border-[#fbbf24]/45 bg-[#fbbf24]/14 px-3 text-xs font-semibold text-[#fde68a]"
+                    >
+                      <span className="inline-flex items-center gap-1.5">
+                        <TrainFront className="h-3.5 w-3.5 text-[#fbbf24]" aria-hidden="true" />
+                        <span>Ride Express Train</span>
+                      </span>
+                      <span className="font-mono-num text-[10px] text-[#7dd3fc]">
+                        Movie Hall
+                      </span>
+                    </button>
+                  )}
+
+                {onBoardReturnTrain &&
+                  (trainPalaceStage === 'movie_hall_docked' ||
+                    telemetry.cinemaStage === 'outside_gate' ||
+                    telemetry.cinemaStage === 'foyer_open') && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMoreMenuOpen(false);
+                        onBoardReturnTrain();
+                      }}
+                      className="rf-control-btn flex min-h-[38px] w-full items-center justify-between gap-2 rounded-xl border-[#34d399]/50 bg-[#34d399]/16 px-3 text-xs font-semibold text-[#a7f3d0]"
+                    >
+                      <span className="inline-flex items-center gap-1.5">
+                        <TrainFront className="h-3.5 w-3.5 text-[#34d399]" aria-hidden="true" />
+                        <span>Take Train Back to Park</span>
+                      </span>
+                      <span className="font-mono-num text-[10px] text-[#7dd3fc]">
+                        3D Park
+                      </span>
+                    </button>
+                  )}
 
                 {sleighPortalUnlocked && sleighRideStage === 'idle' && (
                   <button
@@ -2109,7 +2191,7 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
                     )}
                   </div>
                   <div
-                    className="grid grid-cols-5 gap-1 rounded-2xl border border-white/12 bg-white/[0.04] p-1"
+                    className="rf-gel-well grid grid-cols-5 gap-1 rounded-2xl p-1"
                     role="group"
                     aria-label="Sky and weather mood"
                   >
@@ -2128,9 +2210,9 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
                           }}
                           aria-pressed={active}
                           title={opt.label}
-                          className={`rounded-xl py-1.5 text-[10px] font-medium transition-colors truncate px-1 ${
+                          className={`rounded-xl py-1.5 text-[10px] font-semibold transition-all truncate px-1 ${
                             active
-                              ? 'border border-white/30 bg-white/15 text-[#f8fafc]'
+                              ? 'rf-gel-chip border-white/35 bg-white/15 text-[#f8fafc]'
                               : 'border border-transparent text-[#94a3b8] hover:text-[#e0f2fe]'
                           }`}
                           style={active ? { color: opt.accent } : undefined}
@@ -2145,7 +2227,7 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
                   <span className="text-[11px] font-medium text-[#94a3b8]">Park Lighting</span>
                   <div
-                    className="inline-flex items-center gap-1 rounded-full border border-white/12 bg-white/[0.04] p-0.5"
+                    className="rf-gel-well inline-flex items-center gap-1 rounded-full p-1"
                     role="group"
                     aria-label="Park ambience mood"
                   >
@@ -2163,9 +2245,9 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
                           type="button"
                           onClick={() => onSelectAmbiencePreset(preset.id)}
                           aria-pressed={active}
-                          className={`rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                          className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition-all ${
                             active
-                              ? 'bg-[#fbbf24]/24 text-[#fde68a]'
+                              ? 'rf-gel-chip border-[#fbbf24]/55 bg-[#fbbf24]/24 text-[#fde68a]'
                               : 'text-[#cbd5e1] hover:text-[#f8fafc]'
                           }`}
                         >
@@ -2177,8 +2259,10 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
                 </div>
               </div>
 
+              <div className="rf-gel-divider" aria-hidden="true" />
+
               {/* Section 3: Graphics Quality & Camera Controls */}
-              <div className="space-y-2.5 py-3 border-b border-white/10">
+              <div className="space-y-2.5 py-3">
                 <div className="flex items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#94a3b8]">
                     <Gauge className="h-3.5 w-3.5 text-[#7dd3fc]" aria-hidden="true" />
@@ -2190,7 +2274,7 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
                 </div>
 
                 <div
-                  className="grid grid-cols-4 gap-1 rounded-full border border-white/12 bg-white/[0.04] p-1"
+                  className="rf-gel-well grid grid-cols-4 gap-1 rounded-full p-1"
                   role="group"
                   aria-label="Graphics quality mode"
                 >
@@ -2209,9 +2293,9 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
                         type="button"
                         onClick={() => onSelectQualityMode(modeOpt.id)}
                         aria-pressed={active}
-                        className={`rounded-full py-1.5 text-[11px] font-medium transition-colors ${
+                        className={`rounded-full py-1.5 text-[11px] font-semibold transition-all ${
                           active
-                            ? 'bg-[#7dd3fc]/22 text-[#e0f2fe] border border-[#7dd3fc]/50'
+                            ? 'rf-gel-chip bg-[#7dd3fc]/24 text-[#e0f2fe] !border-[#7dd3fc]/60'
                             : 'text-[#cbd5e1] hover:text-[#f8fafc] border border-transparent'
                         }`}
                       >
@@ -2376,7 +2460,7 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
           {/* Quiet Single-Line Top Notification Toast (stays near top bar, never blocks center) */}
           {(recoveryNotice || activityToast || gyroNotice || pointerLocked) && !moreMenuOpen && (
             <div className="pointer-events-none flex justify-center px-2">
-              <div className="pointer-events-auto rf-glass-pill rf-modal-enter flex max-w-md items-center gap-2 rounded-full border border-white/12 bg-[#040814]/84 px-3.5 py-1 text-[11px] sm:text-xs text-[#e0f2fe]">
+              <div className="pointer-events-auto rf-glass-pill rf-modal-enter flex max-w-md items-center gap-2 rounded-full px-3.5 py-1 text-[11px] sm:text-xs text-[#e0f2fe]">
                 {recoveryNotice && (
                   <ShieldAlert className="h-3.5 w-3.5 text-[#fbbf24] shrink-0" aria-hidden="true" />
                 )}
@@ -2406,7 +2490,7 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
               <div
                 role="region"
                 aria-label="Quick Park Guide"
-                className="pointer-events-auto rf-glass-panel rf-spatial-card rf-modal-enter w-full max-w-[332px] rounded-[20px] border border-[#fbbf24]/30 px-3.5 py-2.5 text-[#f8fafc]"
+                className="pointer-events-auto rf-glass-panel rf-spatial-card rf-modal-enter w-full max-w-[336px] rounded-[24px] border border-[#fbbf24]/30 px-4 py-3 text-[#f8fafc]"
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-mono-num text-[10px] font-semibold uppercase tracking-wider text-[#fbbf24]">
@@ -2434,11 +2518,11 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
                       ? 'Follow glowing parachute letters & the Map to spell S-A-N-T-A, plus find 7 golden Candy Canes!'
                       : 'Unlock the Secret Castle Door north of the Castle Tree, unwrap the Grand Gift, and board Santa’s Sleigh!'}
                 </p>
-                <div className="mt-2 flex items-center justify-end gap-2">
+                <div className="mt-2.5 flex items-center justify-end gap-2">
                   <button
                     type="button"
                     onClick={onAdvanceOnboarding}
-                    className="rf-cta-luminous inline-flex min-h-[28px] items-center gap-1 rounded-full bg-gradient-to-r from-[#fbbf24] to-[#f59e0b] px-3 py-1 text-[11px] font-bold text-[#030610]"
+                    className="rf-cta-luminous inline-flex min-h-[30px] items-center gap-1 rounded-full bg-gradient-to-r from-[#fbbf24] to-[#f59e0b] px-3.5 py-1 text-[11px] font-bold text-[#030610]"
                   >
                     <span>{onboardingStep >= 2 ? 'Got it!' : 'Next'}</span>
                   </button>
@@ -2461,7 +2545,7 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
         >
           <form
             onSubmit={handleConfirmEnter}
-            className="rf-glass-panel rf-spatial-card rf-modal-enter my-auto w-full max-w-xl rounded-[24px] p-5 sm:p-7 text-[#f8fafc]"
+            className="rf-glass-panel rf-spatial-card rf-modal-enter my-auto w-full max-w-xl rounded-[28px] p-5 sm:p-7 text-[#f8fafc]"
           >
             <div className="mb-3.5 flex items-start justify-between gap-4">
               <div>
@@ -2487,7 +2571,7 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
             </p>
 
             {/* Persona Preset Cards */}
-            <div className="mb-4 grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <div className="rf-gel-well mb-4 grid grid-cols-1 sm:grid-cols-3 gap-2 rounded-[22px] p-1.5">
               {CHARACTER_PRESETS.map((preset) => {
                 const active = selectedPresetId === preset.id;
                 return (
@@ -2495,10 +2579,10 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
                     key={preset.id}
                     type="button"
                     onClick={() => applyPreset(preset)}
-                    className={`flex flex-col items-start rounded-2xl border p-3 text-left transition-all ${
+                    className={`rf-gel-chip flex flex-col items-start rounded-2xl p-3 text-left ${
                       active
-                        ? 'border-[#7dd3fc]/65 bg-[#7dd3fc]/14 shadow-[inset_0_1px_1px_rgba(255,255,255,0.2)]'
-                        : 'border-white/14 bg-white/[0.04] hover:bg-white/[0.08]'
+                        ? '!border-[#7dd3fc]/75 !bg-[#7dd3fc]/18 shadow-[0_6px_18px_rgba(103,232,249,0.16)]'
+                        : 'text-[#e0f2fe]'
                     }`}
                   >
                     <div className="flex w-full items-center justify-between gap-2">
@@ -2506,7 +2590,7 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
                         {preset.roleTitle}
                       </span>
                       <span
-                        className="h-2.5 w-2.5 rounded-full shrink-0"
+                        className="h-3 w-3 rounded-full shrink-0 border border-white/55 shadow-[inset_0_1px_1px_rgba(255,255,255,0.8)]"
                         style={{ backgroundColor: preset.lanternColor }}
                         aria-hidden="true"
                       />
@@ -2546,7 +2630,7 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
                 <span className="mb-1.5 block text-xs font-medium text-[#cbd5e1]">
                   Handheld Lantern Glow
                 </span>
-                <div className="flex items-center gap-2 pt-1">
+                <div className="flex items-center gap-2.5 pt-1">
                   {LANTERN_SWATCHES.map((sw) => {
                     const chosen = draftSwatch.hex === sw.hex;
                     return (
@@ -2556,10 +2640,15 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
                         onClick={() => setDraftSwatch({ color: sw.color, hex: sw.hex })}
                         aria-label={sw.label}
                         title={sw.label}
-                        className={`h-8 w-8 rounded-full border-2 transition-transform ${
-                          chosen ? 'scale-110 border-white' : 'border-transparent opacity-75 hover:opacity-100'
+                        className={`rf-gel-orb h-8 w-8 rounded-full border-2 transition-transform ${
+                          chosen
+                            ? 'scale-110 !border-white shadow-[0_0_14px_rgba(255,255,255,0.45)]'
+                            : '!border-white/25 opacity-80 hover:opacity-100'
                         }`}
-                        style={{ backgroundColor: sw.color }}
+                        style={{
+                          backgroundImage: `radial-gradient(circle at 32% 28%, rgba(255,255,255,0.65) 0%, ${sw.color} 58%, rgba(4,8,20,0.4) 100%)`,
+                          backgroundColor: sw.color,
+                        }}
                       />
                     );
                   })}
@@ -2568,7 +2657,7 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
                 <span className="mt-3 mb-1.5 block text-xs font-medium text-[#cbd5e1]">
                   Hat &amp; Sleigh Scarf Color
                 </span>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2.5">
                   {HAT_SCARF_SWATCHES.map((sw) => {
                     const chosen = draftHatScarf.hex === sw.hex;
                     return (
@@ -2578,10 +2667,15 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
                         onClick={() => setDraftHatScarf({ color: sw.color, hex: sw.hex })}
                         aria-label={`Set hat and scarf color to ${sw.label}`}
                         title={sw.label}
-                        className={`h-7 w-7 rounded-full border-2 transition-transform ${
-                          chosen ? 'scale-110 border-white' : 'border-transparent opacity-75 hover:opacity-100'
+                        className={`rf-gel-orb h-7.5 w-7.5 rounded-full border-2 transition-transform ${
+                          chosen
+                            ? 'scale-110 !border-white shadow-[0_0_14px_rgba(255,255,255,0.45)]'
+                            : '!border-white/25 opacity-80 hover:opacity-100'
                         }`}
-                        style={{ backgroundColor: sw.color }}
+                        style={{
+                          backgroundImage: `radial-gradient(circle at 32% 28%, rgba(255,255,255,0.6) 0%, ${sw.color} 58%, rgba(4,8,20,0.4) 100%)`,
+                          backgroundColor: sw.color,
+                        }}
                       />
                     );
                   })}
@@ -2590,7 +2684,7 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
             </div>
 
             {onExportVisitors && (
-              <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-white/12 bg-white/[0.04] px-3.5 py-2.5">
+              <div className="rf-gel-well mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl px-3.5 py-2.5">
                 <div className="text-xs">
                   <span className="font-medium text-[#e0f2fe]">Local Visitor Log</span>
                   <span className="ml-2 font-mono-num text-[#94a3b8]">
@@ -2600,7 +2694,7 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
                 <button
                   type="button"
                   onClick={onExportVisitors}
-                  className="rf-control-btn inline-flex min-h-[32px] items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-medium text-[#fde68a] whitespace-nowrap"
+                  className="rf-control-btn inline-flex min-h-[34px] items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-medium text-[#fde68a] whitespace-nowrap"
                 >
                   <Download className="h-3.5 w-3.5 text-[#fbbf24]" aria-hidden="true" />
                   <span>Export christmas-park-visitors.json</span>
@@ -2608,7 +2702,9 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
               </div>
             )}
 
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/12 pt-4">
+            <div className="rf-gel-divider mb-4" aria-hidden="true" />
+
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <p className="text-xs text-[#94a3b8]">
                 Drag to look · Tap scene for sparkles · WASD or pad to walk
               </p>
@@ -2635,7 +2731,7 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
           aria-modal="true"
           aria-label="Christmas Park Postcard Snapshot"
         >
-          <div className="rf-glass-panel rf-spatial-card rf-modal-enter my-auto w-full max-w-lg rounded-[24px] p-4 sm:p-6 text-[#f8fafc]">
+          <div className="rf-glass-panel rf-spatial-card rf-modal-enter my-auto w-full max-w-lg rounded-[28px] p-4 sm:p-6 text-[#f8fafc]">
             <div className="mb-3 flex items-center justify-between gap-3">
               <div>
                 <p className="font-mono-num text-xs text-[#fbbf24]">
@@ -2657,11 +2753,11 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
               </button>
             </div>
 
-            <div className="overflow-hidden rounded-2xl border border-white/16 bg-[#050814]">
+            <div className="rf-gel-well overflow-hidden rounded-[22px] p-1.5">
               <img
                 src={postcardUrl}
                 alt="Captured 3D snapshot of Christmas Park VR"
-                className="block max-h-[58vh] w-full object-contain"
+                className="block max-h-[58vh] w-full rounded-2xl object-contain"
               />
             </div>
 
@@ -2772,7 +2868,7 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
         >
           <form
             onSubmit={handleApplyBanner}
-            className="rf-glass-panel rf-spatial-card rf-modal-enter my-auto w-full max-w-lg rounded-[24px] p-5 sm:p-6 text-[#f8fafc]"
+            className="rf-glass-panel rf-spatial-card rf-modal-enter my-auto w-full max-w-lg rounded-[28px] p-5 sm:p-6 text-[#f8fafc]"
           >
             <div className="mb-3 flex items-start justify-between gap-3">
               <div>
@@ -2857,19 +2953,22 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
 
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <span className="text-xs font-medium text-[#cbd5e1]">VIP Card Accent</span>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2.5">
                 {INVITE_ACCENTS.map((sw) => (
                   <button
                     key={sw.color}
                     type="button"
                     onClick={() => setInviteAccent(sw.color)}
                     aria-label={sw.label}
-                    className={`h-7 w-7 rounded-full border-2 transition-transform ${
+                    className={`rf-gel-orb h-7.5 w-7.5 rounded-full border-2 transition-transform ${
                       inviteAccent === sw.color
-                        ? 'scale-110 border-white'
-                        : 'border-transparent opacity-70 hover:opacity-100'
+                        ? 'scale-110 !border-white shadow-[0_0_12px_rgba(255,255,255,0.45)]'
+                        : '!border-white/25 opacity-80 hover:opacity-100'
                     }`}
-                    style={{ backgroundColor: sw.color }}
+                    style={{
+                      backgroundImage: `radial-gradient(circle at 32% 28%, rgba(255,255,255,0.6) 0%, ${sw.color} 58%, rgba(4,8,20,0.4) 100%)`,
+                      backgroundColor: sw.color,
+                    }}
                   />
                 ))}
               </div>
@@ -2896,7 +2995,7 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
             </div>
 
             <div
-              className="mb-4 rounded-2xl border bg-[#09142c]/80 px-4 py-3 text-center"
+              className="rf-gel-well mb-4 rounded-[22px] px-4 py-3.5 text-center"
               style={{ borderColor: `${inviteAccent}66` }}
             >
               <p className="font-display text-base sm:text-lg font-bold text-[#f8fafc]">
@@ -2971,7 +3070,8 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
               />
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-white/12 pt-4">
+            <div className="rf-gel-divider mb-4" aria-hidden="true" />
+            <div className="flex flex-wrap items-center justify-between gap-2.5">
               {greeting ? (
                 <button
                   type="button"
@@ -3013,7 +3113,7 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
         >
           <form
             onSubmit={handleWishSubmit}
-            className="rf-glass-panel rf-modal-enter my-auto w-full max-w-md rounded-[26px] p-5 sm:p-6 text-[#f8fafc]"
+            className="rf-glass-panel rf-spatial-card rf-modal-enter my-auto w-full max-w-md rounded-[28px] p-5 sm:p-6 text-[#f8fafc]"
           >
             <div className="mb-3 flex items-start justify-between gap-3">
               <div>
@@ -3082,7 +3182,8 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
             </div>
 
             {wishes.length > 0 && (
-              <div className="mt-5 border-t border-white/12 pt-3.5">
+              <div className="mt-5 pt-3.5">
+                <div className="rf-gel-divider mb-3.5" aria-hidden="true" />
                 <div className="mb-2 flex items-center justify-between">
                   <span className="text-xs font-medium text-[#cbd5e1]">Recent Park Wishes</span>
                   <button
@@ -3093,7 +3194,7 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
                     Clear
                   </button>
                 </div>
-                <ul className="max-h-36 space-y-1.5 overflow-y-auto pr-1">
+                <ul className="rf-gel-well max-h-36 space-y-1.5 overflow-y-auto rounded-2xl p-2">
                   {wishes.map((w) => (
                     <li
                       key={w.id}
@@ -3135,8 +3236,8 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
           aria-modal="true"
           aria-label="Christmas Greeting Card"
         >
-          <div className="rf-glass-panel rf-spatial-card rf-modal-enter w-full max-w-md rounded-[24px] p-6 sm:p-7 text-center text-[#f8fafc]">
-            <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-xl border border-[#fbbf24]/35 bg-[#fbbf24]/12">
+          <div className="rf-glass-panel rf-spatial-card rf-modal-enter w-full max-w-md rounded-[28px] p-6 sm:p-7 text-center text-[#f8fafc]">
+            <div className="rf-gel-orb mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full border-[#fbbf24]/45">
               <HeartHandshake className="h-5 w-5 text-[#fbbf24]" aria-hidden="true" />
             </div>
             <p className="font-mono-num text-[10.5px] uppercase tracking-[0.16em] text-[#fbbf24]">Christmas Park Invitation</p>
@@ -3144,7 +3245,7 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
               {greeting.recipient ? `Merry Christmas, ${greeting.recipient}!` : 'Merry Christmas!'}
             </h2>
             {greeting.note && (
-              <blockquote className="mt-3 rounded-xl border border-white/12 bg-[#030610]/60 px-4 py-3 text-sm italic leading-relaxed text-[#e0f2fe]">
+              <blockquote className="rf-gel-well mt-3 rounded-2xl px-4 py-3 text-sm italic leading-relaxed text-[#e0f2fe]">
                 &ldquo;{greeting.note}&rdquo;
               </blockquote>
             )}
@@ -3191,8 +3292,8 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
           aria-modal="true"
           aria-label="Merry Christmas Celebration"
         >
-          <div className="rf-glass-panel rf-spatial-card rf-modal-enter w-full max-w-md rounded-[24px] border-[#fbbf24]/35 p-6 sm:p-8 text-center text-[#f8fafc]">
-            <div className="mx-auto mb-3.5 flex h-14 w-14 items-center justify-center rounded-2xl border border-[#fbbf24]/45 bg-gradient-to-br from-[#ff5a5f]/30 to-[#fbbf24]/25 shadow-lg">
+          <div className="rf-glass-panel rf-spatial-card rf-modal-enter w-full max-w-md rounded-[28px] border-[#fbbf24]/35 p-6 sm:p-8 text-center text-[#f8fafc]">
+            <div className="rf-gel-orb mx-auto mb-3.5 flex h-14 w-14 items-center justify-center rounded-full border-[#fbbf24]/55">
               <Gift className="h-7 w-7 text-[#fbbf24]" aria-hidden="true" />
             </div>
 
@@ -3276,7 +3377,7 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
               <span>Show HUD</span>
             </button>
           ) : sleighRideStage === 'upper_greeting' ? (
-            <div className="pointer-events-auto rf-glass-panel rf-spatial-card rf-modal-enter w-full max-w-md rounded-[24px] border-[#fbbf24]/30 px-4 py-4 sm:px-6 sm:py-5 text-center text-[#f8fafc]">
+            <div className="pointer-events-auto rf-glass-panel rf-spatial-card rf-modal-enter w-full max-w-md rounded-[28px] border-[#fbbf24]/30 px-4 py-4 sm:px-6 sm:py-5 text-center text-[#f8fafc]">
               <p className="font-mono-num text-[10px] sm:text-[11px] uppercase tracking-wider text-[#fde68a]">
                 Upper Sky Starlight Overlook
               </p>
@@ -3343,7 +3444,7 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
               </div>
             </div>
           ) : sleighRideStage === 'star_summit' ? (
-            <div className="pointer-events-auto rf-glass-panel rf-spatial-card rf-modal-enter w-full max-w-md rounded-[24px] border-[#fde047]/35 px-4 py-4 sm:px-6 sm:py-5 text-center text-[#f8fafc]">
+            <div className="pointer-events-auto rf-glass-panel rf-spatial-card rf-modal-enter w-full max-w-md rounded-[28px] border-[#fde047]/35 px-4 py-4 sm:px-6 sm:py-5 text-center text-[#f8fafc]">
               <p className="font-mono-num text-[10px] sm:text-[11px] uppercase tracking-wider text-[#fde047]">
                 Celestial Starlight Summit · 148m
               </p>
@@ -3483,32 +3584,32 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
                 <EyeOff className="h-3.5 w-3.5 text-[#7dd3fc]" aria-hidden="true" />
               </button>
             </div>
-          ) : trainPalaceStage === 'ridge_stop' ? (
-            <div className="pointer-events-auto rf-glass-panel rf-spatial-card rf-modal-enter w-full max-w-md rounded-[24px] border-[#7dd3fc]/32 px-4 py-4 sm:px-6 sm:py-5 text-center text-[#f8fafc]">
+          ) : trainPalaceStage === 'movie_hall_stop' ? (
+            <div className="pointer-events-auto rf-glass-panel rf-spatial-card rf-modal-enter w-full max-w-md rounded-[28px] border-[#7dd3fc]/32 px-4 py-4 sm:px-6 sm:py-5 text-center text-[#f8fafc]">
               <p className="font-mono-num text-[10px] sm:text-[11px] uppercase tracking-wider text-[#7dd3fc]">
-                Snowy Mountain Ridge Summit
+                North Pole Midnight Cinema Platform
               </p>
               <h2 className="font-display mt-1 text-xl sm:text-2xl font-bold tracking-tight text-[#f8fafc]">
-                Santa&apos;s Party Palace Below!
+                Arrived at the Movie Hall!
               </h2>
               <p className="mt-1.5 text-xs sm:text-sm leading-relaxed text-[#cbd5e1]">
-                Look down into the mountain-ringed valley, then hop onto the glowing ice-snow slide straight to the party courtyard!
+                The North Pole Express stopped right beside the Movie Hall entrance. Step out onto the station platform to claim your ticket and enter!
               </p>
 
               <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
                 <button
                   type="button"
-                  onClick={onStartSnowSlide}
+                  onClick={onDisembarkTrain}
                   className="rf-cta-luminous inline-flex min-h-[46px] items-center gap-2 rounded-full bg-gradient-to-r from-[#7dd3fc] via-[#e0f2fe] to-[#fbbf24] px-6 py-2 text-xs sm:text-sm font-bold text-[#050814] shadow-[0_8px_26px_rgba(125,211,252,0.45)] whitespace-nowrap"
                 >
-                  <Wind className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>Slide Down Mountain</span>
+                  <Film className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>Get Off at Movie Hall</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={onCapturePostcard}
-                  aria-label="Capture Ridge Postcard"
+                  aria-label="Capture Train Arrival Postcard"
                   className="rf-control-btn inline-flex min-h-[44px] items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium text-[#e0f2fe] whitespace-nowrap"
                 >
                   <Camera className="h-3.5 w-3.5 text-[#7dd3fc]" aria-hidden="true" />
@@ -3525,24 +3626,63 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
                 </button>
               </div>
             </div>
-          ) : trainPalaceStage === 'train_ride' || trainPalaceStage === 'snow_slide' ? (
-            <div className="pointer-events-auto rf-glass-pill rf-modal-enter flex flex-wrap items-center justify-center gap-1.5 sm:gap-2 rounded-2xl sm:rounded-full px-3 sm:px-4 py-2 text-[#f8fafc] shadow-2xl max-w-[96vw]">
+          ) : trainPalaceStage === 'park_return_stop' ? (
+            <div className="pointer-events-auto rf-glass-panel rf-spatial-card rf-modal-enter w-full max-w-md rounded-[28px] border-[#34d399]/35 px-4 py-4 sm:px-6 sm:py-5 text-center text-[#f8fafc]">
+              <p className="font-mono-num text-[10px] sm:text-[11px] uppercase tracking-wider text-[#6ee7b7]">
+                North Pole Express · 3D Park Station
+              </p>
+              <h2 className="font-display mt-1 text-xl sm:text-2xl font-bold tracking-tight text-[#f8fafc]">
+                Back at Christmas Park!
+              </h2>
+              <p className="mt-1.5 text-xs sm:text-sm leading-relaxed text-[#cbd5e1]">
+                The express train pulled into Tree Plaza Station. Step off to explore the 3D Park, ice rink, castle, or board again anytime!
+              </p>
+
+              <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+                <button
+                  type="button"
+                  onClick={onDisembarkParkTrain || onContextInteract}
+                  className="rf-cta-luminous inline-flex min-h-[46px] items-center gap-2 rounded-full bg-gradient-to-r from-[#34d399] via-[#7dd3fc] to-[#fbbf24] px-6 py-2 text-xs sm:text-sm font-bold text-[#050814] shadow-[0_8px_26px_rgba(52,211,153,0.45)] whitespace-nowrap"
+                >
+                  <Sparkles className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>Step Off into 3D Park</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={onCapturePostcard}
+                  aria-label="Capture Park Arrival Postcard"
+                  className="rf-control-btn inline-flex min-h-[44px] items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium text-[#e0f2fe] whitespace-nowrap"
+                >
+                  <Camera className="h-3.5 w-3.5 text-[#7dd3fc]" aria-hidden="true" />
+                  <span>Snapshot</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setPureView(true)}
+                  aria-label="Hide HUD for Pure View"
+                  className="rf-control-btn flex h-11 w-11 items-center justify-center rounded-full text-[#cbd5e1]"
+                >
+                  <EyeOff className="h-4 w-4 text-[#7dd3fc]" aria-hidden="true" />
+                </button>
+              </div>
+            </div>
+          ) : trainPalaceStage === 'train_ride' || trainPalaceStage === 'train_return_ride' ? (
+            <div className="pointer-events-auto rf-glass-pill rf-modal-enter flex flex-wrap items-center justify-center gap-1.5 sm:gap-2 rounded-3xl sm:rounded-full px-3 sm:px-4 py-2 text-[#f8fafc] shadow-2xl max-w-[96vw]">
               <div className="flex items-center gap-1.5 sm:gap-2 text-[11px] sm:text-xs font-medium text-[#e0f2fe]">
-                {trainPalaceStage === 'train_ride' ? (
-                  <TrainFront className="h-4 w-4 text-[#fbbf24] shrink-0" aria-hidden="true" />
-                ) : (
-                  <Wind className="h-4 w-4 text-[#7dd3fc] shrink-0" aria-hidden="true" />
-                )}
+                <TrainFront className="h-4 w-4 text-[#fbbf24] shrink-0" aria-hidden="true" />
                 <span>
-                  {trainPalaceStage === 'train_ride'
-                    ? 'Cozy Window Seat · Cabins & Winter Forest'
-                    : 'Mountain Snow Slide · Gliding down into Santa’s Party Palace Valley!'}
+                  {trainPalaceStage === 'train_return_ride'
+                    ? 'Returning to 3D Park · Cabins & Winter Forest'
+                    : 'Cozy Window Seat · Cabins & Winter Forest'}
                 </span>
               </div>
 
-              {trainPalaceStage === 'train_ride' && onTrainLook && (
+              {(trainPalaceStage === 'train_ride' || trainPalaceStage === 'train_return_ride') &&
+                onTrainLook && (
                 <div
-                  className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-black/30 p-0.5"
+                  className="rf-gel-well inline-flex items-center gap-1 rounded-full p-0.5"
                   role="group"
                   aria-label="Train window view controls"
                 >
@@ -3551,10 +3691,10 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
                     onClick={() => onTrainLook('left')}
                     aria-pressed={trainWindowLookMode === 'left'}
                     aria-label="Look out Left Window"
-                    className={`inline-flex min-h-[36px] items-center gap-1 rounded-full px-2.5 text-[11px] font-semibold transition ${
+                    className={`rf-gel-chip inline-flex min-h-[34px] items-center gap-1 rounded-full px-2.5 text-[11px] font-semibold ${
                       trainWindowLookMode === 'left'
-                        ? 'bg-[#fbbf24] text-[#050814] shadow'
-                        : 'text-[#e0f2fe] hover:bg-white/10'
+                        ? '!border-[#fbbf24]/80 !bg-[#fbbf24] !text-[#050814] shadow'
+                        : 'text-[#e0f2fe]'
                     }`}
                   >
                     <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
@@ -3565,10 +3705,10 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
                     onClick={() => onTrainLook('ahead')}
                     aria-pressed={trainWindowLookMode === 'ahead'}
                     aria-label="Look Ahead"
-                    className={`inline-flex min-h-[36px] items-center rounded-full px-2.5 text-[11px] font-semibold transition ${
+                    className={`rf-gel-chip inline-flex min-h-[34px] items-center rounded-full px-2.5 text-[11px] font-semibold ${
                       trainWindowLookMode === 'ahead'
-                        ? 'bg-[#7dd3fc] text-[#050814] shadow'
-                        : 'text-[#e0f2fe] hover:bg-white/10'
+                        ? '!border-[#7dd3fc]/80 !bg-[#7dd3fc] !text-[#050814] shadow'
+                        : 'text-[#e0f2fe]'
                     }`}
                   >
                     <span>Ahead</span>
@@ -3578,10 +3718,10 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
                     onClick={() => onTrainLook('right')}
                     aria-pressed={trainWindowLookMode === 'right'}
                     aria-label="Look out Right Window"
-                    className={`inline-flex min-h-[36px] items-center gap-1 rounded-full px-2.5 text-[11px] font-semibold transition ${
+                    className={`rf-gel-chip inline-flex min-h-[34px] items-center gap-1 rounded-full px-2.5 text-[11px] font-semibold ${
                       trainWindowLookMode === 'right'
-                        ? 'bg-[#fbbf24] text-[#050814] shadow'
-                        : 'text-[#e0f2fe] hover:bg-white/10'
+                        ? '!border-[#fbbf24]/80 !bg-[#fbbf24] !text-[#050814] shadow'
+                        : 'text-[#e0f2fe]'
                     }`}
                   >
                     <span>Right</span>
@@ -3656,7 +3796,7 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
                       type="button"
                       onClick={() => onRingCarillonNote(idx)}
                       aria-label={`Ring bell note ${note}`}
-                      className="rf-control-btn flex h-9 w-9 items-center justify-center rounded-full border-[#fbbf24]/45 bg-[#fbbf24]/14 font-mono-num text-xs font-bold text-[#fde68a] hover:bg-[#fbbf24]/28 active:scale-95"
+                      className="rf-gel-orb flex h-9 w-9 items-center justify-center rounded-full !border-[#fbbf24]/55 !bg-[#fbbf24]/18 font-mono-num text-xs font-bold text-[#fde68a]"
                     >
                       {note}
                     </button>
@@ -3668,7 +3808,7 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
               )}
 
               <div className="flex w-full items-end justify-between gap-3">
-              {/* Bottom-Left: Semi-Transparent Virtual Movement Thumb-Stick */}
+              {/* Bottom-Left: Glossy Gel Virtual Movement Thumb-Stick */}
               <div
                 ref={stickRef}
                 onPointerDown={handleStickPointerDown}
@@ -3678,37 +3818,40 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
                 role="application"
                 aria-label="Virtual movement thumb-stick (or use WASD / Arrow keys)"
                 title="Drag to walk smoothly (or use WASD / Arrow keys)"
-                className={`pointer-events-auto rf-glass-pill relative flex h-[86px] w-[86px] sm:h-[98px] sm:w-[98px] shrink-0 touch-none select-none items-center justify-center rounded-full border transition-colors ${
+                className={`pointer-events-auto rf-gel-orb relative flex h-[88px] w-[88px] sm:h-[100px] sm:w-[100px] shrink-0 touch-none select-none items-center justify-center rounded-full transition-colors ${
                   stickActive
-                    ? 'border-[#7dd3fc]/70 bg-[#050c1d]/82'
-                    : 'border-white/14 bg-[#040814]/68'
+                    ? '!border-[#7dd3fc]/75 shadow-[0_0_24px_rgba(125,211,252,0.3)]'
+                    : ''
                 }`}
               >
                 {/* Subtle cardinal direction ticks inside pad */}
-                <span className="pointer-events-none absolute top-1.5 left-1/2 h-1 w-1 -translate-x-1/2 rounded-full bg-white/30" aria-hidden="true" />
-                <span className="pointer-events-none absolute bottom-1.5 left-1/2 h-1 w-1 -translate-x-1/2 rounded-full bg-white/25" aria-hidden="true" />
-                <span className="pointer-events-none absolute left-1.5 top-1/2 h-1 w-1 -translate-y-1/2 rounded-full bg-white/25" aria-hidden="true" />
-                <span className="pointer-events-none absolute right-1.5 top-1/2 h-1 w-1 -translate-y-1/2 rounded-full bg-white/25" aria-hidden="true" />
+                <span className="pointer-events-none absolute top-1.5 left-1/2 h-1 w-1 -translate-x-1/2 rounded-full bg-white/35" aria-hidden="true" />
+                <span className="pointer-events-none absolute bottom-1.5 left-1/2 h-1 w-1 -translate-x-1/2 rounded-full bg-white/28" aria-hidden="true" />
+                <span className="pointer-events-none absolute left-1.5 top-1/2 h-1 w-1 -translate-y-1/2 rounded-full bg-white/28" aria-hidden="true" />
+                <span className="pointer-events-none absolute right-1.5 top-1/2 h-1 w-1 -translate-y-1/2 rounded-full bg-white/28" aria-hidden="true" />
 
                 <div
-                  className="pointer-events-none h-10 w-10 rounded-full border border-white/14 bg-white/[0.03]"
+                  className="pointer-events-none rf-gel-well h-11 w-11 rounded-full"
                   aria-hidden="true"
                 />
                 <div
-                  className={`pointer-events-none absolute h-9 w-9 sm:h-10 sm:w-10 rounded-full border shadow-[0_4px_16px_rgba(0,0,0,0.45)] transition-transform ${
+                  className={`pointer-events-none absolute h-9.5 w-9.5 sm:h-10.5 sm:w-10.5 rounded-full border shadow-[0_6px_18px_rgba(0,0,0,0.52),inset_0_2px_2px_rgba(255,255,255,0.65)] transition-transform ${
                     stickActive
-                      ? 'duration-0 border-[#fbbf24] bg-gradient-to-br from-[#fbbf24]/92 to-[#f59e0b]/88'
-                      : 'duration-150 border-[#7dd3fc]/60 bg-gradient-to-br from-[#7dd3fc]/38 to-[#1e3a8a]/75'
+                      ? 'duration-0 border-[#fef08a]'
+                      : 'duration-150 border-[#bae6fd]/75'
                   }`}
                   style={{
                     transform: `translate3d(${stickOffset.x}px, ${stickOffset.y}px, 0)`,
+                    backgroundImage: stickActive
+                      ? 'radial-gradient(circle at 34% 26%, #ffffff 0%, #fde68a 42%, #f59e0b 100%)'
+                      : 'radial-gradient(circle at 34% 26%, rgba(255,255,255,0.72) 0%, rgba(125,211,252,0.58) 44%, rgba(30,58,138,0.88) 100%)',
                   }}
                   aria-hidden="true"
                 />
               </div>
 
-              {/* Bottom-Right: Compact Helper Row (Sprint + Look/Exit) + Context-Sensitive Action CTA */}
-              <div className="pointer-events-auto flex flex-col items-end gap-2 shrink-0 max-w-[236px]">
+              {/* Bottom-Right: Compact Helper Row (Sprint + Look/Return Train/Exit) + Context-Sensitive Action CTA */}
+              <div className="pointer-events-auto flex flex-col items-end gap-2 shrink-0 max-w-[264px]">
                 {/* Compact Ergonomic Helper Row (>= 44px touch targets) */}
                 <div className="flex items-center gap-1.5">
                   <button
@@ -3730,6 +3873,23 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
                     <span>{sprintActive ? 'Fast' : 'Run'}</span>
                   </button>
 
+                  {onBoardReturnTrain &&
+                    (telemetry.cinemaStage === 'outside_gate' ||
+                      telemetry.cinemaStage === 'foyer_open' ||
+                      trainPalaceStage === 'movie_hall_docked') && (
+                      <button
+                        type="button"
+                        onClick={onBoardReturnTrain}
+                        aria-label="Take Train Back to 3D Park"
+                        title="Take Train Back to 3D Park"
+                        className="rf-control-btn rf-glass-pill inline-flex h-11 min-w-[44px] items-center justify-center gap-1.5 rounded-full border-[#34d399]/55 bg-[#34d399]/18 px-3 text-xs font-semibold text-[#a7f3d0] whitespace-nowrap"
+                      >
+                        <TrainFront className="h-4 w-4 text-[#34d399]" aria-hidden="true" />
+                        <span className="sm:hidden">Park</span>
+                        <span className="hidden sm:inline">Train · Park</span>
+                      </button>
+                    )}
+
                   {telemetry.cinemaStage === 'outside_gate' ||
                   telemetry.cinemaStage === 'foyer_open' ? (
                     <button
@@ -3742,11 +3902,11 @@ export const ParkHUD: React.FC<ParkHUDProps> = ({
                       <LogOut className="h-4 w-4 text-[#fbbf24]" aria-hidden="true" />
                       <span>Exit</span>
                     </button>
-                  ) : trainPalaceStage === 'palace_courtyard' ? (
+                  ) : trainPalaceStage === 'movie_hall_docked' ? (
                     <button
                       type="button"
                       onClick={onExitFromPalace}
-                      aria-label="Exit Party Palace to Home"
+                      aria-label="Exit Movie Hall Platform to Home"
                       title="Exit Christmas Park VR"
                       className="rf-control-btn rf-glass-pill inline-flex h-11 min-w-[44px] items-center justify-center gap-1.5 rounded-full border-[#34d399]/50 bg-[#34d399]/16 px-3 text-xs font-semibold text-[#a7f3d0] whitespace-nowrap"
                     >

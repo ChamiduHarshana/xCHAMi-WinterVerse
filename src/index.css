@@ -3,13 +3,21 @@
 @layer base {
   :root {
     --bg-canvas: #030610;
-    --bg-panel: rgba(7, 11, 22, 0.74);
-    --bg-panel-soft: rgba(9, 14, 28, 0.66);
-    --bg-control: rgba(255, 255, 255, 0.055);
-    --border-glass: rgba(255, 255, 255, 0.11);
-    --border-glass-strong: rgba(103, 232, 249, 0.45);
-    --specular-top: inset 0 1px 0 rgba(255, 255, 255, 0.14),
-      inset 1px 0 0 rgba(255, 255, 255, 0.06);
+    --bg-panel: rgba(10, 18, 38, 0.64);
+    --bg-panel-soft: rgba(12, 21, 44, 0.56);
+    --bg-control: rgba(255, 255, 255, 0.068);
+    --border-glass: rgba(255, 255, 255, 0.14);
+    --border-glass-strong: rgba(125, 211, 252, 0.54);
+    --gel-specular-top: inset 0 1.5px 1px rgba(255, 255, 255, 0.26),
+      inset 0 12px 24px -12px rgba(224, 242, 254, 0.16),
+      inset 0 -8px 18px -10px rgba(103, 232, 249, 0.11),
+      inset 1px 0 0 rgba(255, 255, 255, 0.10);
+    --gel-pill-specular: inset 0 1.5px 1px rgba(255, 255, 255, 0.28),
+      inset 0 8px 14px -8px rgba(224, 242, 254, 0.18),
+      inset 0 -4px 10px -6px rgba(103, 232, 249, 0.12),
+      inset 1px 0 0 rgba(255, 255, 255, 0.10);
+    --gel-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+    --gel-settle: cubic-bezier(0.16, 1, 0.3, 1);
 
     --text-primary: #f8fafc;
     --text-secondary: #cbd5e1;
@@ -54,37 +62,147 @@
   }
 }
 
-/* Spatial obsidian dark glassmorphism with crisp 1px architectural hairlines */
+/* ============================================================================
+   GEL / JELLY GLASS DESIGN SYSTEM (GPU-friendly spatial translucency)
+   ============================================================================ */
+
 .rf-glass-panel {
-  background: linear-gradient(160deg, rgba(10, 16, 32, 0.78), rgba(4, 7, 16, 0.88));
-  backdrop-filter: blur(22px) saturate(145%);
-  -webkit-backdrop-filter: blur(22px) saturate(145%);
+  background-image:
+    radial-gradient(125% 58% at 50% -6%, rgba(255, 255, 255, 0.15) 0%, rgba(186, 230, 253, 0.05) 44%, transparent 72%),
+    linear-gradient(162deg, rgba(16, 28, 58, 0.64) 0%, rgba(8, 14, 32, 0.76) 56%, rgba(4, 8, 20, 0.84) 100%);
+  backdrop-filter: blur(22px) saturate(158%);
+  -webkit-backdrop-filter: blur(22px) saturate(158%);
   border: 1px solid var(--border-glass);
-  border-top-color: rgba(255, 255, 255, 0.18);
-  border-left-color: rgba(255, 255, 255, 0.13);
-  box-shadow: var(--specular-top), 0 24px 64px rgba(1, 3, 10, 0.72);
+  border-top-color: rgba(255, 255, 255, 0.30);
+  border-left-color: rgba(255, 255, 255, 0.18);
+  border-bottom-color: rgba(125, 211, 252, 0.14);
+  box-shadow:
+    var(--gel-specular-top),
+    0 24px 64px rgba(1, 3, 12, 0.68),
+    0 4px 18px rgba(6, 18, 46, 0.34);
 }
 
 .rf-glass-pill {
-  background: linear-gradient(160deg, rgba(9, 14, 28, 0.76), rgba(4, 7, 16, 0.86));
-  backdrop-filter: blur(20px) saturate(145%);
-  -webkit-backdrop-filter: blur(20px) saturate(145%);
+  background-image:
+    radial-gradient(110% 70% at 50% 0%, rgba(255, 255, 255, 0.17) 0%, rgba(186, 230, 253, 0.05) 52%, transparent 78%),
+    linear-gradient(168deg, rgba(16, 27, 56, 0.66) 0%, rgba(7, 13, 28, 0.78) 100%);
+  backdrop-filter: blur(18px) saturate(155%);
+  -webkit-backdrop-filter: blur(18px) saturate(155%);
   border: 1px solid var(--border-glass);
-  border-top-color: rgba(255, 255, 255, 0.18);
-  border-left-color: rgba(255, 255, 255, 0.12);
-  box-shadow: var(--specular-top), 0 12px 32px rgba(1, 3, 10, 0.62);
+  border-top-color: rgba(255, 255, 255, 0.28);
+  border-left-color: rgba(255, 255, 255, 0.17);
+  border-bottom-color: rgba(125, 211, 252, 0.14);
+  box-shadow:
+    var(--gel-pill-specular),
+    0 12px 30px rgba(1, 3, 12, 0.56);
 }
 
 .rf-spatial-card {
-  background: linear-gradient(165deg, rgba(11, 17, 34, 0.72), rgba(5, 8, 18, 0.84));
-  border: 1px solid rgba(255, 255, 255, 0.10);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.10), 0 18px 46px rgba(1, 3, 10, 0.56);
-  transition: border-color 0.2s cubic-bezier(0.16, 1, 0.3, 1),
-    transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  background-image:
+    radial-gradient(120% 60% at 50% -4%, rgba(255, 255, 255, 0.13) 0%, rgba(186, 230, 253, 0.04) 46%, transparent 74%),
+    linear-gradient(164deg, rgba(16, 27, 54, 0.62) 0%, rgba(7, 12, 26, 0.78) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  border-top-color: rgba(255, 255, 255, 0.26);
+  border-left-color: rgba(255, 255, 255, 0.16);
+  box-shadow:
+    var(--gel-specular-top),
+    0 18px 46px rgba(1, 3, 12, 0.54);
+  transition:
+    border-color 0.22s var(--gel-settle),
+    transform 0.28s var(--gel-spring),
+    filter 0.22s ease;
 }
 
 .rf-spatial-card:hover {
-  border-color: rgba(255, 255, 255, 0.20);
+  border-color: rgba(186, 230, 253, 0.28);
+  border-top-color: rgba(255, 255, 255, 0.36);
+}
+
+/* Recessed translucent jelly well for nested groups, metrics, and tracks */
+.rf-gel-well {
+  background-image: linear-gradient(
+    180deg,
+    rgba(3, 7, 18, 0.64) 0%,
+    rgba(9, 17, 38, 0.48) 100%
+  );
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  border-top-color: rgba(2, 5, 14, 0.55);
+  border-bottom-color: rgba(255, 255, 255, 0.15);
+  box-shadow:
+    inset 0 2px 7px rgba(0, 0, 0, 0.52),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.12),
+    0 1px 0 rgba(255, 255, 255, 0.04);
+}
+
+/* Glossy droplet orb for icon buttons, S-A-N-T-A seals, thumb pad & badges */
+.rf-gel-orb {
+  background-image:
+    radial-gradient(circle at 32% 24%, rgba(255, 255, 255, 0.28) 0%, rgba(186, 230, 253, 0.08) 38%, transparent 66%),
+    linear-gradient(165deg, rgba(22, 38, 76, 0.72) 0%, rgba(7, 13, 30, 0.84) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-top-color: rgba(255, 255, 255, 0.34);
+  box-shadow:
+    inset 0 2px 2px rgba(255, 255, 255, 0.28),
+    inset 0 -4px 8px rgba(103, 232, 249, 0.10),
+    0 8px 20px rgba(1, 4, 14, 0.52);
+  touch-action: manipulation;
+  transition:
+    transform 0.26s var(--gel-spring),
+    border-color 0.2s ease,
+    filter 0.2s ease;
+}
+
+.rf-gel-orb:hover:not(:disabled) {
+  transform: translateY(-1.5px) scale(1.045);
+  border-color: rgba(125, 211, 252, 0.56);
+  filter: brightness(1.06);
+}
+
+.rf-gel-orb:active:not(:disabled) {
+  transform: translateY(1px) scale(0.92);
+  transition-duration: 0.1s;
+}
+
+/* Plump jelly pill/segment chip for interactive tabs & toggles */
+.rf-gel-chip {
+  background-image:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0.03) 55%, rgba(103, 232, 249, 0.04) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-top-color: rgba(255, 255, 255, 0.25);
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.22),
+    inset 0 -3px 6px rgba(2, 6, 18, 0.26),
+    0 4px 12px rgba(1, 4, 14, 0.28);
+  touch-action: manipulation;
+  transition:
+    transform 0.26s var(--gel-spring),
+    border-color 0.18s ease,
+    filter 0.18s ease,
+    background-color 0.18s ease;
+}
+
+.rf-gel-chip:hover:not(:disabled) {
+  transform: translateY(-1.5px) scale(1.018);
+  border-color: rgba(125, 211, 252, 0.45);
+  border-top-color: rgba(255, 255, 255, 0.34);
+  filter: brightness(1.06);
+}
+
+.rf-gel-chip:active:not(:disabled) {
+  transform: translateY(1px) scale(0.95);
+  transition-duration: 0.09s;
+}
+
+.rf-gel-divider {
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.14) 22%,
+    rgba(125, 211, 252, 0.24) 50%,
+    rgba(255, 255, 255, 0.14) 78%,
+    transparent 100%
+  );
 }
 
 .rf-editorial-kicker {
@@ -95,58 +213,100 @@
   text-transform: uppercase;
 }
 
+/* Gel-recessed input field with luminous cyan focus meniscus */
 .rf-input {
-  transition: border-color 0.18s cubic-bezier(0.16, 1, 0.3, 1),
-    background-color 0.18s ease,
-    box-shadow 0.2s ease;
-  box-shadow: inset 0 1px 2px rgba(1, 3, 10, 0.55);
+  background-image: linear-gradient(
+    180deg,
+    rgba(3, 7, 18, 0.78) 0%,
+    rgba(8, 15, 34, 0.66) 100%
+  );
+  border-top-color: rgba(2, 5, 14, 0.55);
+  border-bottom-color: rgba(255, 255, 255, 0.18);
+  transition:
+    border-color 0.2s var(--gel-settle),
+    background-color 0.2s ease,
+    box-shadow 0.22s var(--gel-settle),
+    transform 0.24s var(--gel-spring);
+  box-shadow:
+    inset 0 2px 6px rgba(1, 3, 12, 0.62),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.12);
 }
 
 .rf-input:hover {
-  border-color: rgba(255, 255, 255, 0.24);
-  background-color: rgba(6, 10, 24, 0.9);
+  border-color: rgba(186, 230, 253, 0.30);
+  background-color: rgba(7, 13, 30, 0.88);
 }
 
 .rf-input:focus {
   outline: none;
-  border-color: rgba(103, 232, 249, 0.65);
-  background-color: rgba(6, 11, 26, 0.96);
-  box-shadow: 0 0 0 3px rgba(103, 232, 249, 0.14),
-    inset 0 1px 0 rgba(255, 255, 255, 0.10);
+  border-color: rgba(103, 232, 249, 0.74);
+  background-color: rgba(7, 14, 32, 0.94);
+  box-shadow:
+    0 0 0 3.5px rgba(103, 232, 249, 0.16),
+    0 6px 20px rgba(103, 232, 249, 0.12),
+    inset 0 1.5px 4px rgba(1, 4, 14, 0.50),
+    inset 0 -1px 0 rgba(224, 242, 254, 0.24);
 }
 
 .rf-input:-webkit-autofill,
 .rf-input:-webkit-autofill:hover,
 .rf-input:-webkit-autofill:focus {
   -webkit-text-fill-color: #f8fafc;
-  -webkit-box-shadow: 0 0 0 1000px #050916 inset;
+  -webkit-box-shadow: 0 0 0 1000px #060b1b inset;
   transition: background-color 5000s ease-in-out 0s;
 }
 
+/* Tactile squishy gel control button */
 .rf-control-btn {
-  background: var(--bg-control);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  background-color: var(--bg-control);
+  background-image: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.13) 0%,
+    rgba(255, 255, 255, 0.035) 54%,
+    rgba(103, 232, 249, 0.04) 100%
+  );
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-top-color: rgba(255, 255, 255, 0.27);
+  border-left-color: rgba(255, 255, 255, 0.18);
+  box-shadow:
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.24),
+    inset 0 -3px 6px rgba(2, 6, 18, 0.24),
+    0 6px 16px rgba(1, 4, 14, 0.36);
   color: var(--text-primary);
   touch-action: manipulation;
-  transition: transform 0.16s cubic-bezier(0.16, 1, 0.3, 1),
-    background-color 0.18s ease,
-    border-color 0.18s ease,
-    color 0.18s ease,
-    box-shadow 0.18s ease;
+  transition:
+    transform 0.26s var(--gel-spring),
+    background-color 0.2s ease,
+    border-color 0.2s ease,
+    color 0.2s ease,
+    box-shadow 0.22s ease,
+    filter 0.18s ease;
 }
 
-.rf-control-btn:hover {
-  background: rgba(255, 255, 255, 0.11);
+.rf-control-btn:hover:not(:disabled) {
+  transform: translateY(-1.5px) scale(1.02);
+  background-color: rgba(255, 255, 255, 0.12);
   border-color: var(--border-glass-strong);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 6px 18px rgba(1, 4, 14, 0.4);
+  border-top-color: rgba(255, 255, 255, 0.38);
+  box-shadow:
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.34),
+    inset 0 -3px 8px rgba(103, 232, 249, 0.14),
+    0 10px 24px rgba(1, 5, 18, 0.50);
+  filter: brightness(1.05);
 }
 
-.rf-control-btn:active {
-  transform: scale(0.97);
+.rf-control-btn:active:not(:disabled) {
+  transform: translateY(1px) scale(0.945);
+  transition-duration: 0.09s;
+}
+
+.rf-control-btn:disabled {
+  cursor: not-allowed;
 }
 
 .rf-control-btn:focus-visible,
+.rf-gel-chip:focus-visible,
+.rf-gel-orb:focus-visible,
 .rf-slider:focus-visible,
 .rf-input:focus-visible,
 a:focus-visible,
@@ -155,14 +315,38 @@ button:focus-visible {
   outline-offset: 2px;
 }
 
-/* Restrained luminous specular sweep on primary CTA */
+/* Coated glossy jelly primary CTA with curved specular sheen */
 .rf-cta-luminous {
   position: relative;
   overflow: hidden;
   touch-action: manipulation;
-  transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1),
-    box-shadow 0.2s ease,
-    filter 0.18s ease;
+  border: 1px solid rgba(255, 255, 255, 0.32);
+  border-top-color: rgba(255, 255, 255, 0.56);
+  box-shadow:
+    inset 0 2px 2px rgba(255, 255, 255, 0.54),
+    inset 0 -3px 8px rgba(4, 10, 26, 0.24),
+    0 12px 28px rgba(2, 6, 20, 0.48),
+    0 0 22px rgba(251, 191, 36, 0.16);
+  transition:
+    transform 0.28s var(--gel-spring),
+    box-shadow 0.22s ease,
+    filter 0.2s ease;
+}
+
+.rf-cta-luminous::before {
+  content: "";
+  position: absolute;
+  left: 6%;
+  right: 6%;
+  top: 2px;
+  height: 44%;
+  border-radius: 9999px;
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.44) 0%,
+    rgba(255, 255, 255, 0.06) 100%
+  );
+  pointer-events: none;
 }
 
 .rf-cta-luminous::after {
@@ -174,22 +358,28 @@ button:focus-visible {
     110deg,
     transparent 0%,
     rgba(255, 255, 255, 0.06) 38%,
-    rgba(255, 255, 255, 0.32) 50%,
+    rgba(255, 255, 255, 0.36) 50%,
     rgba(255, 255, 255, 0.06) 62%,
     transparent 100%
   );
   transform: translateX(-160%) skewX(-18deg);
   pointer-events: none;
-  animation: rfSpecularSweep 6.4s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+  animation: rfSpecularSweep 6.4s var(--gel-settle) infinite;
 }
 
-.rf-cta-luminous:hover {
-  transform: translateY(-1px);
-  filter: brightness(1.04);
+.rf-cta-luminous:hover:not(:disabled) {
+  transform: translateY(-2px) scale(1.022);
+  filter: brightness(1.05);
+  box-shadow:
+    inset 0 2px 2px rgba(255, 255, 255, 0.62),
+    inset 0 -3px 8px rgba(4, 10, 26, 0.20),
+    0 16px 34px rgba(2, 6, 20, 0.56),
+    0 0 28px rgba(251, 191, 36, 0.24);
 }
 
-.rf-cta-luminous:active {
-  transform: scale(0.98);
+.rf-cta-luminous:active:not(:disabled) {
+  transform: translateY(1px) scale(0.95);
+  transition-duration: 0.09s;
 }
 
 @keyframes rfSpecularSweep {
@@ -202,15 +392,15 @@ button:focus-visible {
   }
 }
 
-/* Smooth spatial modal entrance */
+/* Elastic gel entrance */
 .rf-modal-enter {
-  animation: rfModalEnter 0.22s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: rfModalEnter 0.26s var(--gel-spring) both;
 }
 
 @keyframes rfModalEnter {
   from {
     opacity: 0;
-    transform: translateY(8px) scale(0.98);
+    transform: translateY(10px) scale(0.96);
   }
   to {
     opacity: 1;
@@ -303,12 +493,12 @@ button:focus-visible {
   background: linear-gradient(
     90deg,
     transparent,
-    rgba(103, 232, 249, 0.35) 28%,
-    rgba(255, 209, 102, 0.42) 50%,
-    rgba(52, 211, 153, 0.30) 72%,
+    rgba(103, 232, 249, 0.42) 28%,
+    rgba(255, 209, 102, 0.5) 50%,
+    rgba(52, 211, 153, 0.36) 72%,
     transparent
   );
-  opacity: 0.8;
+  opacity: 0.85;
 }
 
 /* Gentle floating drift for preview lanterns */
@@ -359,18 +549,22 @@ button:focus-visible {
   }
 }
 
-/* Volume slider */
+/* Plump translucent gel track & convex droplet slider thumb */
 .rf-slider {
   -webkit-appearance: none;
   appearance: none;
-  height: 5px;
+  height: 8px;
   border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow:
+    inset 0 1.5px 3px rgba(0, 0, 0, 0.55),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.12);
   background: linear-gradient(
     90deg,
     var(--holly-red) 0%,
     var(--ice-blue) var(--vol-fill, 30%),
-    rgba(255, 255, 255, 0.16) var(--vol-fill, 30%),
-    rgba(255, 255, 255, 0.16) 100%
+    rgba(255, 255, 255, 0.12) var(--vol-fill, 30%),
+    rgba(255, 255, 255, 0.12) 100%
   );
   cursor: pointer;
 }
@@ -378,22 +572,38 @@ button:focus-visible {
 .rf-slider::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
-  width: 14px;
-  height: 14px;
+  width: 18px;
+  height: 18px;
   border-radius: 50%;
-  background: #ffffff;
-  border: 2px solid var(--ice-blue);
-  box-shadow: 0 0 10px rgba(125, 211, 252, 0.55);
+  background: radial-gradient(circle at 34% 28%, #ffffff 0%, #e0f2fe 58%, #67e8f9 100%);
+  border: 1.5px solid rgba(255, 255, 255, 0.88);
+  box-shadow:
+    inset 0 1.5px 2px rgba(255, 255, 255, 0.95),
+    0 2px 8px rgba(2, 6, 20, 0.55),
+    0 0 14px rgba(125, 211, 252, 0.65);
+  transition: transform 0.22s var(--gel-spring);
+}
+
+.rf-slider:active::-webkit-slider-thumb {
+  transform: scale(1.16);
 }
 
 .rf-slider::-moz-range-thumb {
-  width: 14px;
-  height: 14px;
+  width: 18px;
+  height: 18px;
   border-radius: 50%;
-  background: #ffffff;
-  border: 2px solid var(--ice-blue);
-  box-shadow: 0 0 10px rgba(125, 211, 252, 0.55);
+  background: radial-gradient(circle at 34% 28%, #ffffff 0%, #e0f2fe 58%, #67e8f9 100%);
+  border: 1.5px solid rgba(255, 255, 255, 0.88);
+  box-shadow:
+    inset 0 1.5px 2px rgba(255, 255, 255, 0.95),
+    0 2px 8px rgba(2, 6, 20, 0.55),
+    0 0 14px rgba(125, 211, 252, 0.65);
   cursor: pointer;
+  transition: transform 0.22s var(--gel-spring);
+}
+
+.rf-slider:active::-moz-range-thumb {
+  transform: scale(1.16);
 }
 
 @media (prefers-reduced-motion: reduce) {

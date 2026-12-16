@@ -67,11 +67,6 @@ interface ParkLandingPageProps {
   onOpenVrGiftScanner: () => void;
   onOpenTimeCapsule?: () => void;
   onOpenMovieTheater: () => void;
-  onEnterForestQuest: () => void;
-  heroBadgeUnlocked?: boolean;
-  forestBestTimeSec?: number | null;
-  forestBestCombo?: number;
-  forestBestScore?: number;
 }
 
 const LANTERN_SWATCHES = [
@@ -112,11 +107,6 @@ export const ParkLandingPage: React.FC<ParkLandingPageProps> = ({
   onOpenVrGiftScanner,
   onOpenTimeCapsule,
   onOpenMovieTheater,
-  onEnterForestQuest,
-  heroBadgeUnlocked = false,
-  forestBestTimeSec = null,
-  forestBestCombo = 0,
-  forestBestScore = 0,
 }) => {
   const [selectedPresetId, setSelectedPresetId] = useState(persona.id);
   const [draftSwatch, setDraftSwatch] = useState({
@@ -252,7 +242,7 @@ export const ParkLandingPage: React.FC<ParkLandingPageProps> = ({
           paddingRight: 'max(0.75rem, env(safe-area-inset-right))',
         }}
       >
-        <div className="rf-glass-pill rf-fairy-strand mx-auto flex min-h-[54px] max-w-6xl items-center justify-between gap-2 sm:gap-5 lg:gap-8 rounded-full border border-white/12 bg-[#040814]/84 px-3 sm:px-6 py-1.5">
+        <div className="rf-glass-pill rf-fairy-strand mx-auto flex min-h-[54px] max-w-6xl items-center justify-between gap-2 sm:gap-5 lg:gap-8 rounded-full px-3 sm:px-6 py-1.5">
           <a
             href="#park-home"
             className="min-w-0 truncate font-display text-base sm:text-xl lg:text-2xl font-bold tracking-tight text-[#f8fafc]"
@@ -447,12 +437,12 @@ export const ParkLandingPage: React.FC<ParkLandingPageProps> = ({
             </div>
 
             {/* Primary Action + Spatial Mode Switcher Panel */}
-            <div className="rf-glass-panel rf-spatial-card min-w-0 rounded-[24px] p-4 sm:p-6 space-y-3.5 sm:space-y-4">
+            <div className="rf-glass-panel rf-spatial-card min-w-0 rounded-[28px] p-4 sm:p-6 space-y-3.5 sm:space-y-4">
               {/* Primary Hero CTA */}
               <button
                 type="button"
                 onClick={() => handleEnter('enter')}
-                className="rf-cta-luminous flex min-h-[52px] w-full min-w-0 items-center justify-center gap-2.5 rounded-full bg-gradient-to-r from-[#ffd166] via-[#f59e0b] to-[#fbbf24] px-5 py-3 text-sm sm:text-base font-bold text-[#030610] shadow-[0_14px_34px_rgba(245,158,11,0.28)]"
+                className="rf-cta-luminous flex min-h-[52px] w-full min-w-0 items-center justify-center gap-2.5 rounded-full bg-gradient-to-r from-[#ffd166] via-[#f59e0b] to-[#fbbf24] px-5 py-3 text-sm sm:text-base font-bold text-[#030610]"
               >
                 <Sparkles className="h-4 w-4 shrink-0" aria-hidden="true" />
                 <span className="truncate">
@@ -484,7 +474,7 @@ export const ParkLandingPage: React.FC<ParkLandingPageProps> = ({
 
               {/* Christmas Movie Theater Hall Entry (Tickets Redeemed Exclusively Inside Hall) */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <div className="flex min-h-[44px] min-w-0 items-center justify-between gap-2 rounded-full border border-white/12 bg-[#050d1b]/88 px-3.5 py-2 text-xs text-[#cbd5e1]">
+                <div className="rf-gel-well flex min-h-[44px] min-w-0 items-center justify-between gap-2 rounded-full px-3.5 py-2 text-xs text-[#cbd5e1]">
                   <span className="inline-flex items-center gap-2 min-w-0">
                     {movieTicket?.status === 'unused' ? (
                       <Ticket className="h-3.5 w-3.5 text-[#34d399] shrink-0" aria-hidden="true" />
@@ -504,7 +494,7 @@ export const ParkLandingPage: React.FC<ParkLandingPageProps> = ({
                 <button
                   type="button"
                   onClick={onOpenMovieTheater}
-                  className="rf-cta-luminous inline-flex min-h-[44px] min-w-0 items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#fbbf24] via-[#f59e0b] to-[#34d399] px-3.5 py-2 text-xs font-bold text-[#030610] whitespace-nowrap shadow-[0_10px_24px_rgba(251,191,36,0.24)] transition-transform"
+                  className="rf-cta-luminous inline-flex min-h-[44px] min-w-0 items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#fbbf24] via-[#f59e0b] to-[#34d399] px-3.5 py-2 text-xs font-bold text-[#030610] whitespace-nowrap"
                 >
                   <Film className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   <span className="truncate">
@@ -515,47 +505,9 @@ export const ParkLandingPage: React.FC<ParkLandingPageProps> = ({
                 </button>
               </div>
 
-              {/* 3D Action-Adventure Game Mode: FrostBlitz: Star Rush */}
-              <div className="rf-spatial-card rounded-[18px] border border-[#34d399]/28 bg-[#050d1b]/88 p-3.5 space-y-2.5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <Trees className="h-4 w-4 text-[#34d399] shrink-0" aria-hidden="true" />
-                    <span className="text-xs sm:text-sm font-bold text-[#f8fafc] truncate">
-                      FrostBlitz: Star Rush
-                    </span>
-                  </div>
-                  {heroBadgeUnlocked ? (
-                    <span className="inline-flex items-center gap-1.5 font-mono-num text-[10.5px] font-semibold tracking-wide text-[#fde68a] whitespace-nowrap">
-                      <Star className="h-3 w-3 fill-current text-[#fbbf24]" aria-hidden="true" />
-                      <span>
-                        CHAMPION
-                        {forestBestTimeSec ? ` · ${Math.floor(forestBestTimeSec / 60)}:${String(forestBestTimeSec % 60).padStart(2, '0')}` : ''}
-                        {forestBestCombo > 0 ? ` · x${forestBestCombo}` : ''}
-                        {forestBestScore > 0 ? ` · ${forestBestScore} PTS` : ''}
-                      </span>
-                    </span>
-                  ) : (
-                    <span className="font-mono-num text-[10.5px] font-semibold uppercase tracking-wider text-[#6ee7b7] whitespace-nowrap">
-                      3D Action · +15 Coins
-                    </span>
-                  )}
-                </div>
-                <p className="text-[11.5px] leading-snug text-[#cbd5e1]">
-                  20 Milk Bottles + Milk Blaster Gun, Dash-Evade combat, 24 snowy landmarks, +10 HP Green Candies, and the Giant Gingerbread Boy Boss.
-                </p>
-                <button
-                  type="button"
-                  onClick={onEnterForestQuest}
-                  className="rf-cta-luminous flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#34d399] via-[#7dd3fc] to-[#fbbf24] px-4 py-2 text-xs sm:text-sm font-extrabold text-[#030610] shadow-[0_10px_24px_rgba(52,211,153,0.28)]"
-                >
-                  <Trees className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>Play FrostBlitz: Star Rush</span>
-                  <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
-                </button>
-              </div>
-
-              {/* Sleek Spatial Utility Controls */}
-              <div className="border-t border-white/10 pt-3.5 space-y-3">
+              {/* Sleek Gel Utility Controls */}
+              <div className="rf-gel-divider" />
+              <div className="space-y-3 pt-0.5">
                 {/* Graphics Quality Segmented Control */}
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#cbd5e1]">
@@ -566,7 +518,7 @@ export const ParkLandingPage: React.FC<ParkLandingPageProps> = ({
                   <div
                     role="group"
                     aria-label="Graphics quality preset"
-                    className="grid grid-cols-3 sm:inline-flex items-center gap-1 rounded-full border border-white/12 bg-[#030610]/80 p-1 w-full sm:w-auto"
+                    className="rf-gel-well grid grid-cols-3 sm:inline-flex items-center gap-1 rounded-full p-1 w-full sm:w-auto"
                   >
                     {QUALITY_OPTIONS.map((opt) => {
                       const active = resolvedUiQuality === opt.mode;
@@ -576,9 +528,9 @@ export const ParkLandingPage: React.FC<ParkLandingPageProps> = ({
                           type="button"
                           onClick={() => onSelectQualityMode(opt.mode)}
                           aria-pressed={active}
-                          className={`min-h-[36px] rounded-full px-2.5 sm:px-3 text-[11px] font-semibold transition-colors whitespace-nowrap text-center ${
+                          className={`min-h-[36px] rounded-full px-2.5 sm:px-3 text-[11px] font-semibold transition-all whitespace-nowrap text-center ${
                             active
-                              ? 'bg-[#67e8f9] text-[#050a18] shadow-sm'
+                              ? 'bg-gradient-to-b from-[#bae6fd] to-[#67e8f9] text-[#050a18] shadow-[inset_0_1.5px_1px_rgba(255,255,255,0.8),0_4px_12px_rgba(103,232,249,0.35)]'
                               : 'text-[#cbd5e1] hover:text-[#f8fafc]'
                           }`}
                         >
@@ -662,8 +614,8 @@ export const ParkLandingPage: React.FC<ParkLandingPageProps> = ({
               <ParkPreviewArtwork />
             </div>
 
-            {/* Compact Explorer Style & Color Accent Strip */}
-            <div className="rf-glass-panel rf-spatial-card min-w-0 rounded-[24px] p-4 sm:p-5 space-y-3.5">
+            {/* Compact Explorer Style & Color Accent Gel Strip */}
+            <div className="rf-glass-panel rf-spatial-card min-w-0 rounded-[28px] p-4 sm:p-5 space-y-3.5">
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                 <span className="font-semibold text-[#e0f2fe]">Explorer Style &amp; Accents</span>
                 <span className="font-mono-num text-[11px] text-[#94a3b8]">
@@ -671,7 +623,7 @@ export const ParkLandingPage: React.FC<ParkLandingPageProps> = ({
                 </span>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <div className="rf-gel-well grid grid-cols-1 sm:grid-cols-3 gap-2 rounded-[20px] p-1.5">
                 {CHARACTER_PRESETS.map((preset) => {
                   const active = selectedPresetId === preset.id;
                   return (
@@ -680,10 +632,10 @@ export const ParkLandingPage: React.FC<ParkLandingPageProps> = ({
                       type="button"
                       onClick={() => applyPreset(preset)}
                       aria-pressed={active}
-                      className={`flex min-h-[48px] min-w-0 flex-row sm:flex-col items-center sm:items-start justify-between sm:justify-center gap-2 sm:gap-0.5 rounded-xl border px-3 py-2 text-left transition-colors ${
+                      className={`rf-gel-chip flex min-h-[48px] min-w-0 flex-row sm:flex-col items-center sm:items-start justify-between sm:justify-center gap-2 sm:gap-0.5 rounded-[14px] px-3 py-2 text-left ${
                         active
-                          ? 'border-[#67e8f9]/70 bg-[#67e8f9]/14 text-[#f8fafc]'
-                          : 'border-white/12 bg-white/[0.03] text-[#cbd5e1] hover:bg-white/[0.07]'
+                          ? 'border-[#67e8f9]/70 bg-[#67e8f9]/18 text-[#f8fafc] shadow-[inset_0_1.5px_0_rgba(255,255,255,0.35),0_4px_14px_rgba(103,232,249,0.2)]'
+                          : 'border-white/10 bg-white/[0.03] text-[#cbd5e1]'
                       }`}
                     >
                       <span className="text-xs font-semibold leading-tight truncate max-w-full">
@@ -697,7 +649,8 @@ export const ParkLandingPage: React.FC<ParkLandingPageProps> = ({
                 })}
               </div>
 
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-t border-white/10 pt-3.5">
+              <div className="rf-gel-divider" />
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-0.5">
                 <div className="flex items-center justify-between sm:justify-start gap-2.5">
                   <span className="text-xs text-[#cbd5e1]">Lantern</span>
                   <div className="flex items-center gap-2">
@@ -710,10 +663,10 @@ export const ParkLandingPage: React.FC<ParkLandingPageProps> = ({
                           onClick={() => applySwatch(sw)}
                           aria-label={`Set lantern glow to ${sw.label}`}
                           title={sw.label}
-                          className={`h-7 w-7 sm:h-6 sm:w-6 rounded-full border-2 transition-transform ${
+                          className={`h-7 w-7 sm:h-6 sm:w-6 rounded-full border-2 shadow-[inset_0_2px_2px_rgba(255,255,255,0.65),0_3px_10px_rgba(0,0,0,0.45)] transition-transform ${
                             chosen
-                              ? 'scale-110 border-white'
-                              : 'border-transparent opacity-80 hover:opacity-100'
+                              ? 'scale-115 border-white ring-2 ring-[#7dd3fc]/45'
+                              : 'border-white/25 opacity-85 hover:opacity-100 hover:scale-105'
                           }`}
                           style={{ backgroundColor: sw.color }}
                         />
@@ -734,10 +687,10 @@ export const ParkLandingPage: React.FC<ParkLandingPageProps> = ({
                           onClick={() => applyHatScarf(sw)}
                           aria-label={`Set hat and scarf color to ${sw.label}`}
                           title={sw.label}
-                          className={`h-7 w-7 sm:h-6 sm:w-6 rounded-full border-2 transition-transform ${
+                          className={`h-7 w-7 sm:h-6 sm:w-6 rounded-full border-2 shadow-[inset_0_2px_2px_rgba(255,255,255,0.65),0_3px_10px_rgba(0,0,0,0.45)] transition-transform ${
                             chosen
-                              ? 'scale-110 border-white'
-                              : 'border-transparent opacity-80 hover:opacity-100'
+                              ? 'scale-115 border-white ring-2 ring-[#fbbf24]/45'
+                              : 'border-white/25 opacity-85 hover:opacity-100 hover:scale-105'
                           }`}
                           style={{ backgroundColor: sw.color }}
                         />
@@ -767,9 +720,9 @@ export const ParkLandingPage: React.FC<ParkLandingPageProps> = ({
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-6 gap-4">
-            <article className="rf-glass-panel rf-spatial-card md:col-span-3 min-w-0 rounded-[22px] p-5 sm:p-6">
+            <article className="rf-glass-panel rf-spatial-card md:col-span-3 min-w-0 rounded-[26px] p-5 sm:p-6">
               <div className="mb-3 flex items-center justify-between gap-2">
-                <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#ffd166]/30 bg-[#ffd166]/10 text-[#ffd166]">
+                <span className="rf-gel-orb flex h-10 w-10 items-center justify-center rounded-2xl border border-[#ffd166]/40 text-[#ffd166]">
                   <Trees className="h-5 w-5" aria-hidden="true" />
                 </span>
                 <span className="font-mono-num text-[10.5px] uppercase tracking-[0.14em] text-[#94a3b8]">01 / Plaza</span>
@@ -782,9 +735,9 @@ export const ParkLandingPage: React.FC<ParkLandingPageProps> = ({
               </p>
             </article>
 
-            <article className="rf-glass-panel rf-spatial-card md:col-span-3 min-w-0 rounded-[22px] p-5 sm:p-6">
+            <article className="rf-glass-panel rf-spatial-card md:col-span-3 min-w-0 rounded-[26px] p-5 sm:p-6">
               <div className="mb-3 flex items-center justify-between gap-2">
-                <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#fb7185]/35 bg-[#e11d48]/12 text-[#fb7185]">
+                <span className="rf-gel-orb flex h-10 w-10 items-center justify-center rounded-2xl border border-[#fb7185]/45 text-[#fb7185]">
                   <KeyRound className="h-5 w-5" aria-hidden="true" />
                 </span>
                 <span className="font-mono-num text-[10.5px] uppercase tracking-[0.14em] text-[#94a3b8]">02 / Castle</span>
@@ -797,9 +750,9 @@ export const ParkLandingPage: React.FC<ParkLandingPageProps> = ({
               </p>
             </article>
 
-            <article className="rf-glass-panel rf-spatial-card md:col-span-2 min-w-0 rounded-[22px] p-5 sm:p-6">
+            <article className="rf-glass-panel rf-spatial-card md:col-span-2 min-w-0 rounded-[26px] p-5 sm:p-6">
               <div className="mb-3 flex items-center justify-between gap-2">
-                <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#67e8f9]/30 bg-[#67e8f9]/10 text-[#67e8f9]">
+                <span className="rf-gel-orb flex h-10 w-10 items-center justify-center rounded-2xl border border-[#67e8f9]/40 text-[#67e8f9]">
                   <Compass className="h-5 w-5" aria-hidden="true" />
                 </span>
                 <span className="font-mono-num text-[10.5px] uppercase tracking-[0.14em] text-[#94a3b8]">03 / Sky</span>
@@ -812,9 +765,9 @@ export const ParkLandingPage: React.FC<ParkLandingPageProps> = ({
               </p>
             </article>
 
-            <article className="rf-glass-panel rf-spatial-card md:col-span-2 min-w-0 rounded-[22px] p-5 sm:p-6">
+            <article className="rf-glass-panel rf-spatial-card md:col-span-2 min-w-0 rounded-[26px] p-5 sm:p-6">
               <div className="mb-3 flex items-center justify-between gap-2">
-                <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#ffd166]/30 bg-[#ffd166]/10 text-[#ffd166]">
+                <span className="rf-gel-orb flex h-10 w-10 items-center justify-center rounded-2xl border border-[#ffd166]/40 text-[#ffd166]">
                   <Star className="h-5 w-5" aria-hidden="true" />
                 </span>
                 <span className="font-mono-num text-[10.5px] uppercase tracking-[0.14em] text-[#94a3b8]">04 / Summit</span>
@@ -827,18 +780,18 @@ export const ParkLandingPage: React.FC<ParkLandingPageProps> = ({
               </p>
             </article>
 
-            <article className="rf-glass-panel rf-spatial-card md:col-span-2 min-w-0 rounded-[22px] p-5 sm:p-6">
+            <article className="rf-glass-panel rf-spatial-card md:col-span-2 min-w-0 rounded-[26px] p-5 sm:p-6">
               <div className="mb-3 flex items-center justify-between gap-2">
-                <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#34d399]/30 bg-[#34d399]/10 text-[#34d399]">
+                <span className="rf-gel-orb flex h-10 w-10 items-center justify-center rounded-2xl border border-[#34d399]/40 text-[#34d399]">
                   <TrainFront className="h-5 w-5" aria-hidden="true" />
                 </span>
                 <span className="font-mono-num text-[10.5px] uppercase tracking-[0.14em] text-[#94a3b8]">05 / Express</span>
               </div>
               <h3 className="text-base sm:text-lg font-semibold text-[#f8fafc]">
-                North Pole Express &amp; Palace
+                North Pole Express to Movie Hall
               </h3>
               <p className="mt-1.5 text-xs sm:text-sm leading-relaxed text-[#cbd5e1]">
-                Sit by the cozy wooden-cabin train window to reach the Mountain Snow Slide &amp; Santa&apos;s Party Palace.
+                Sit by the cozy wooden-cabin train window to ride straight to the Movie Hall platform and step off beside the entrance.
               </p>
             </article>
           </div>
@@ -846,7 +799,7 @@ export const ParkLandingPage: React.FC<ParkLandingPageProps> = ({
 
         {/* Controls at a Glance */}
         <section id="how-to-move" className="pt-2 pb-8 sm:pb-12">
-          <div className="rf-glass-panel rf-spatial-card min-w-0 rounded-[22px] p-4 sm:p-6">
+          <div className="rf-glass-panel rf-spatial-card min-w-0 rounded-[26px] p-4 sm:p-6">
             <div className="mb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div className="min-w-0">
                 <p className="text-xs font-semibold uppercase tracking-wider text-[#34d399]">
@@ -909,10 +862,10 @@ export const ParkLandingPage: React.FC<ParkLandingPageProps> = ({
 
         {/* Bottom Home Feature: Enter the VR Gift Camera Lens */}
         <section id="vr-gift-portal" className="pb-8 sm:pb-12">
-          <div className="rf-glass-panel rf-spatial-card relative overflow-hidden rounded-[24px] border-[#ffd166]/28 p-4 sm:p-7">
+          <div className="rf-glass-panel rf-spatial-card relative overflow-hidden rounded-[28px] border-[#ffd166]/32 p-4 sm:p-7">
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-5">
               <div className="flex min-w-0 items-start gap-3.5 sm:gap-4 max-w-2xl">
-                <div className="relative flex h-12 w-12 sm:h-14 sm:w-14 shrink-0 items-center justify-center rounded-full border-2 border-[#ffd166]/70 bg-gradient-to-br from-[#ffd166]/20 via-[#67e8f9]/15 to-[#050a18] shadow-[0_0_28px_rgba(255,209,102,0.28)]">
+                <div className="rf-gel-orb relative flex h-12 w-12 sm:h-14 sm:w-14 shrink-0 items-center justify-center rounded-full border-2 border-[#ffd166]/70 shadow-[0_0_28px_rgba(255,209,102,0.28)]">
                   <Camera className="h-5 w-5 sm:h-6 sm:w-6 text-[#ffd166]" aria-hidden="true" />
                 </div>
 
@@ -937,7 +890,7 @@ export const ParkLandingPage: React.FC<ParkLandingPageProps> = ({
               <button
                 type="button"
                 onClick={onOpenVrGiftScanner}
-                className="rf-cta-luminous inline-flex min-h-[48px] w-full md:w-auto shrink-0 items-center justify-center gap-2.5 rounded-full bg-gradient-to-r from-[#ffd166] via-[#f59e0b] to-[#67e8f9] px-6 py-3 text-sm font-bold text-[#050a18] shadow-[0_14px_34px_rgba(245,158,11,0.36)] whitespace-nowrap"
+                className="rf-cta-luminous inline-flex min-h-[48px] w-full md:w-auto shrink-0 items-center justify-center gap-2.5 rounded-full bg-gradient-to-r from-[#ffd166] via-[#f59e0b] to-[#67e8f9] px-6 py-3 text-sm font-bold text-[#050a18] whitespace-nowrap"
               >
                 <Gift className="h-4 w-4 shrink-0" aria-hidden="true" />
                 <span>Enter the VR Gift</span>
@@ -963,7 +916,7 @@ export const ParkLandingPage: React.FC<ParkLandingPageProps> = ({
               className="rf-control-btn inline-flex min-h-[42px] items-center gap-1.5 rounded-full px-3.5 py-2 text-[11px] font-medium text-[#cbd5e1] whitespace-nowrap"
             >
               <Footprints className="h-3.5 w-3.5 text-[#67e8f9] shrink-0" aria-hidden="true" />
-              <span>Visitor Check-In</span>
+              <span>Entry Pass</span>
             </button>
 
             <button
@@ -999,7 +952,7 @@ export const ParkLandingPage: React.FC<ParkLandingPageProps> = ({
           aria-modal="true"
           aria-label="Share Magic Christmas Park Invite"
         >
-          <div className="rf-glass-panel rf-spatial-card rf-modal-enter my-auto w-full max-w-md rounded-[24px] p-5 sm:p-6 text-[#f8fafc] space-y-4">
+          <div className="rf-glass-panel rf-spatial-card rf-modal-enter my-auto w-full max-w-md rounded-[28px] p-5 sm:p-6 text-[#f8fafc] space-y-4">
             <div className="flex items-start justify-between gap-3">
               <div>
                 <p className="font-mono-num text-[10.5px] uppercase tracking-[0.16em] text-[#34d399]">Magic Invite · QR</p>
@@ -1017,7 +970,7 @@ export const ParkLandingPage: React.FC<ParkLandingPageProps> = ({
               </button>
             </div>
 
-            <div className="space-y-2.5 rounded-xl border border-white/10 bg-[#030610]/65 p-3.5 text-xs">
+            <div className="rf-gel-well space-y-2.5 rounded-[20px] p-3.5 text-xs">
               <div>
                 <label className="mb-1 block text-[11px] text-[#cbd5e1]">Your Name</label>
                 <input

@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react';
 import {
-  Award,
   Coins,
   Film,
   Headphones,
@@ -36,7 +35,6 @@ interface SettingsModalProps {
   onToggleSfx: () => void;
   onEnterMovieHall: () => void;
   onEditLogin?: () => void;
-  heroBadgeUnlocked?: boolean;
   onClose: () => void;
 }
 
@@ -53,7 +51,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onToggleSfx,
   onEnterMovieHall,
   onEditLogin,
-  heroBadgeUnlocked = false,
   onClose,
 }) => {
   const [lastNonZeroVol, setLastNonZeroVol] = useState<number>(() =>
@@ -99,11 +96,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       aria-label="Park Settings and Account"
       className="fixed inset-0 z-50 flex items-center justify-center bg-[#030610]/84 backdrop-blur-md p-3 sm:p-5 overflow-y-auto touch-pan-y select-text"
     >
-      <div className="rf-glass-panel rf-spatial-card rf-modal-enter my-auto w-full max-w-lg max-h-[92dvh] overflow-y-auto rounded-[24px] border-[#7dd3fc]/26 p-4 sm:p-6 text-[#f8fafc] space-y-4">
+      <div className="rf-glass-panel rf-spatial-card rf-modal-enter my-auto w-full max-w-lg max-h-[92dvh] overflow-y-auto rounded-[28px] border-[#7dd3fc]/26 p-4 sm:p-6 text-[#f8fafc] space-y-4">
         {/* Header */}
-        <div className="flex items-start justify-between gap-3 border-b border-white/10 pb-3.5">
+        <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#7dd3fc]/35 bg-[#7dd3fc]/12 text-[#7dd3fc]">
+            <div className="rf-gel-orb flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-[#7dd3fc]/40 text-[#7dd3fc]">
               <Settings className="h-5 w-5" aria-hidden="true" />
             </div>
             <div className="min-w-0">
@@ -126,8 +123,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </button>
         </div>
 
+        <div className="rf-gel-divider" />
+
         {/* Section 1: My Account */}
-        <section className="rounded-xl border border-white/10 bg-[#030610]/55 p-4 space-y-3">
+        <section className="rf-gel-well rounded-[22px] p-4 space-y-3">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <UserCheck className="h-4 w-4 text-[#7dd3fc]" aria-hidden="true" />
@@ -143,19 +142,19 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
-            <div className="rounded-xl border border-white/10 bg-[#030610]/75 px-3 py-2.5">
+            <div className="rf-spatial-card rounded-2xl px-3 py-2.5">
               <p className="text-[10px] uppercase tracking-wider text-[#94a3b8]">Visitor Name</p>
               <p className="mt-0.5 font-semibold text-[#f8fafc] truncate">{displayVisitor}</p>
             </div>
 
-            <div className="rounded-xl border border-white/10 bg-[#030610]/75 px-3 py-2.5">
+            <div className="rf-spatial-card rounded-2xl px-3 py-2.5">
               <p className="text-[10px] uppercase tracking-wider text-[#94a3b8]">Phone / Pass</p>
               <p className="mt-0.5 font-mono-num text-[11.5px] font-medium text-[#bae6fd] truncate">
                 {displayPhone}
               </p>
             </div>
 
-            <div className="rounded-xl border border-[#fbbf24]/25 bg-[#fbbf24]/[0.06] px-3 py-2.5">
+            <div className="rf-spatial-card rounded-2xl border-[#fbbf24]/28 bg-[#fbbf24]/[0.06] px-3 py-2.5">
               <p className="flex items-center gap-1 text-[10px] uppercase tracking-wider text-[#fde68a]">
                 <Coins className="h-3 w-3 text-[#fbbf24]" aria-hidden="true" />
                 <span>Golden Coins</span>
@@ -166,10 +165,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </div>
 
             <div
-              className={`rounded-xl border px-3 py-2.5 ${
+              className={`rf-spatial-card rounded-2xl px-3 py-2.5 ${
                 movieTicket?.status === 'used'
-                  ? 'border-[#fb7185]/30 bg-[#fb7185]/[0.07]'
-                  : 'border-[#34d399]/25 bg-[#34d399]/[0.06]'
+                  ? 'border-[#fb7185]/32 bg-[#fb7185]/[0.07]'
+                  : 'border-[#34d399]/28 bg-[#34d399]/[0.06]'
               }`}
             >
               <p
@@ -195,7 +194,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-[#050814]/55 px-3 py-2 text-xs">
+          <div className="rf-gel-well flex items-center justify-between gap-2 rounded-2xl px-3 py-2 text-xs">
             <div className="flex items-center gap-2 min-w-0">
               <Film className="h-3.5 w-3.5 text-[#fbbf24] shrink-0" aria-hidden="true" />
               <span className="truncate text-[#cbd5e1]">
@@ -207,33 +206,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </div>
             <span className="font-mono-num text-[10px] text-[#7dd3fc] shrink-0">
               Movie {(cinemaConfig.activeMovieIndex ?? 0) + 1}/3
-            </span>
-          </div>
-
-          <div
-            className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs ${
-              heroBadgeUnlocked
-                ? 'border-[#34d399]/35 bg-[#34d399]/[0.08]'
-                : 'border-white/10 bg-[#050814]/55'
-            }`}
-          >
-            <div className="flex items-center gap-2 min-w-0">
-              <Award
-                className={`h-3.5 w-3.5 shrink-0 ${
-                  heroBadgeUnlocked ? 'text-[#34d399]' : 'text-[#94a3b8]'
-                }`}
-                aria-hidden="true"
-              />
-              <span className="truncate text-[#cbd5e1]">
-                Star Forest Champion Badge
-              </span>
-            </div>
-            <span
-              className={`font-mono-num text-[10.5px] font-bold shrink-0 ${
-                heroBadgeUnlocked ? 'text-[#a7f3d0]' : 'text-[#94a3b8]'
-              }`}
-            >
-              {heroBadgeUnlocked ? 'Unlocked ★' : 'Forest Quest'}
             </span>
           </div>
 
@@ -271,7 +243,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         </section>
 
         {/* Section 2: Audio & Volume Control (Default = 50) */}
-        <section className="rounded-xl border border-white/10 bg-[#030610]/55 p-4 space-y-3">
+        <section className="rf-gel-well rounded-[22px] p-4 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <Music className="h-4 w-4 text-[#7dd3fc]" aria-hidden="true" />
@@ -282,7 +254,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </span>
           </div>
 
-          <div className="space-y-2 rounded-xl border border-white/10 bg-[#030610]/75 p-3">
+          <div className="rf-spatial-card space-y-2 rounded-2xl p-3">
             <div className="flex items-center justify-between gap-2 text-xs">
               <span className="text-[#cbd5e1]">Background Music (./song.mp3)</span>
               <span className="font-mono-num text-[11px] text-[#7dd3fc]">

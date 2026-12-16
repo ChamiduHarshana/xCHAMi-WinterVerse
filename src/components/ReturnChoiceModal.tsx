@@ -36,8 +36,8 @@ export const ReturnChoiceModal: React.FC<ReturnChoiceModalProps> = ({
       aria-label={ticketRevealed ? 'North Pole Express VIP Train Ticket' : 'Return Landing Choice'}
     >
       {!ticketRevealed ? (
-        <div className="rf-glass-panel rf-modal-enter w-full max-w-md rounded-[28px] border border-[#fbbf24]/38 p-6 sm:p-7 text-center text-[#f8fafc] shadow-2xl">
-          <div className="mx-auto mb-3.5 flex h-12 w-12 items-center justify-center rounded-2xl border border-[#fbbf24]/45 bg-gradient-to-br from-[#ff5a5f]/25 to-[#fbbf24]/25 shadow-lg">
+        <div className="rf-glass-panel rf-modal-enter w-full max-w-md rounded-[28px] border-[#fbbf24]/40 p-6 sm:p-7 text-center text-[#f8fafc]">
+          <div className="rf-gel-orb mx-auto mb-3.5 flex h-12 w-12 items-center justify-center rounded-2xl border border-[#fbbf24]/50">
             {canPlaceTreeStar ? (
               <Star className="h-6 w-6 text-[#fde047] fill-[#fde047]/35" aria-hidden="true" />
             ) : (
@@ -118,8 +118,8 @@ export const ReturnChoiceModal: React.FC<ReturnChoiceModalProps> = ({
           </div>
         </div>
       ) : (
-        <div className="rf-glass-panel rf-modal-enter w-full max-w-md rounded-[28px] border border-[#fbbf24]/55 p-6 sm:p-7 text-center text-[#f8fafc] shadow-2xl">
-          <div className="rounded-2xl border border-[#fbbf24]/50 bg-gradient-to-br from-[#7f1d1d]/45 via-[#0f172a]/85 to-[#064e3b]/45 p-4 text-left shadow-inner">
+        <div className="rf-glass-panel rf-modal-enter w-full max-w-md rounded-[28px] border-[#fbbf24]/55 p-6 sm:p-7 text-center text-[#f8fafc]">
+          <div className="rf-gel-well rounded-[20px] border-[#fbbf24]/45 bg-gradient-to-br from-[#7f1d1d]/30 via-transparent to-[#064e3b]/30 p-4 text-left">
             <div className="flex items-center justify-between gap-2 border-b border-white/15 pb-2.5">
               <div className="flex items-center gap-2">
                 <TrainFront className="h-5 w-5 text-[#fbbf24]" aria-hidden="true" />
@@ -150,14 +150,14 @@ export const ReturnChoiceModal: React.FC<ReturnChoiceModalProps> = ({
                   Destination
                 </p>
                 <p className="mt-0.5 font-semibold text-[#fde68a]">
-                  Snow Ridge Slide &amp; Santa&apos;s Party Palace
+                  North Pole Midnight Cinema · Movie Hall
                 </p>
               </div>
             </div>
           </div>
 
           <p className="mt-4 text-xs sm:text-sm leading-relaxed text-[#cbd5e1]">
-            Listen for the steam whistle! The North Pole Express is rolling up right behind you to carry you into the winter forest and up the mountain.
+            Listen for the steam whistle! The North Pole Express is rolling up right behind you to carry you past the glowing winter cabins directly to the Movie Hall platform.
           </p>
 
           <div className="mt-5 flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-2.5">

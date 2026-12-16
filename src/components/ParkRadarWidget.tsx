@@ -80,7 +80,7 @@ export const ParkRadarWidget: React.FC<ParkRadarWidgetProps> = ({
 
   return (
     <div
-      className="pointer-events-auto rf-glass-panel rf-spatial-card rf-modal-enter w-[212px] sm:w-[236px] rounded-[20px] p-2.5 sm:p-3 text-[#f8fafc]"
+      className="pointer-events-auto rf-glass-panel rf-spatial-card rf-modal-enter w-[212px] sm:w-[236px] rounded-[24px] p-2.5 sm:p-3 text-[#f8fafc]"
       role="region"
       aria-label="Park Mini-Radar and Fast Travel"
     >
@@ -101,8 +101,8 @@ export const ParkRadarWidget: React.FC<ParkRadarWidgetProps> = ({
         </button>
       </div>
 
-      {/* Spatial Radar SVG spanning Main Park + Northern Winter Castle */}
-      <div className="relative mx-auto aspect-square w-full max-w-[166px] overflow-hidden rounded-xl border border-white/12 bg-[#030610]/90 shadow-inner">
+      {/* Spatial Gel Radar SVG spanning Main Park + Northern Winter Castle */}
+      <div className="rf-gel-well relative mx-auto aspect-square w-full max-w-[166px] overflow-hidden rounded-2xl">
         <svg viewBox="0 0 100 100" className="h-full w-full block" aria-hidden="true">
           {/* Secret Castle Gift Room Footprint (North of Keep) */}
           <rect

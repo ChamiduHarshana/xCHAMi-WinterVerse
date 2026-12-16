@@ -251,7 +251,10 @@ export type TrainPalaceStage =
   | 'train_waiting'
   | 'train_ride'
   | 'movie_hall_stop'
-  | 'movie_hall_docked';
+  | 'movie_hall_docked'
+  | 'train_return_ride'
+  | 'park_return_stop'
+  | 'park_docked';
 
 export type TrainWindowLookMode = 'ahead' | 'left' | 'right' | 'free';
 
@@ -449,6 +452,7 @@ export interface ParkTelemetry {
   constellationComplete?: boolean;
   trainPalaceStage?: TrainPalaceStage;
   nearTrainBoard?: boolean;
+  nearTrainReturn?: boolean;
   nearMovieHallPlatform?: boolean;
   starCollected?: boolean;
   treeStarPlaced?: boolean;
@@ -587,7 +591,7 @@ export interface ParkAudioZoneLevels {
   iceGlideSpeed: number;
 }
 
-export type ExperienceMode = 'park' | 'cinema' | 'forest';
+export type ExperienceMode = 'park' | 'cinema';
 
 export type AdminSceneJumpTarget =
   | 'park-start'
@@ -599,9 +603,7 @@ export type AdminSceneJumpTarget =
   | 'upper-wishes'
   | 'star-summit'
   | 'north-pole-train-palace'
-  | 'movie-theater'
-  | 'forest-quest'
-  | 'forest-boss-arena';
+  | 'movie-theater';
 
 export type TheaterCrowdLevel = 'full' | 'cozy' | 'private';
 
@@ -726,7 +728,11 @@ export interface ParkCountdownConfig {
   customTargetIso: string;
   headline: string;
   subtext: string;
+  vipAccessCode: string;
 }
+
+export const DEFAULT_VIP_ACCESS_CODE = 'best';
+export const DEFAULT_ADMIN_ACCESS_CODE = '1975';
 
 export const DEFAULT_COUNTDOWN_CONFIG: ParkCountdownConfig = {
   mode: 'auto',
@@ -734,9 +740,8 @@ export const DEFAULT_COUNTDOWN_CONFIG: ParkCountdownConfig = {
   headline: 'Christmas Park Opens December 23',
   subtext:
     'The glowing winter forest, Santa’s sleigh ride, and North Pole Express open on December 23 at midnight.',
+  vipAccessCode: DEFAULT_VIP_ACCESS_CODE,
 };
-
-export type ForestQuestBossTier = 'standard' | 'arcade' | 'hardcore';
 
 export interface AdminWorldOverrides {
   qualityMode: GraphicsQualityMode;
@@ -747,7 +752,6 @@ export interface AdminWorldOverrides {
   festiveLightingBoost: boolean;
   luckyChestEnabled: boolean;
   coinDropMultiplier: number;
-  forestBossDifficulty?: ForestQuestBossTier;
 }
 
 export const DEFAULT_ADMIN_WORLD_OVERRIDES: AdminWorldOverrides = {
@@ -759,7 +763,6 @@ export const DEFAULT_ADMIN_WORLD_OVERRIDES: AdminWorldOverrides = {
   festiveLightingBoost: false,
   luckyChestEnabled: true,
   coinDropMultiplier: 1,
-  forestBossDifficulty: 'arcade',
 };
 
 export interface UnifiedAdminStore {

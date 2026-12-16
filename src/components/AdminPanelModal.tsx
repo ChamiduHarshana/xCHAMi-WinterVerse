@@ -34,7 +34,6 @@ import {
   Star,
   Ticket,
   Trash2,
-  Trees,
   Unlock,
   Upload,
   Users,
@@ -45,11 +44,13 @@ import {
 } from 'lucide-react';
 import {
   createDefaultCinemaConfig,
+  DEFAULT_ADMIN_ACCESS_CODE,
   DEFAULT_ADMIN_WORLD_OVERRIDES,
   DEFAULT_CINEMA_CONFIG,
   DEFAULT_CINEMA_MOVIES,
   DEFAULT_COUNTDOWN_CONFIG,
   DEFAULT_CREATOR_GREETING,
+  DEFAULT_VIP_ACCESS_CODE,
   DEFAULT_VR_GIFT_CLUES,
   DEFAULT_VR_GIFT_CONFIG,
   SANTA_WORD,
@@ -79,7 +80,6 @@ import {
   type VrGiftTheme,
   type VrGiftType,
 } from '../park/types';
-import type { ForestBossDifficulty } from '../forest/types';
 import type { LocalSongState } from '../park/useLocalSong';
 import { resolveVideoSource } from '../park/videoSourceResolver';
 import {
@@ -93,6 +93,7 @@ import {
   reorderCinemaMovieSlots,
   sanitizePosterImage,
   sanitizeSerialPrefix,
+  sanitizeVipAccessCode,
   withActiveCinemaMovie,
   type DailyMysteryState,
   type ParkVisitorRecord,
@@ -201,6 +202,9 @@ export interface AdminPanelModalProps {
   onSaveCountdownConfig: (config: ParkCountdownConfig) => void;
   onResetCountdownConfig: () => void;
   onPreviewCountdownScreen: () => void;
+  adminAccessCode?: string;
+  onSaveAdminAccessCode?: (code: string) => void;
+  onResetAdminAccessCode?: () => void;
   onSaveAllAdminChanges: (bundle: {
     countdown: ParkCountdownConfig;
     cinema: CinemaTheaterConfig;
@@ -210,20 +214,6 @@ export interface AdminPanelModalProps {
   }) => void;
   onImportAdminConfig: (jsonText: string) => { ok: boolean; error?: string };
   onResetAllAdminConfig: () => void;
-  forestHeroBadge?: boolean;
-  forestBestTimeSec?: number | null;
-  forestBestCombo?: number;
-  forestBestScore?: number;
-  forestLandmarksDiscovered?: number;
-  forestUnlimitedMilk?: boolean;
-  forestBossDifficulty?: ForestBossDifficulty;
-  onChangeForestBossDifficulty?: (difficulty: ForestBossDifficulty) => void;
-  onToggleForestUnlimitedMilk?: () => void;
-  onRefillForestMilk?: () => void;
-  onSetForestBossHpPct?: (pct: number) => void;
-  onGrantForestGreenCandy?: () => void;
-  onSetForestPlayerHp?: (hp: number) => void;
-  onResetForestQuest?: () => void;
   globalSyncStatusLabel?: string;
   onApplyRemoteGlobalStore?: (store: UnifiedAdminStore) => void;
 }
@@ -328,23 +318,12 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   onSaveCountdownConfig,
   onResetCountdownConfig,
   onPreviewCountdownScreen,
+  adminAccessCode = DEFAULT_ADMIN_ACCESS_CODE,
+  onSaveAdminAccessCode,
+  onResetAdminAccessCode,
   onSaveAllAdminChanges,
   onImportAdminConfig,
   onResetAllAdminConfig,
-  forestHeroBadge = false,
-  forestBestTimeSec = null,
-  forestBestCombo = 0,
-  forestBestScore = 0,
-  forestLandmarksDiscovered = 0,
-  forestUnlimitedMilk = false,
-  forestBossDifficulty = 'arcade',
-  onChangeForestBossDifficulty,
-  onToggleForestUnlimitedMilk,
-  onRefillForestMilk,
-  onSetForestBossHpPct,
-  onGrantForestGreenCandy,
-  onSetForestPlayerHp,
-  onResetForestQuest,
   globalSyncStatusLabel,
   onApplyRemoteGlobalStore,
 }) => {
@@ -370,6 +349,8 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   const posterFileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [draftCountdown, setDraftCountdown] = useState<ParkCountdownConfig>(countdownConfig);
+  const [draftAdminCode, setDraftAdminCode] = useState<string>(adminAccessCode);
+  const [showAdminCodeValue, setShowAdminCodeValue] = useState(false);
   const [exactCoinInput, setExactCoinInput] = useState<string>(() => String(coinsBalance));
 
   const [saveFlashNotice, setSaveFlashNotice] = useState<string | null>(null);
@@ -407,6 +388,8 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
       setEditingMovieIndex(cinemaConfig.activeMovieIndex ?? 0);
       setPosterUploadNotice(null);
       setDraftCountdown(countdownConfig);
+      setDraftAdminCode(adminAccessCode);
+      setShowAdminCodeValue(false);
       setExactCoinInput(String(coinsBalance));
       setConfirmClearVisitors(false);
       setConfirmClearWishes(false);
@@ -419,7 +402,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
       setGlobalSyncFeedback(null);
     }
     wasOpenRef.current = isOpen;
-  }, [isOpen, creatorGreeting, vrGiftConfig, cinemaConfig, countdownConfig, coinsBalance]);
+  }, [isOpen, creatorGreeting, vrGiftConfig, cinemaConfig, countdownConfig, adminAccessCode, coinsBalance]);
 
   // Keep coin numeric box synced when quick coin buttons (+5/+25/Clear) change coinsBalance
   useEffect(() => {
@@ -437,6 +420,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   const hasUnsavedChanges = useMemo(() => {
     return (
       JSON.stringify(draftCountdown) !== JSON.stringify(countdownConfig) ||
+      draftAdminCode.trim() !== adminAccessCode.trim() ||
       JSON.stringify(draftCinema) !== JSON.stringify(cinemaConfig) ||
       JSON.stringify(draftGreeting) !== JSON.stringify(creatorGreeting) ||
       JSON.stringify(draftVrGift) !== JSON.stringify(vrGiftConfig)
@@ -444,6 +428,8 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   }, [
     draftCountdown,
     countdownConfig,
+    draftAdminCode,
+    adminAccessCode,
     draftCinema,
     cinemaConfig,
     draftGreeting,
@@ -460,14 +446,26 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   const flushAllDrafts = useCallback(
     (force = false) => {
       const latestCinema = draftCinemaRef.current;
+      const adminCodeChanged = draftAdminCode.trim() !== adminAccessCode.trim();
       const latestUnsaved =
         JSON.stringify(draftCountdown) !== JSON.stringify(countdownConfig) ||
+        adminCodeChanged ||
         JSON.stringify(latestCinema) !== JSON.stringify(cinemaConfig) ||
         JSON.stringify(draftGreeting) !== JSON.stringify(creatorGreeting) ||
         JSON.stringify(draftVrGift) !== JSON.stringify(vrGiftConfig);
       if (!force && !latestUnsaved) return;
+      if ((force || adminCodeChanged) && onSaveAdminAccessCode) {
+        const sanitizedAdmin = draftAdminCode.trim() || DEFAULT_ADMIN_ACCESS_CODE;
+        setDraftAdminCode(sanitizedAdmin);
+        onSaveAdminAccessCode(sanitizedAdmin);
+      }
+      const normalizedCountdown: ParkCountdownConfig = {
+        ...draftCountdown,
+        vipAccessCode: sanitizeVipAccessCode(draftCountdown.vipAccessCode),
+      };
+      setDraftCountdown(normalizedCountdown);
       onSaveAllAdminChanges({
-        countdown: draftCountdown,
+        countdown: normalizedCountdown,
         cinema: {
           ...latestCinema,
           ticketSerialPrefix: sanitizeSerialPrefix(latestCinema.ticketSerialPrefix),
@@ -483,13 +481,15 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
           festiveLightingBoost,
           luckyChestEnabled,
           coinDropMultiplier,
-          forestBossDifficulty,
         },
       });
       flashSavedBanner('All Admin Settings Saved Locally');
     },
     [
       countdownConfig,
+      adminAccessCode,
+      draftAdminCode,
+      onSaveAdminAccessCode,
       cinemaConfig,
       creatorGreeting,
       vrGiftConfig,
@@ -505,7 +505,6 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
       festiveLightingBoost,
       luckyChestEnabled,
       coinDropMultiplier,
-      forestBossDifficulty,
       flashSavedBanner,
     ],
   );
@@ -773,7 +772,10 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
     const current = loadUnifiedAdminStore();
     return {
       ...current,
-      countdown: draftCountdown,
+      countdown: {
+        ...draftCountdown,
+        vipAccessCode: sanitizeVipAccessCode(draftCountdown.vipAccessCode),
+      },
       cinema: {
         ...draftCinemaRef.current,
         ticketSerialPrefix: sanitizeSerialPrefix(draftCinemaRef.current.ticketSerialPrefix),
@@ -789,7 +791,6 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
         festiveLightingBoost,
         luckyChestEnabled,
         coinDropMultiplier,
-        forestBossDifficulty,
       },
     };
   };
@@ -922,9 +923,13 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   };
 
   const commitCountdown = (next: ParkCountdownConfig) => {
-    setDraftCountdown(next);
-    onSaveCountdownConfig(next);
-    flashSavedBanner('Countdown Gate Saved');
+    const normalized: ParkCountdownConfig = {
+      ...next,
+      vipAccessCode: sanitizeVipAccessCode(next.vipAccessCode),
+    };
+    setDraftCountdown(normalized);
+    onSaveCountdownConfig(normalized);
+    flashSavedBanner('Countdown & VIP Code Saved');
   };
 
   const commitGreeting = (next: CreatorGreetingConfig) => {
@@ -1029,12 +1034,12 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
       aria-modal="true"
       aria-label="xCHAMi WinterVerse Admin Console"
     >
-      <div className="rf-glass-panel rf-spatial-card rf-modal-enter flex h-[92dvh] max-h-[92dvh] min-h-0 w-full max-w-5xl flex-col overflow-hidden rounded-[20px] sm:rounded-[24px] border border-[#fbbf24]/28 text-[#f8fafc] shadow-2xl">
+      <div className="rf-glass-panel rf-spatial-card rf-modal-enter flex h-[92dvh] max-h-[92dvh] min-h-0 w-full max-w-5xl flex-col overflow-hidden rounded-[24px] sm:rounded-[28px] border border-[#fbbf24]/28 text-[#f8fafc] shadow-2xl">
         {/* Sticky Top Header (shrink-0 so controls never collapse/clip) */}
-        <header className="shrink-0 flex flex-wrap items-center justify-between gap-2 border-b border-white/10 bg-[#030610]/92 px-3.5 py-2.5 sm:px-6 sm:py-3">
+        <header className="shrink-0 flex flex-wrap items-center justify-between gap-2 border-b border-white/10 bg-[#050a18]/78 backdrop-blur-md px-3.5 py-2.5 sm:px-6 sm:py-3">
           <div className="flex items-center gap-2.5 min-w-0 flex-1">
-            <div className="flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-xl border border-[#fbbf24]/35 bg-[#fbbf24]/10">
-              <ShieldCheck className="h-4.5 w-4.5 sm:h-5 sm:w-5 text-[#fbbf24]" aria-hidden="true" />
+            <div className="rf-gel-orb flex h-10 w-10 shrink-0 items-center justify-center rounded-full border-[#fbbf24]/45">
+              <ShieldCheck className="h-5 w-5 text-[#fbbf24]" aria-hidden="true" />
             </div>
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
@@ -1042,7 +1047,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                   Admin Console
                 </h2>
                 <span className="font-mono-num text-[10px] uppercase tracking-[0.14em] text-[#fde68a]">
-                  chamidu · 1975
+                  chamidu · {adminAccessCode}
                 </span>
                 <span className="text-white/25" aria-hidden="true">·</span>
                 <span
@@ -1065,7 +1070,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                 </span>
               </div>
               <p className="hidden sm:block text-[11px] text-[#94a3b8] truncate">
-                Movies, GitHub Gist Global Sync, Countdown Gate, FrostBlitz Quest &amp; Economy Controls
+                Movies, GitHub Gist Global Sync, Countdown Gate &amp; Economy Controls
               </p>
             </div>
           </div>
@@ -1097,30 +1102,30 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
         </header>
 
         {/* Compact Telemetry Strip (shrink-0, horizontally scrollable on 360px mobile) */}
-        <div className="shrink-0 flex sm:grid sm:grid-cols-5 items-center gap-1.5 sm:gap-2 overflow-x-auto border-b border-white/10 bg-[#030610]/75 px-3.5 py-1.5 sm:px-6 text-[11px]">
-          <div className="flex shrink-0 items-center justify-between gap-2 rounded-lg border border-white/10 bg-[#030610]/85 px-2.5 py-1 whitespace-nowrap">
+        <div className="shrink-0 flex sm:grid sm:grid-cols-5 items-center gap-1.5 sm:gap-2 overflow-x-auto border-b border-white/10 bg-[#050916]/62 px-3.5 py-1.5 sm:px-6 text-[11px]">
+          <div className="rf-gel-well flex shrink-0 items-center justify-between gap-2 rounded-full px-3 py-1 whitespace-nowrap">
             <span className="text-[#94a3b8]">Visitors</span>
             <span className="font-mono-num font-semibold text-[#fbbf24]">
               {visitorRecords.length}
             </span>
           </div>
-          <div className="flex shrink-0 items-center justify-between gap-2 rounded-lg border border-white/10 bg-[#030610]/85 px-2.5 py-1 whitespace-nowrap">
+          <div className="rf-gel-well flex shrink-0 items-center justify-between gap-2 rounded-full px-3 py-1 whitespace-nowrap">
             <span className="text-[#94a3b8]">Coins</span>
             <span className="font-mono-num font-semibold text-[#fde047]">{coinsBalance}</span>
           </div>
-          <div className="flex shrink-0 items-center justify-between gap-2 rounded-lg border border-white/10 bg-[#030610]/85 px-2.5 py-1 whitespace-nowrap">
+          <div className="rf-gel-well flex shrink-0 items-center justify-between gap-2 rounded-full px-3 py-1 whitespace-nowrap">
             <span className="text-[#94a3b8]">S-A-N-T-A</span>
             <span className="font-mono-num font-semibold text-[#34d399]">
               {collectedLettersCount}/5
             </span>
           </div>
-          <div className="flex shrink-0 items-center justify-between gap-2 rounded-lg border border-white/10 bg-[#030610]/85 px-2.5 py-1 whitespace-nowrap">
+          <div className="rf-gel-well flex shrink-0 items-center justify-between gap-2 rounded-full px-3 py-1 whitespace-nowrap">
             <span className="text-[#94a3b8]">FPS</span>
             <span className="font-mono-num font-semibold text-[#7dd3fc]">
               {diagnostics.fps} · {resolvedQuality.toUpperCase()}
             </span>
           </div>
-          <div className="flex shrink-0 items-center justify-between gap-2 rounded-lg border border-white/10 bg-[#030610]/85 px-2.5 py-1 whitespace-nowrap">
+          <div className="rf-gel-well flex shrink-0 items-center justify-between gap-2 rounded-full px-3 py-1 whitespace-nowrap">
             <span className="text-[#94a3b8]">./song.mp3</span>
             <span className="font-mono-num font-semibold text-[#e0f2fe]">
               {song.isPlaying ? `${song.volumePct}%` : 'Paused'}
@@ -1129,10 +1134,10 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
         </div>
 
         {/* Tool Search + Scrollable Tabs (shrink-0, Mobile 360px+ safe) */}
-        <div className="shrink-0 flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-white/10 bg-[#030610]/55 px-3.5 py-2 sm:px-6">
+        <div className="shrink-0 flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-white/10 bg-[#050916]/52 px-3.5 py-2 sm:px-6">
           <nav
             aria-label="Admin sections"
-            className="flex items-center gap-1.5 overflow-x-auto pb-0.5 sm:pb-0 min-w-0"
+            className="rf-gel-well flex items-center gap-1 overflow-x-auto rounded-full p-1 min-w-0"
           >
             {TABS.map((tab) => {
               const active = !isSearchActive && activeTab === tab.id;
@@ -1145,10 +1150,10 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                     setToolSearchQuery('');
                     setActiveTab(tab.id);
                   }}
-                  className={`rf-control-btn inline-flex min-h-[34px] shrink-0 items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium whitespace-nowrap ${
+                  className={`rf-gel-chip inline-flex min-h-[32px] shrink-0 items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium whitespace-nowrap ${
                     active
-                      ? 'border-[#7dd3fc]/65 bg-[#7dd3fc]/20 text-[#e0f2fe]'
-                      : 'text-[#cbd5e1]'
+                      ? 'border-[#7dd3fc]/65 bg-[#7dd3fc]/22 text-[#e0f2fe] shadow-[0_0_14px_rgba(125,211,252,0.18)]'
+                      : 'border-transparent text-[#cbd5e1] shadow-none'
                   }`}
                 >
                   <span className="font-mono-num text-[10px] text-[#fbbf24]">{tab.shortTag}</span>
@@ -1187,14 +1192,14 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
         {/* Scrollable Panel Body (min-h-0 + overscroll-contain guarantees zero clipping) */}
         <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y p-3.5 sm:p-5 space-y-4">
           {isSearchActive && (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#7dd3fc]/35 bg-[#7dd3fc]/10 px-3.5 py-2 text-xs text-[#bae6fd]">
+            <div className="rf-gel-well flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#7dd3fc]/35 bg-[#7dd3fc]/10 px-3.5 py-2 text-xs text-[#bae6fd]">
               <span>
                 Showing tools matching <strong className="text-[#f8fafc]">&ldquo;{toolSearchQuery}&rdquo;</strong> across all tabs
               </span>
               <button
                 type="button"
                 onClick={() => setToolSearchQuery('')}
-                className="rounded-full bg-white/10 px-2.5 py-0.5 text-[11px] font-semibold text-[#f8fafc]"
+                className="rf-gel-chip rounded-full px-2.5 py-0.5 text-[11px] font-semibold text-[#f8fafc]"
               >
                 Back to Tabs
               </button>
@@ -1204,7 +1209,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
           {/* ================= TAB 1: VISITORS & DEC 23 GATE ================= */}
           {showSection('visitors', 'visitor log search phone export json clear records') && (
             <div className="space-y-4">
-              <section className="rounded-2xl border border-white/12 bg-white/[0.03] p-4 space-y-3">
+              <section className="rf-spatial-card rounded-[24px] p-4 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <Users className="h-4 w-4 text-[#7dd3fc]" aria-hidden="true" />
@@ -1242,7 +1247,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                 </div>
 
                 {filteredVisitors.length === 0 ? (
-                  <div className="rounded-xl border border-dashed border-white/15 bg-[#050814]/45 px-4 py-6 text-center text-xs text-[#94a3b8]">
+                  <div className="rf-gel-well rounded-2xl border-dashed border-white/15 px-4 py-6 text-center text-xs text-[#94a3b8]">
                     {visitorRecords.length === 0
                       ? 'No visitors saved in localStorage yet. Normal logins will appear here automatically.'
                       : 'No visitor entries match your filter.'}
@@ -1252,7 +1257,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                     {filteredVisitors.map((rec) => (
                       <div
                         key={rec.id}
-                        className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/10 bg-[#050814]/65 px-3 py-2.5 text-xs"
+                        className="rf-gel-well flex flex-wrap items-center justify-between gap-2 rounded-2xl px-3 py-2.5 text-xs"
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
                           <span
@@ -1332,7 +1337,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
 
           {showSection(
             'visitors',
-            'countdown december 23 lock gate unlock early force lock preview target date headline',
+            'countdown december 23 lock gate unlock early force lock preview target date headline vip access code best 1975 admin',
           ) &&
             (() => {
               const cdParts = getCountdownParts(draftCountdown);
@@ -1345,12 +1350,12 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                       ? 'Open (Dec 23+ Reached)'
                       : `Locked (${cdParts.days}d ${cdParts.hours}h ${cdParts.minutes}m left)`;
               return (
-                <section className="rounded-2xl border border-[#ffd166]/30 bg-white/[0.03] p-4 space-y-3">
+                <section className="rf-spatial-card rounded-[24px] border-[#ffd166]/30 p-4 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
                       <Calendar className="h-4 w-4 text-[#ffd166]" aria-hidden="true" />
                       <h3 className="text-sm font-semibold text-[#f8fafc]">
-                        December 23 Countdown &amp; Launch Gate Control
+                        December 23 Countdown &amp; VIP Pre-Login Gate
                       </h3>
                     </div>
                     <span className="rounded-full border border-[#67e8f9]/40 bg-[#67e8f9]/12 px-2.5 py-0.5 font-mono-num text-[10.5px] font-semibold text-[#bae6fd]">
@@ -1359,8 +1364,13 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                   </div>
 
                   <p className="text-xs text-[#cbd5e1]">
-                    Regular visitors see the dark-glass December 23 Countdown screen prior to opening date. Admin credentials (
-                    <code className="font-mono-num text-[#fde68a]">chamidu / 1975</code>) always unlock silently.
+                    Regular visitors see the dark-glass December 23 Countdown &amp;{' '}
+                    <strong>Pre Login for VIP Members</strong> card. VIP code (
+                    <code className="font-mono-num text-[#67e8f9]">
+                      {sanitizeVipAccessCode(draftCountdown.vipAccessCode)}
+                    </code>
+                    ) grants early entry (synced globally via GitHub Gist); Admin code (
+                    <code className="font-mono-num text-[#fde68a]">{adminAccessCode}</code>) opens this console silently.
                   </p>
 
                   <div className="flex flex-wrap items-center gap-2">
@@ -1411,9 +1421,97 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                     onSubmit={(e) => {
                       e.preventDefault();
                       commitCountdown(draftCountdown);
+                      if (onSaveAdminAccessCode) {
+                        const cleanedAdmin = draftAdminCode.trim() || DEFAULT_ADMIN_ACCESS_CODE;
+                        setDraftAdminCode(cleanedAdmin);
+                        onSaveAdminAccessCode(cleanedAdmin);
+                      }
                     }}
-                    className="space-y-2.5 border-t border-white/10 pt-3"
+                    className="space-y-3 border-t border-white/10 pt-3"
                   >
+                    {/* VIP Member Access Code & Admin Access Code Controls */}
+                    <div className="rf-gel-well rounded-2xl border-[#67e8f9]/28 p-3.5 space-y-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <KeyRound className="h-3.5 w-3.5 text-[#67e8f9]" aria-hidden="true" />
+                          <span className="text-xs font-semibold text-[#f8fafc]">
+                            Pre Login Access Codes (VIP &amp; Admin)
+                          </span>
+                        </div>
+                        <span className="font-mono-num text-[10px] text-[#a7f3d0]">
+                          VIP Syncs Globally · Admin Local Only
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <div>
+                          <label
+                            htmlFor="admin-vip-access-code"
+                            className="mb-1 block text-[11px] font-medium text-[#cbd5e1]"
+                          >
+                            VIP Member Access Code (Global Sync)
+                          </label>
+                          <input
+                            id="admin-vip-access-code"
+                            type="text"
+                            maxLength={32}
+                            autoComplete="off"
+                            value={draftCountdown.vipAccessCode}
+                            onChange={(e) =>
+                              setDraftCountdown((p) => ({
+                                ...p,
+                                vipAccessCode: e.target.value,
+                              }))
+                            }
+                            onBlur={() => commitCountdown(draftCountdown)}
+                            placeholder={DEFAULT_VIP_ACCESS_CODE}
+                            className="rf-input font-mono-num min-h-[38px] w-full rounded-xl border border-[#67e8f9]/30 bg-[#040711]/90 px-3 py-1.5 text-xs text-[#67e8f9]"
+                          />
+                          <p className="mt-1 text-[10px] text-[#94a3b8]">
+                            Default: <code className="text-[#bae6fd]">best</code> · Included when you Publish to GitHub Gist.
+                          </p>
+                        </div>
+
+                        <div>
+                          <div className="mb-1 flex items-center justify-between gap-2">
+                            <label
+                              htmlFor="admin-secret-access-code"
+                              className="text-[11px] font-medium text-[#cbd5e1]"
+                            >
+                              Admin Access Code (This Browser)
+                            </label>
+                            <button
+                              type="button"
+                              onClick={() => setShowAdminCodeValue((p) => !p)}
+                              className="text-[10px] font-semibold text-[#7dd3fc] hover:text-[#bae6fd]"
+                            >
+                              {showAdminCodeValue ? 'Hide' : 'Show'}
+                            </button>
+                          </div>
+                          <input
+                            id="admin-secret-access-code"
+                            type={showAdminCodeValue ? 'text' : 'password'}
+                            maxLength={32}
+                            autoComplete="off"
+                            value={draftAdminCode}
+                            onChange={(e) => setDraftAdminCode(e.target.value)}
+                            onBlur={() => {
+                              if (onSaveAdminAccessCode) {
+                                const cleaned = draftAdminCode.trim() || DEFAULT_ADMIN_ACCESS_CODE;
+                                setDraftAdminCode(cleaned);
+                                onSaveAdminAccessCode(cleaned);
+                              }
+                            }}
+                            placeholder={DEFAULT_ADMIN_ACCESS_CODE}
+                            className="rf-input font-mono-num min-h-[38px] w-full rounded-xl border border-[#fbbf24]/30 bg-[#040711]/90 px-3 py-1.5 text-xs text-[#fde68a]"
+                          />
+                          <p className="mt-1 text-[10px] text-[#94a3b8]">
+                            Default: <code className="text-[#fde68a]">1975</code> · Stored locally &amp; never published in public Gist.
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                       <div>
                         <label className="mb-1 block text-[11px] font-medium text-[#cbd5e1]">
@@ -1468,7 +1566,24 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                         className="rf-cta-luminous inline-flex min-h-[36px] items-center gap-1.5 rounded-full bg-gradient-to-r from-[#fbbf24] to-[#34d399] px-4 text-xs font-bold text-[#050814]"
                       >
                         <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>Save Countdown Settings</span>
+                        <span>Save Gate &amp; Access Codes</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDraftCountdown((p) => {
+                            const updated = { ...p, vipAccessCode: DEFAULT_VIP_ACCESS_CODE };
+                            onSaveCountdownConfig(updated);
+                            return updated;
+                          });
+                          setDraftAdminCode(DEFAULT_ADMIN_ACCESS_CODE);
+                          onResetAdminAccessCode?.();
+                          flashSavedBanner('Codes Reset (best / 1975)');
+                        }}
+                        className="rf-control-btn inline-flex min-h-[36px] items-center gap-1.5 rounded-full px-3.5 text-xs font-medium text-[#bae6fd]"
+                      >
+                        <KeyRound className="h-3.5 w-3.5 text-[#67e8f9]" aria-hidden="true" />
+                        <span>Reset Codes</span>
                       </button>
                       <button
                         type="button"
@@ -1492,7 +1607,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
             'cinema',
             'movie ticket card studio live preview serial prefix regenerate venue title showtime seat badge edition special note poster image 3 movies',
           ) && (
-            <section className="rounded-2xl border border-[#fbbf24]/30 bg-white/[0.03] p-4 space-y-4">
+            <section className="rf-spatial-card rounded-[24px] border-[#fbbf24]/30 p-4 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <Ticket className="h-4 w-4 text-[#fbbf24]" aria-hidden="true" />
@@ -1514,7 +1629,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
               </div>
 
               {/* 3-Movie Slot Selector + Reorder / Clear / Active Screening Controls */}
-              <div className="rounded-2xl border border-white/12 bg-[#050814]/70 p-3 space-y-2.5">
+              <div className="rf-gel-well rounded-[22px] p-3 space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-[11px] font-semibold uppercase tracking-wider text-[#fde68a]">
                     Select Movie Slot to Customize (1–3)
@@ -1579,10 +1694,10 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                           setPosterUploadNotice(null);
                         }}
                         aria-pressed={isEditing}
-                        className={`flex items-center gap-2.5 rounded-xl border p-2 text-left transition-all ${
+                        className={`rf-gel-chip flex items-center gap-2.5 rounded-2xl p-2 text-left ${
                           isEditing
-                            ? 'border-[#7dd3fc]/70 bg-[#7dd3fc]/16 shadow-[0_4px_16px_rgba(125,211,252,0.16)]'
-                            : 'border-white/12 bg-white/[0.03] hover:bg-white/[0.06]'
+                            ? 'border-[#7dd3fc]/70 bg-[#7dd3fc]/18 shadow-[0_4px_16px_rgba(125,211,252,0.18)]'
+                            : 'hover:border-white/25'
                         }`}
                       >
                         <div className="relative h-10 w-8 shrink-0 overflow-hidden rounded-lg border border-white/15 bg-[#040711] flex items-center justify-center">
@@ -1767,7 +1882,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                   </div>
 
                   {/* Custom Movie / Ticket Image Controls */}
-                  <div className="rounded-xl border border-white/12 bg-[#050814]/65 p-3 space-y-2">
+                  <div className="rf-gel-well rounded-2xl p-3 space-y-2">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#fde68a]">
                         <ImageIcon className="h-3.5 w-3.5 text-[#fbbf24]" aria-hidden="true" />
@@ -1891,7 +2006,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                 </form>
 
                 {/* Right: Real-time Live LuxuryMovieTicketCard Preview */}
-                <div className="lg:col-span-5 min-w-0 space-y-2 rounded-2xl border border-white/10 bg-[#040711]/75 p-3">
+                <div className="rf-gel-well lg:col-span-5 min-w-0 space-y-2 rounded-[22px] p-3">
                   <div className="flex items-center justify-between text-[10.5px] px-1">
                     <span className="font-mono-num uppercase tracking-wider text-[#fde68a]">
                       Live Preview · Movie {editingMovieIndex + 1}
@@ -1917,7 +2032,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
             'cinema',
             '3d movie theater smart hybrid video mp4 youtube cloudflare r2 mini loading screen crowd level ambience hall lights preview',
           ) && (
-            <section className="rounded-2xl border border-[#7dd3fc]/30 bg-white/[0.03] p-4 space-y-3.5">
+            <section className="rf-spatial-card rounded-[24px] border-[#7dd3fc]/30 p-4 space-y-3.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <Film className="h-4 w-4 text-[#7dd3fc]" aria-hidden="true" />
@@ -1939,7 +2054,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
               </div>
 
               {/* 1-Click Video Presets (Applies ONLY to currently selected Movie 1/2/3 slot) */}
-              <div className="rounded-xl border border-white/10 bg-[#050814]/65 p-3 space-y-2">
+              <div className="rf-gel-well rounded-2xl p-3 space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-[11px] font-semibold uppercase tracking-wider text-[#fde68a]">
                     1-Click Video Presets (Movie {editingMovieIndex + 1})
@@ -2071,7 +2186,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                 </div>
 
                 {/* Mini Loading Screen + Duration Slider */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-xl border border-white/10 bg-[#050814]/65 p-3">
+                <div className="rf-gel-well grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-2xl p-3">
                   <div className="space-y-2">
                     <div className="flex items-center justify-between">
                       <span className="text-xs font-semibold text-[#f8fafc]">
@@ -2154,10 +2269,10 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                               )
                             }
                             aria-pressed={draftCinema.theaterCrowdLevel === opt.id}
-                            className={`rounded-full border py-1 text-[11px] font-medium transition-colors ${
+                            className={`rf-gel-chip rounded-full py-1 text-[11px] font-medium ${
                               draftCinema.theaterCrowdLevel === opt.id
                                 ? 'border-[#7dd3fc]/65 bg-[#7dd3fc]/20 text-[#e0f2fe]'
-                                : 'border-white/12 bg-white/[0.04] text-[#cbd5e1]'
+                                : 'text-[#cbd5e1]'
                             }`}
                           >
                             {opt.label}
@@ -2188,10 +2303,10 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                               )
                             }
                           aria-pressed={draftCinema.theaterHallAmbience === opt.id}
-                          className={`rounded-full border py-1 text-[11px] font-medium transition-colors ${
+                          className={`rf-gel-chip rounded-full py-1 text-[11px] font-medium ${
                             draftCinema.theaterHallAmbience === opt.id
                               ? 'border-[#fbbf24]/65 bg-[#fbbf24]/20 text-[#fde68a]'
-                              : 'border-white/12 bg-white/[0.04] text-[#cbd5e1]'
+                              : 'text-[#cbd5e1]'
                           }`}
                         >
                           {opt.label}
@@ -2262,7 +2377,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
             'economy',
             'coins golden economy exact balance add clear shower lucky chest multiplier 1x 2x 3x 5x ticket',
           ) && (
-            <section className="rounded-2xl border border-[#fde047]/30 bg-white/[0.03] p-4 space-y-3.5">
+            <section className="rf-spatial-card rounded-[24px] border-[#fde047]/30 p-4 space-y-3.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <Coins className="h-4 w-4 text-[#fde047]" aria-hidden="true" />
@@ -2278,7 +2393,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 <form
                   onSubmit={handleApplyExactCoins}
-                  className="flex flex-wrap items-center gap-2 rounded-xl border border-white/10 bg-[#050814]/65 p-3"
+                  className="rf-gel-well flex flex-wrap items-center gap-2 rounded-2xl p-3"
                 >
                   <label className="text-[11px] font-medium text-[#cbd5e1] w-full">
                     Set Exact Coin Balance
@@ -2321,7 +2436,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                   </button>
                 </form>
 
-                <div className="space-y-2.5 rounded-xl border border-white/10 bg-[#050814]/65 p-3">
+                <div className="rf-gel-well space-y-2.5 rounded-2xl p-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-[11px] font-medium text-[#cbd5e1]">
                       Sky Coin Drop Multiplier
@@ -2333,10 +2448,10 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                           type="button"
                           onClick={() => onChangeCoinDropMultiplier(mult)}
                           aria-pressed={coinDropMultiplier === mult}
-                          className={`rounded-full border px-2.5 py-0.5 font-mono-num text-[11px] font-bold ${
+                          className={`rf-gel-chip rounded-full px-2.5 py-0.5 font-mono-num text-[11px] font-bold ${
                             coinDropMultiplier === mult
                               ? 'border-[#fde047]/70 bg-[#fde047]/22 text-[#fef08a]'
-                              : 'border-white/15 bg-white/[0.04] text-[#cbd5e1]'
+                              : 'text-[#cbd5e1]'
                           }`}
                         >
                           {mult}x
@@ -2387,185 +2502,10 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
 
           {showSection(
             'economy',
-            'forest quest frostblitz star rush milk blaster gingerbread boss unlimited refill hp hero badge star difficulty',
-          ) && (
-            <section className="rounded-2xl border border-[#34d399]/35 bg-white/[0.03] p-4 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <Trees className="h-4 w-4 text-[#34d399]" aria-hidden="true" />
-                  <h3 className="text-sm font-semibold text-[#f8fafc]">
-                    FrostBlitz: Star Rush (Forest Quest) Controls
-                  </h3>
-                </div>
-                <span className="font-mono-num text-[11px] font-semibold text-[#a7f3d0]">
-                  {forestHeroBadge
-                    ? `Star Forest Champion${forestBestTimeSec ? ` · Best ${forestBestTimeSec}s` : ''}${forestBestCombo ? ` · x${forestBestCombo}` : ''}${forestBestScore ? ` · ${forestBestScore} pts` : ''}${forestLandmarksDiscovered ? ` · ${forestLandmarksDiscovered}/24` : ''}`
-                    : 'Champion Badge Locked'}
-                </span>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    flushAllDrafts(false);
-                    onJumpToScene('forest-quest');
-                  }}
-                  className="rf-control-btn inline-flex min-h-[36px] items-center gap-1.5 rounded-full border-[#34d399]/55 bg-[#34d399]/18 px-3.5 text-xs font-semibold text-[#a7f3d0]"
-                >
-                  <Trees className="h-3.5 w-3.5 text-[#34d399]" aria-hidden="true" />
-                  <span>Enter Forest Quest</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    flushAllDrafts(false);
-                    onJumpToScene('forest-boss-arena');
-                  }}
-                  className="rf-control-btn inline-flex min-h-[36px] items-center gap-1.5 rounded-full border-[#fbbf24]/55 bg-[#fbbf24]/18 px-3.5 text-xs font-semibold text-[#fde68a]"
-                >
-                  <Star className="h-3.5 w-3.5 text-[#fbbf24]" aria-hidden="true" />
-                  <span>Teleport to Boss Ring</span>
-                </button>
-
-                {onRefillForestMilk && (
-                  <button
-                    type="button"
-                    onClick={onRefillForestMilk}
-                    className="rf-control-btn inline-flex min-h-[36px] items-center gap-1.5 rounded-full border-[#7dd3fc]/50 bg-[#7dd3fc]/16 px-3.5 text-xs font-semibold text-[#e0f2fe]"
-                  >
-                    <span>Refill Milk (+10)</span>
-                  </button>
-                )}
-
-                {onToggleForestUnlimitedMilk && (
-                  <button
-                    type="button"
-                    onClick={onToggleForestUnlimitedMilk}
-                    aria-pressed={forestUnlimitedMilk}
-                    className={`rf-control-btn inline-flex min-h-[36px] items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold ${
-                      forestUnlimitedMilk
-                        ? 'border-[#34d399]/65 bg-[#34d399]/22 text-[#a7f3d0]'
-                        : 'text-[#cbd5e1]'
-                    }`}
-                  >
-                    <span>Unlimited Milk: {forestUnlimitedMilk ? 'ON' : 'OFF'}</span>
-                  </button>
-                )}
-              </div>
-
-              {onChangeForestBossDifficulty && (
-                <div className="flex flex-wrap items-center gap-2 border-t border-white/10 pt-2.5">
-                  <span className="text-[11px] font-medium text-[#94a3b8]">Boss Difficulty:</span>
-                  {(
-                    [
-                      { id: 'standard', label: 'Standard (140 HP)' },
-                      { id: 'arcade', label: 'Arcade (180 HP)' },
-                      { id: 'hardcore', label: 'Hard-Core (250 HP)' },
-                    ] as const
-                  ).map((tier) => {
-                    const active = forestBossDifficulty === tier.id;
-                    return (
-                      <button
-                        key={tier.id}
-                        type="button"
-                        onClick={() => onChangeForestBossDifficulty(tier.id)}
-                        aria-pressed={active}
-                        className={`rf-control-btn inline-flex min-h-[32px] items-center rounded-full px-3 text-[11px] font-semibold ${
-                          active
-                            ? 'border-[#fbbf24]/70 bg-[#fbbf24]/24 text-[#fde68a]'
-                            : 'text-[#cbd5e1]'
-                        }`}
-                      >
-                        {tier.label}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-
-              {onSetForestBossHpPct && (
-                <div className="flex flex-wrap items-center gap-2 border-t border-white/10 pt-2.5">
-                  <span className="text-[11px] font-medium text-[#94a3b8]">Boss HP:</span>
-                  {[100, 65, 30, 0].map((pct) => (
-                    <button
-                      key={pct}
-                      type="button"
-                      onClick={() => onSetForestBossHpPct(pct)}
-                      className="rf-control-btn inline-flex min-h-[32px] items-center rounded-full px-3 text-[11px] font-semibold text-[#fecdd3]"
-                    >
-                      {pct === 0
-                        ? 'Defeat (0%)'
-                        : pct === 65
-                          ? '65% (Phase 2)'
-                          : pct === 30
-                            ? '30% (Phase 3)'
-                            : `${pct}%`}
-                    </button>
-                  ))}
-
-                  {onResetForestQuest && (
-                    <button
-                      type="button"
-                      onClick={onResetForestQuest}
-                      className="rf-control-btn ml-auto inline-flex min-h-[32px] items-center gap-1 rounded-full px-3 text-[11px] font-medium text-[#fecaca]"
-                    >
-                      <RotateCcw className="h-3 w-3 text-[#ff5a5f]" aria-hidden="true" />
-                      <span>Reset Quest &amp; Badge</span>
-                    </button>
-                  )}
-                </div>
-              )}
-
-              {(onGrantForestGreenCandy || onSetForestPlayerHp) && (
-                <div className="flex flex-wrap items-center gap-2 border-t border-white/10 pt-2.5">
-                  <span className="text-[11px] font-medium text-[#94a3b8]">Survival HP:</span>
-                  {onGrantForestGreenCandy && (
-                    <button
-                      type="button"
-                      onClick={onGrantForestGreenCandy}
-                      className="rf-control-btn inline-flex min-h-[32px] items-center gap-1 rounded-full border-[#34d399]/50 bg-[#34d399]/18 px-3 text-[11px] font-semibold text-[#a7f3d0]"
-                    >
-                      <span>Green Candy (+10 HP)</span>
-                    </button>
-                  )}
-                  {onSetForestPlayerHp && (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => onSetForestPlayerHp(100)}
-                        className="rf-control-btn inline-flex min-h-[32px] items-center rounded-full px-3 text-[11px] font-semibold text-[#6ee7b7]"
-                      >
-                        Full HP (100)
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onSetForestPlayerHp(20)}
-                        className="rf-control-btn inline-flex min-h-[32px] items-center rounded-full px-3 text-[11px] font-semibold text-[#fde68a]"
-                      >
-                        Test Low HP (20)
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onSetForestPlayerHp(0)}
-                        className="rf-control-btn inline-flex min-h-[32px] items-center rounded-full px-3 text-[11px] font-semibold text-[#fda4af]"
-                      >
-                        Trigger Defeat (0 HP)
-                      </button>
-                    </>
-                  )}
-                </div>
-              )}
-            </section>
-          )}
-
-          {showSection(
-            'economy',
-            'santa letters secret castle door puzzle teleport jump landmark cinema booth ticket booth movie theater train aurora star summit time capsule forest',
+            'santa letters secret castle door puzzle teleport jump landmark cinema booth ticket booth movie theater train aurora star summit time capsule',
           ) && (
             <div className="space-y-4">
-              <section className="rounded-2xl border border-white/12 bg-white/[0.03] p-4 space-y-3">
+              <section className="rf-spatial-card rounded-[24px] p-4 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <KeyRound className="h-4 w-4 text-[#fbbf24]" aria-hidden="true" />
@@ -2587,10 +2527,10 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                         type="button"
                         onClick={() => onToggleSantaLetter(idx)}
                         aria-pressed={active}
-                        className={`rf-control-btn flex h-11 w-11 items-center justify-center rounded-2xl font-mono-num text-sm font-bold transition-all ${
+                        className={`rf-gel-orb flex h-11 w-11 items-center justify-center rounded-full font-mono-num text-sm font-bold ${
                           active
-                            ? 'border-[#34d399]/70 bg-[#34d399]/24 text-[#a7f3d0]'
-                            : 'border-white/15 bg-white/[0.04] text-[#94a3b8]'
+                            ? 'border-[#34d399]/75 bg-[#34d399]/24 text-[#a7f3d0] shadow-[0_0_16px_rgba(52,211,153,0.28)]'
+                            : 'text-[#94a3b8]'
                         }`}
                       >
                         {letter}
@@ -2676,7 +2616,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                 </div>
               </section>
 
-              <section className="rounded-2xl border border-white/12 bg-white/[0.03] p-4 space-y-3">
+              <section className="rf-spatial-card rounded-[24px] p-4 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <Compass className="h-4 w-4 text-[#7dd3fc]" aria-hidden="true" />
@@ -2742,21 +2682,9 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                       },
                       {
                         target: 'north-pole-train-palace',
-                        title: 'North Pole Train & Palace',
-                        sub: 'Train → Snow slide → Party Palace',
+                        title: 'North Pole Express → Movie Hall',
+                        sub: 'Forest cabins → Direct Movie Hall stop',
                         accent: 'text-[#ff5a5f]',
-                      },
-                      {
-                        target: 'forest-quest',
-                        title: 'FrostBlitz: Star Rush Start',
-                        sub: '20 Milk Bottles · 24 Snowy Landmarks',
-                        accent: 'text-[#34d399]',
-                      },
-                      {
-                        target: 'forest-boss-arena',
-                        title: 'Gingerbread Boss Ring',
-                        sub: '3-Phase Giant Gingerbread Boy Arena',
-                        accent: 'text-[#fda4af]',
                       },
                     ] as const
                   ).map((item) => (
@@ -2783,7 +2711,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
             'visuals',
             'performance quality auto ultra fps draw calls triangles retry 3d view webgl context',
           ) && (
-            <section className="rounded-2xl border border-white/12 bg-white/[0.03] p-4 space-y-3">
+            <section className="rf-spatial-card rounded-[24px] p-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <Gauge className="h-4 w-4 text-[#7dd3fc]" aria-hidden="true" />
@@ -2801,7 +2729,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                 </button>
               </div>
 
-              <div className="grid grid-cols-3 gap-1.5 rounded-full border border-white/12 bg-white/[0.04] p-1">
+              <div className="rf-gel-well grid grid-cols-3 gap-1.5 rounded-full p-1">
                 {(
                   [
                     { id: 'auto', label: 'Auto' },
@@ -2816,10 +2744,10 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                       type="button"
                       onClick={() => onSelectQualityMode(opt.id)}
                       aria-pressed={active}
-                      className={`rounded-full py-2 text-xs font-semibold transition-colors ${
+                      className={`rf-gel-chip rounded-full py-2 text-xs font-semibold ${
                         active
-                          ? 'border border-[#7dd3fc]/60 bg-[#7dd3fc]/22 text-[#e0f2fe]'
-                          : 'border border-transparent text-[#cbd5e1] hover:text-[#f8fafc]'
+                          ? 'border-[#7dd3fc]/60 bg-[#7dd3fc]/22 text-[#e0f2fe]'
+                          : 'border-transparent text-[#cbd5e1] shadow-none hover:text-[#f8fafc]'
                       }`}
                     >
                       {opt.label}
@@ -2829,37 +2757,37 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
               </div>
 
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 pt-1">
-                <div className="rounded-xl border border-white/10 bg-[#050814]/65 px-3 py-2">
+                <div className="rf-gel-well rounded-2xl px-3 py-2.5">
                   <p className="text-[10px] text-[#94a3b8]">Live Frame Rate</p>
                   <p className="font-mono-num text-sm font-bold text-[#34d399]">
                     {diagnostics.fps} FPS
                   </p>
                 </div>
-                <div className="rounded-xl border border-white/10 bg-[#050814]/65 px-3 py-2">
+                <div className="rf-gel-well rounded-2xl px-3 py-2.5">
                   <p className="text-[10px] text-[#94a3b8]">Draw Calls</p>
                   <p className="font-mono-num text-sm font-bold text-[#7dd3fc]">
                     {diagnostics.drawCalls}
                   </p>
                 </div>
-                <div className="rounded-xl border border-white/10 bg-[#050814]/65 px-3 py-2">
+                <div className="rf-gel-well rounded-2xl px-3 py-2.5">
                   <p className="text-[10px] text-[#94a3b8]">Triangles</p>
                   <p className="font-mono-num text-sm font-bold text-[#fbbf24]">
                     {diagnostics.triangles.toLocaleString()}
                   </p>
                 </div>
-                <div className="rounded-xl border border-white/10 bg-[#050814]/65 px-3 py-2">
+                <div className="rf-gel-well rounded-2xl px-3 py-2.5">
                   <p className="text-[10px] text-[#94a3b8]">Pixel Ratio</p>
                   <p className="font-mono-num text-sm font-bold text-[#e0f2fe]">
                     {diagnostics.pixelRatio}x
                   </p>
                 </div>
-                <div className="rounded-xl border border-white/10 bg-[#050814]/65 px-3 py-2">
+                <div className="rf-gel-well rounded-2xl px-3 py-2.5">
                   <p className="text-[10px] text-[#94a3b8]">Geo / Textures</p>
                   <p className="font-mono-num text-sm font-bold text-[#cbd5e1]">
                     {diagnostics.geometries} / {diagnostics.textures}
                   </p>
                 </div>
-                <div className="rounded-xl border border-white/10 bg-[#050814]/65 px-3 py-2">
+                <div className="rf-gel-well rounded-2xl px-3 py-2.5">
                   <p className="text-[10px] text-[#94a3b8]">JS Heap Memory</p>
                   <p className="font-mono-num text-sm font-bold text-[#cbd5e1]">
                     {diagnostics.jsHeapMB !== null ? `${diagnostics.jsHeapMB} MB` : 'Browser N/A'}
@@ -2873,7 +2801,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
             'visuals',
             'snow snowfall weather blizzard sky mood fireworks vortex lighting festive boost',
           ) && (
-            <section className="rounded-2xl border border-white/12 bg-white/[0.03] p-4 space-y-3.5">
+            <section className="rf-spatial-card rounded-[24px] p-4 space-y-3.5">
               <div className="flex items-center gap-2">
                 <CloudSnow className="h-4 w-4 text-[#7dd3fc]" aria-hidden="true" />
                 <h3 className="text-sm font-semibold text-[#f8fafc]">
@@ -3024,7 +2952,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
             'content',
             'creator greeting 2027 holiday upper sky studio label wish footer',
           ) && (
-            <section className="rounded-2xl border border-white/12 bg-white/[0.03] p-4 space-y-3">
+            <section className="rf-spatial-card rounded-[24px] p-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <Sparkles className="h-4 w-4 text-[#fbbf24]" aria-hidden="true" />
@@ -3120,7 +3048,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                   />
                 </div>
 
-                <div className="rounded-2xl border border-[#fbbf24]/30 bg-[#050814]/75 p-3.5 text-center">
+                <div className="rf-gel-well rounded-2xl border-[#fbbf24]/30 p-3.5 text-center">
                   <p className="font-mono-num text-[10px] uppercase tracking-wider text-[#fde68a]">
                     Upper-Sky Finale Live Preview
                   </p>
@@ -3171,7 +3099,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
           )}
 
           {showSection('content', 'wish wall mystery box cooldown clear wishes') && (
-            <section className="rounded-2xl border border-white/12 bg-white/[0.03] p-4 space-y-3">
+            <section className="rf-spatial-card rounded-[24px] p-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <Gift className="h-4 w-4 text-[#ff5a5f]" aria-hidden="true" />
@@ -3184,7 +3112,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                 </span>
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#fbbf24]/25 bg-[#050814]/65 px-3.5 py-2.5 text-xs">
+              <div className="rf-gel-well flex flex-wrap items-center justify-between gap-2 rounded-2xl border-[#fbbf24]/25 px-3.5 py-2.5 text-xs">
                 <div>
                   <p className="font-medium text-[#fde68a]">
                     Daily Mystery Box:{' '}
@@ -3207,7 +3135,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
               </div>
 
               {wishes.length === 0 ? (
-                <p className="rounded-xl border border-dashed border-white/14 bg-[#050814]/45 px-4 py-4 text-center text-xs text-[#94a3b8]">
+                <p className="rf-gel-well rounded-2xl border-dashed border-white/14 px-4 py-4 text-center text-xs text-[#94a3b8]">
                   No wishes stored in localStorage right now.
                 </p>
               ) : (
@@ -3215,7 +3143,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                   {wishes.map((w) => (
                     <div
                       key={w.id}
-                      className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-[#050814]/65 px-3 py-2 text-xs"
+                      className="rf-gel-well flex items-center justify-between gap-2 rounded-2xl px-3 py-2 text-xs"
                     >
                       <div className="min-w-0">
                         <p className="text-[#f8fafc] break-words">&ldquo;{w.text}&rdquo;</p>
@@ -3274,7 +3202,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
           )}
 
           {showSection('content', 'vr gift secret word clue chain box lens scanner') && (
-            <section className="rounded-2xl border border-[#ffd166]/30 bg-white/[0.03] p-4 space-y-3">
+            <section className="rf-spatial-card rounded-[24px] border-[#ffd166]/30 p-4 space-y-3">
               <div className="flex items-center gap-2">
                 <Camera className="h-4 w-4 text-[#ffd166]" aria-hidden="true" />
                 <h3 className="text-sm font-semibold text-[#f8fafc]">
@@ -3357,10 +3285,10 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                       type="button"
                       onClick={() => commitVrGift({ ...draftVrGift, giftType: opt.id })}
                       aria-pressed={draftVrGift.giftType === opt.id}
-                      className={`flex min-h-[36px] items-center justify-center rounded-xl border px-2.5 text-xs font-medium transition-colors ${
+                      className={`rf-gel-chip flex min-h-[36px] items-center justify-center rounded-2xl px-2.5 text-xs font-medium ${
                         draftVrGift.giftType === opt.id
                           ? 'border-[#67e8f9]/70 bg-[#67e8f9]/18 text-[#e0f2fe]'
-                          : 'border-white/12 bg-[#050814]/65 text-[#cbd5e1]'
+                          : 'text-[#cbd5e1]'
                       }`}
                     >
                       <span className="truncate">{opt.label}</span>
@@ -3381,10 +3309,10 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                       type="button"
                       onClick={() => commitVrGift({ ...draftVrGift, theme: opt.id })}
                       aria-pressed={draftVrGift.theme === opt.id}
-                      className={`flex min-h-[36px] items-center justify-center gap-2 rounded-xl border px-2.5 text-xs font-medium transition-colors ${
+                      className={`rf-gel-chip flex min-h-[36px] items-center justify-center gap-2 rounded-2xl px-2.5 text-xs font-medium ${
                         draftVrGift.theme === opt.id
                           ? 'border-[#ffd166]/65 bg-[#ffd166]/14 text-[#f8fafc]'
-                          : 'border-white/12 bg-[#050814]/65 text-[#cbd5e1]'
+                          : 'text-[#cbd5e1]'
                       }`}
                     >
                       <span
@@ -3397,7 +3325,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                   ))}
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/12 bg-[#050814]/65 p-3">
+                <div className="rf-gel-well flex flex-wrap items-center justify-between gap-2 rounded-2xl p-3">
                   <div>
                     <p className="text-[11px] font-semibold text-[#f8fafc]">Visitor Claim Mode</p>
                     <p className="text-[10px] text-[#94a3b8]">
@@ -3416,10 +3344,10 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                         type="button"
                         onClick={() => commitVrGift({ ...draftVrGift, claimMode: modeOpt.id })}
                         aria-pressed={draftVrGift.claimMode === modeOpt.id}
-                        className={`rounded-full border px-3 py-1 text-[11px] font-semibold ${
+                        className={`rf-gel-chip rounded-full px-3 py-1 text-[11px] font-semibold ${
                           draftVrGift.claimMode === modeOpt.id
                             ? 'border-[#34d399]/65 bg-[#34d399]/18 text-[#a7f3d0]'
-                            : 'border-white/15 bg-white/[0.04] text-[#cbd5e1]'
+                            : 'text-[#cbd5e1]'
                         }`}
                       >
                         {modeOpt.label}
@@ -3436,7 +3364,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                   </div>
                 </div>
 
-                <div className="rounded-xl border border-white/12 bg-[#050814]/65 p-3 space-y-2">
+                <div className="rf-gel-well rounded-2xl p-3 space-y-2">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[11px] font-semibold text-[#67e8f9]">
                       3-Stage Park Clue Chain Hints
@@ -3450,10 +3378,10 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                         })
                       }
                       aria-pressed={draftVrGift.clueChainEnabled}
-                      className={`rounded-full border px-3 py-0.5 text-[10px] font-semibold ${
+                      className={`rf-gel-chip rounded-full px-3 py-0.5 text-[10px] font-semibold ${
                         draftVrGift.clueChainEnabled
                           ? 'border-[#67e8f9]/60 bg-[#67e8f9]/18 text-[#e0f2fe]'
-                          : 'border-white/15 bg-white/[0.04] text-[#94a3b8]'
+                          : 'text-[#94a3b8]'
                       }`}
                     >
                       {draftVrGift.clueChainEnabled ? 'Clue Chain: ON' : 'Clue Chain: OFF'}
@@ -3542,7 +3470,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
             'visuals',
             'audio song mp3 music volume mute ducking theater sfx sound zones cues bells chime',
           ) && (
-            <section className="rounded-2xl border border-white/12 bg-white/[0.03] p-4 space-y-3">
+            <section className="rf-spatial-card rounded-[24px] p-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <Music className="h-4 w-4 text-[#7dd3fc]" aria-hidden="true" />
@@ -3650,13 +3578,13 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                 ].map((zone) => (
                   <div
                     key={zone.label}
-                    className="rounded-xl border border-white/10 bg-[#050814]/65 px-3 py-2"
+                    className="rf-gel-well rounded-2xl px-3 py-2"
                   >
                     <div className="flex items-center justify-between text-[11px]">
                       <span className="text-[#cbd5e1]">{zone.label}</span>
                       <span className="font-mono-num text-[#e0f2fe]">{zone.pct}%</span>
                     </div>
-                    <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+                    <div className="rf-gel-well mt-1.5 h-2 w-full overflow-hidden rounded-full p-0.5">
                       <div
                         className={`h-full rounded-full transition-all duration-200 ${zone.color}`}
                         style={{ width: `${zone.pct}%` }}
@@ -3693,7 +3621,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
             'global',
             'global sync github gist publish visitors remote winterverse-config json token pull',
           ) && (
-            <section className="rounded-2xl border border-[#7dd3fc]/40 bg-gradient-to-br from-[#0c1630]/80 to-[#081022]/80 p-4 space-y-3.5">
+            <section className="rf-spatial-card rounded-[24px] border-[#7dd3fc]/40 p-4 space-y-3.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2 min-w-0">
                   <Globe className="h-4 w-4 text-[#7dd3fc] shrink-0" aria-hidden="true" />
@@ -3707,7 +3635,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
               </div>
 
               <p className="text-[11.5px] leading-relaxed text-[#cbd5e1]">
-                Publish your <strong>3 Movies, Custom Posters, Coin/Ticket settings, Countdown Gate, Creator Greeting, VR Gift</strong> &amp; <strong>Forest Quest difficulty</strong> so every visitor logging in from any phone or browser automatically receives your latest updates.
+                Publish your <strong>3 Movies, Custom Posters, Coin/Ticket settings, VIP Pre-Login Access Code, Countdown Gate, Creator Greeting</strong> &amp; <strong>VR Gift</strong> so every visitor logging in from any phone or browser automatically receives your latest updates.
               </p>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -3892,7 +3820,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
             'global',
             'backup export import json config persistence store reset defaults restore',
           ) && (
-            <section className="rounded-2xl border border-[#34d399]/30 bg-white/[0.03] p-4 space-y-3.5">
+            <section className="rf-spatial-card rounded-[24px] border-[#34d399]/30 p-4 space-y-3.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <Database className="h-4 w-4 text-[#34d399]" aria-hidden="true" />
@@ -3952,6 +3880,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                       onClick={() => {
                         onResetAllAdminConfig();
                         setDraftCountdown({ ...DEFAULT_COUNTDOWN_CONFIG });
+                        setDraftAdminCode(DEFAULT_ADMIN_ACCESS_CODE);
                         const freshCinema = createDefaultCinemaConfig();
                         setDraftCinema(freshCinema);
                         draftCinemaRef.current = freshCinema;
@@ -4020,7 +3949,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
             'global',
             'github pages readiness diagnostics relative paths localstorage webgl check',
           ) && (
-            <section className="rounded-2xl border border-white/12 bg-white/[0.03] p-4 space-y-3">
+            <section className="rf-spatial-card rounded-[24px] p-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <Globe className="h-4 w-4 text-[#34d399]" aria-hidden="true" />
@@ -4047,7 +3976,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                 {readinessChecks.map((chk) => (
                   <div
                     key={chk.id}
-                    className="flex items-start justify-between gap-2 rounded-xl border border-white/10 bg-[#050814]/65 px-3 py-2 text-xs"
+                    className="rf-gel-well flex items-start justify-between gap-2 rounded-2xl px-3 py-2 text-xs"
                   >
                     <div className="flex items-start gap-2 min-w-0">
                       {chk.status === 'pass' ? (
@@ -4087,7 +4016,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
         </div>
 
         {/* Sticky Bottom Action Bar (shrink-0, always visible & clickable on 360px+ & short screens) */}
-        <footer className="shrink-0 flex flex-wrap items-center justify-between gap-2 border-t border-white/10 bg-[#030610]/94 px-3.5 py-2.5 sm:px-6 pb-[max(0.65rem,env(safe-area-inset-bottom))]">
+        <footer className="shrink-0 flex flex-wrap items-center justify-between gap-2 border-t border-white/10 bg-[#050a18]/82 backdrop-blur-md px-3.5 py-2.5 sm:px-6 pb-[max(0.65rem,env(safe-area-inset-bottom))]">
           <span className="hidden sm:inline font-mono-num text-[11px] text-[#94a3b8] truncate">
             {globalSyncFeedback
               ? globalSyncFeedback.msg

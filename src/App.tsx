@@ -11,13 +11,6 @@ import { TicketWalletModal } from './components/TicketWalletModal';
 import { TimeCapsuleModal } from './components/TimeCapsuleModal';
 import { VisitorLoginStep } from './components/VisitorLoginStep';
 import { VrGiftScannerModal } from './components/VrGiftScannerModal';
-import { ForestQuestCanvas } from './forest/ForestQuestCanvas';
-import { ForestQuestHUD } from './forest/ForestQuestHUD';
-import type {
-  ForestBossDifficulty,
-  ForestQuestTelemetry,
-  ForestVictorySummary,
-} from './forest/types';
 import type { CarillonTriggerResult } from './park/buildHolidayDelights';
 import type { SleighDropHitResult } from './park/buildSleighDropChallenge';
 import { ParkVRCanvas } from './park/ParkVRCanvas';
@@ -82,9 +75,9 @@ import {
   isMovieTicketUnused,
   isTimeCapsuleUnlocked,
   loadActiveVisitor,
+  loadAdminAccessCode,
   loadCandyQuestMastered,
   loadDailyMysteryState,
-  loadForestHeroProgress,
   loadGhostTrail,
   loadGoldenCoins,
   loadLuckyChestRemainingMs,
@@ -103,15 +96,14 @@ import {
   markSleighQuestCompleted,
   openLuckyChest,
   patchUnifiedAdminStore,
-  recordForestQuestVictory,
   recordVisitorVrGiftClaim,
   redeemMovieTicket,
   regenerateMovieTicketSerial,
+  resetAdminAccessCode,
   resetCinemaConfig,
   resetCountdownConfig,
   resetCreatorGreetingConfig,
   resetDailyMysteryState,
-  resetForestHeroProgress,
   resetLuckyChestCooldown,
   resetMasterSantaHelper,
   resetPassportState,
@@ -119,6 +111,7 @@ import {
   resetVrGiftConfig,
   revokeMovieTicket,
   saveActiveVisitor,
+  saveAdminAccessCode,
   saveCinemaConfig,
   saveCountdownConfig,
   saveCreatorGreetingConfig,
@@ -131,13 +124,12 @@ import {
   setExactGoldenCoins,
   unlockVrClueChainStage,
   type DailyMysteryState,
-  type ForestHeroProgress,
   type ParkVisitorRecord,
   type VrClueChainProgress,
   type VrGiftClaimRecord,
 } from './park/visitorStorage';
 
-type ViewStage = 'countdown' | 'login' | 'landing' | 'loading' | 'park' | 'forest';
+type ViewStage = 'countdown' | 'login' | 'landing' | 'loading' | 'park';
 
 const TOTAL_GIFTS = 5;
 const WISHES_STORAGE_KEY = 'rainyfocus_park_wishes_v1';
@@ -219,6 +211,7 @@ export default function App() {
   const [countdownConfig, setCountdownConfig] = useState<ParkCountdownConfig>(
     () => initialAdminStore.countdown,
   );
+  const [adminAccessCode, setAdminAccessCode] = useState<string>(() => loadAdminAccessCode());
   const [isPreviewingCountdown, setIsPreviewingCountdown] = useState(false);
   const [viewStage, setViewStage] = useState<ViewStage>(() =>
     isCountdownLockActive(initialAdminStore.countdown, false) ? 'countdown' : 'login',
@@ -328,7 +321,9 @@ export default function App() {
   const [isReturnChoiceOpen, setIsReturnChoiceOpen] = useState(false);
   const [summonTrainTrigger, setSummonTrainTrigger] = useState(0);
   const [boardTrainTrigger, setBoardTrainTrigger] = useState(0);
-  const [startSnowSlideTrigger, setStartSnowSlideTrigger] = useState(0);
+  const [disembarkTrainTrigger, setDisembarkTrainTrigger] = useState(0);
+  const [boardReturnTrainTrigger, setBoardReturnTrainTrigger] = useState(0);
+  const [disembarkParkTrigger, setDisembarkParkTrigger] = useState(0);
   const [resetTrainPalaceTrigger, setResetTrainPalaceTrigger] = useState(0);
   const [wishReleaseRequest, setWishReleaseRequest] = useState<{
     id: number;
@@ -348,7 +343,7 @@ export default function App() {
   const [activityToast, setActivityToast] = useState<ActivityToast | null>(null);
   const [recoveryNotice, setRecoveryNotice] = useState<string | null>(null);
 
-  // Secret Admin Mode state (triggered by chamidu / 3522 on Login Card)
+  // Secret Admin Mode state (triggered by silent Admin code or chamidu / 1975)
   const [isAdminMode, setIsAdminMode] = useState(false);
   const [isAdminPanelOpen, setIsAdminPanelOpen] = useState(false);
   const [snowIntensity, setSnowIntensity] = useState<number>(
@@ -450,83 +445,6 @@ export default function App() {
     id: number;
     cue: 'bells' | 'chime' | 'fireworks' | 'fanfare';
   } | null>(null);
-
-  // FrostBlitz: Star Rush (Christmas Star Forest Quest) State
-  const [forestHeroProgress, setForestHeroProgress] = useState<ForestHeroProgress>(() =>
-    loadForestHeroProgress(),
-  );
-  const [forestUnlimitedMilk, setForestUnlimitedMilk] = useState(false);
-  const [forestBossDifficulty, setForestBossDifficulty] = useState<ForestBossDifficulty>(
-    () => initialAdminStore.world.forestBossDifficulty || 'arcade',
-  );
-  const [forestPaused, setForestPaused] = useState(false);
-  const forestChargeHoldRef = useRef(false);
-  const [forestShootTrigger, setForestShootTrigger] = useState(0);
-  const [forestDashTrigger, setForestDashTrigger] = useState(0);
-  const [forestJumpTrigger, setForestJumpTrigger] = useState(0);
-  const [forestCollectStarTrigger, setForestCollectStarTrigger] = useState(0);
-  const [forestResetQuestTrigger, setForestResetQuestTrigger] = useState(0);
-  const [forestRefillMilkTrigger, setForestRefillMilkTrigger] = useState(0);
-  const [forestTeleportBossTrigger, setForestTeleportBossTrigger] = useState(0);
-  const pendingForestBossTeleportRef = useRef(false);
-  const [forestBossHpReq, setForestBossHpReq] = useState<{ id: number; hpPct: number } | null>(null);
-  const [forestGreenCandyTrigger, setForestGreenCandyTrigger] = useState(0);
-  const [forestPlayerHpReq, setForestPlayerHpReq] = useState<{ id: number; hp: number } | null>(null);
-  const [forestVictorySummary, setForestVictorySummary] = useState<ForestVictorySummary | null>(null);
-  const [forestEventToast, setForestEventToast] = useState<string | null>(null);
-  const forestEventTimerRef = useRef<number | null>(null);
-  const forestBossHpCounterRef = useRef(0);
-  const forestPlayerHpCounterRef = useRef(0);
-  const [forestTelemetry, setForestTelemetry] = useState<ForestQuestTelemetry>({
-    playerX: 0,
-    playerZ: 28,
-    headingDeg: 0,
-    nearestLandmark: 'Lantern Trailhead',
-    zoneName: 'Starlight Glade',
-    discoveredCount: 1,
-    totalLandmarks: 24,
-    milkBottles: 20,
-    maxMilkBottles: 20,
-    unlimitedMilk: false,
-    lowAmmoPulse: false,
-    chargeRatio: 0,
-    dashReady: true,
-    dashCooldownPct: 1,
-    isDashing: false,
-    comboStreak: 0,
-    bestCombo: 0,
-    score: 0,
-    playerHp: 100,
-    maxPlayerHp: 100,
-    greenCandiesCollected: 0,
-    totalGreenCandies: 14,
-    enemiesDefeated: 0,
-    totalEnemies: 10,
-    isDefeated: false,
-    lowHpWarning: false,
-    damageFlashKey: 0,
-    healFlashKey: 0,
-    shotsFired: 0,
-    cratesCollected: 0,
-    totalCrates: 6,
-    bossHp: 180,
-    bossMaxHp: 180,
-    bossPhase: 'idle',
-    bossDifficulty: 'arcade',
-    bossEngaged: false,
-    bossSoakPct: 0,
-    bossStaggered: false,
-    milkSoftenedSec: 0,
-    bossTelegraphWarning: null,
-    distanceToBossM: 50,
-    starDescended: false,
-    starCollected: false,
-    nearStarPickup: false,
-    nearCampfireHeal: false,
-    elapsedSec: 0,
-    compassMarkers: [],
-    activeObjectiveText: 'Blast frosty foes with Milk & confront the Giant Gingerbread Boy!',
-  });
 
   const toastTimerRef = useRef<number | null>(null);
   const recoveryTimerRef = useRef<number | null>(null);
@@ -668,6 +586,7 @@ export default function App() {
     'Auto-syncing global config...',
   );
   const isAdminModeRef = useRef(false);
+  const isVipPreLoginRef = useRef(false);
   const viewStageRef = useRef<ViewStage>(viewStage);
   viewStageRef.current = viewStage;
 
@@ -684,10 +603,9 @@ export default function App() {
     setFestiveLightingBoost(s.world.festiveLightingBoost);
     setLuckyChestEnabled(s.world.luckyChestEnabled);
     setCoinDropMultiplier(s.world.coinDropMultiplier);
-    setForestBossDifficulty(s.world.forestBossDifficulty || 'arcade');
     setAdminLastSavedAt(s.lastSavedAt);
 
-    if (!isAdminModeRef.current) {
+    if (!isAdminModeRef.current && !isVipPreLoginRef.current) {
       const locked = isCountdownLockActive(s.countdown, false);
       if (locked && viewStageRef.current === 'login') {
         setViewStage('countdown');
@@ -851,39 +769,16 @@ export default function App() {
     void syncGlobalConfigFromRemote(false);
   }, [song, syncGlobalConfigFromRemote]);
 
-  const handleReserveCountdownPass = useCallback(
-    ({
-      name,
-      phone,
-      hatScarfColor,
-      hatScarfHex,
-    }: {
-      name: string;
-      phone: string;
-      hatScarfColor: string;
-      hatScarfHex: number;
-    }) => {
-      const cleanName = name.trim().slice(0, 48);
-      const cleanPhone = phone.trim().slice(0, 24);
-      const nextPersona: CharacterPersona = {
-        ...persona,
-        hatScarfColor,
-        hatScarfHex,
-      };
-      setPersona(nextPersona);
-      setVisitorName(cleanName);
-      setVisitorPhone(cleanPhone);
-      saveActiveVisitor({
-        name: cleanName,
-        phone: cleanPhone,
-        hatScarfColor,
-      });
-      const updated = saveVisitorRecord({ name: cleanName, phone: cleanPhone, persona: nextPersona });
-      setVisitorRecords(updated);
-      song.unlockPlay();
-    },
-    [persona, song],
-  );
+  const handleUnlockVipAccess = useCallback(() => {
+    isVipPreLoginRef.current = true;
+    setIsPreviewingCountdown(false);
+    setViewStage('landing');
+    song.unlockPlay();
+    showActivityToast(
+      'VIP Pre-Login unlocked! Welcome to Christmas Park VR.',
+      3800,
+    );
+  }, [song, showActivityToast]);
 
   const handleAdminLogin = useCallback(() => {
     isAdminModeRef.current = true;
@@ -900,7 +795,7 @@ export default function App() {
       const saved = saveCountdownConfig(next);
       setCountdownConfig(saved);
       syncAdminSavedTimestamp();
-      showActivityToast('December 23 Countdown settings saved.', 2600);
+      showActivityToast('Countdown & VIP Pre-Login settings saved.', 2600);
     },
     [showActivityToast, syncAdminSavedTimestamp],
   );
@@ -910,6 +805,23 @@ export default function App() {
     setCountdownConfig(reset);
     syncAdminSavedTimestamp();
     showActivityToast('Countdown restored to December 23 (00:00) default.', 2600);
+  }, [showActivityToast, syncAdminSavedTimestamp]);
+
+  const handleSaveAdminAccessCode = useCallback(
+    (nextCode: string) => {
+      const saved = saveAdminAccessCode(nextCode);
+      setAdminAccessCode(saved);
+      syncAdminSavedTimestamp();
+      showActivityToast('Admin access code saved locally.', 2400);
+    },
+    [showActivityToast, syncAdminSavedTimestamp],
+  );
+
+  const handleResetAdminAccessCode = useCallback(() => {
+    const reset = resetAdminAccessCode();
+    setAdminAccessCode(reset);
+    syncAdminSavedTimestamp();
+    showActivityToast('Admin access code restored to 1975.', 2400);
   }, [showActivityToast, syncAdminSavedTimestamp]);
 
   const handlePreviewCountdownScreen = useCallback(() => {
@@ -1004,8 +916,6 @@ export default function App() {
     setTrainPalaceStage('inactive');
     setTrainWindowLookMode('ahead');
     setResetTrainPalaceTrigger((c) => c + 1);
-    setForestPaused(false);
-    forestChargeHoldRef.current = false;
     setPointerLocked(false);
     setViewStage('landing');
   }, [micBreath, song]);
@@ -1212,6 +1122,7 @@ export default function App() {
   }, [hasChristmasStar, showActivityToast]);
 
   const handleSummonTrain = useCallback(() => {
+    song.unlockPlay();
     if (starCrownChoiceTimerRef.current !== null) {
       window.clearTimeout(starCrownChoiceTimerRef.current);
       starCrownChoiceTimerRef.current = null;
@@ -1222,16 +1133,17 @@ export default function App() {
       'Listen for the whistle — North Pole Express is arriving right behind you!',
       4400,
     );
-  }, [showActivityToast]);
+  }, [song, showActivityToast]);
 
   const handleBoardTrain = useCallback(() => {
+    song.unlockPlay();
     setTrainWindowLookMode('ahead');
     setBoardTrainTrigger((c) => c + 1);
     showActivityToast(
-      'All aboard! Enjoy your cozy window seat past glowing winter forest cabins...',
+      'All aboard! Enjoy your cozy window seat straight to the Movie Hall...',
       4600,
     );
-  }, [showActivityToast]);
+  }, [song, showActivityToast]);
 
   const handleTrainLook = useCallback((mode: 'left' | 'ahead' | 'right') => {
     trainLookCounterRef.current += 1;
@@ -1239,10 +1151,37 @@ export default function App() {
     setTrainLookRequest({ id: trainLookCounterRef.current, mode });
   }, []);
 
-  const handleStartSnowSlide = useCallback(() => {
-    setStartSnowSlideTrigger((c) => c + 1);
-    showActivityToast('Sliding down the glowing mountain slope to Santa’s Party Palace!', 4400);
-  }, [showActivityToast]);
+  const handleDisembarkTrain = useCallback(() => {
+    song.unlockPlay();
+    setDisembarkTrainTrigger((c) => c + 1);
+    showActivityToast(
+      'Stepping off right beside the North Pole Movie Hall entrance!',
+      4400,
+    );
+  }, [song, showActivityToast]);
+
+  const handleBoardReturnTrain = useCallback(() => {
+    song.resumeAfterExternalMedia();
+    song.unlockPlay();
+    setTicketGateDeniedOpen(false);
+    admittedCinemaSerialRef.current = null;
+    setHasActiveHallAdmission(false);
+    setTrainWindowLookMode('ahead');
+    setBoardReturnTrainTrigger((c) => c + 1);
+    showActivityToast(
+      'All aboard! Returning along the snowy tracks to Christmas Park Plaza...',
+      4400,
+    );
+  }, [song, showActivityToast]);
+
+  const handleDisembarkParkTrain = useCallback(() => {
+    song.unlockPlay();
+    setDisembarkParkTrigger((c) => c + 1);
+    showActivityToast(
+      'Stepping back into Christmas Park VR! All park attractions are open.',
+      4000,
+    );
+  }, [song, showActivityToast]);
 
   const handleTrainPalaceStageChange = useCallback(
     (nextStage: TrainPalaceStage) => {
@@ -1255,15 +1194,25 @@ export default function App() {
       }
       if (nextStage === 'train_waiting') {
         showActivityToast('The North Pole Express has arrived! Tap Board North Pole Train.', 4500);
-      } else if (nextStage === 'ridge_stop') {
+      } else if (nextStage === 'movie_hall_stop') {
         showActivityToast(
-          'Reached Mountain Ridge Summit! Tap Slide Down Mountain to enter Party Palace Valley.',
+          'Arrived beside the Movie Hall! Tap Get Off at Movie Hall to enter.',
           5200,
         );
-      } else if (nextStage === 'palace_courtyard') {
+      } else if (nextStage === 'movie_hall_docked') {
         showActivityToast(
-          "Welcome to Santa's Party Palace! Walk inside past the elves, giant tree & gifts to the Exit archway.",
-          6200,
+          'Welcome to the North Pole Movie Hall! Step inside to view movies & claim your ticket.',
+          6000,
+        );
+      } else if (nextStage === 'park_return_stop') {
+        showActivityToast(
+          'Back at 3D Park Station! Tap Step Off into 3D Park to explore.',
+          5200,
+        );
+      } else if (nextStage === 'park_docked') {
+        showActivityToast(
+          'Welcome back to Christmas Park Plaza! Board again anytime from Plaza Station.',
+          4200,
         );
       }
     },
@@ -1730,119 +1679,10 @@ export default function App() {
     setViewStage('park');
   }, [song]);
 
-  const handleEnterForestQuest = useCallback(() => {
-    song.unlockPlay();
-    setIsAdminPanelOpen(false);
-    setParkMounted(false);
-    setIsCharacterModalOpen(false);
-    setCinemaStage('inactive');
-    setPointerLocked(false);
-    setForestPaused(false);
-    forestChargeHoldRef.current = false;
-    setForestVictorySummary(null);
-    setViewStage('forest');
-  }, [song]);
-
-  const handleForestToast = useCallback((msg: string) => {
-    setForestEventToast(msg);
-    if (forestEventTimerRef.current !== null) {
-      window.clearTimeout(forestEventTimerRef.current);
-    }
-    forestEventTimerRef.current = window.setTimeout(() => {
-      setForestEventToast(null);
-    }, 4200);
-  }, []);
-
-  const handleCoinRefillForestMilk = useCallback(() => {
-    const current = loadGoldenCoins();
-    if (current >= 3) {
-      const updated = addGoldenCoins(-3);
-      setCoinsBalance(updated);
-      setForestRefillMilkTrigger((c) => c + 1);
-      handleForestToast('Refilled +10 Milk Bottles (-3 Golden Coins)!');
-    } else {
-      setForestRefillMilkTrigger((c) => c + 1);
-      handleForestToast('Emergency Santa Airdrop: +10 Milk Bottles!');
-    }
-  }, [handleForestToast]);
-
-  const handleForestVictory = useCallback(
-    (summary: ForestVictorySummary) => {
-      const updatedCoins = addGoldenCoins(summary.coinsAwarded);
-      setCoinsBalance(updatedCoins);
-      const updatedProgress = recordForestQuestVictory(summary.completionTimeSec, {
-        bestCombo: summary.bestCombo,
-        score: summary.score,
-        landmarksDiscovered: summary.landmarksDiscovered,
-      });
-      setForestHeroProgress(updatedProgress);
-      setHasChristmasStar(true);
-      setTreeStarCrowned(false);
-      setForestPaused(false);
-      forestChargeHoldRef.current = false;
-      setForestVictorySummary({
-        ...summary,
-        bestTimeSec: updatedProgress.bestTimeSec,
-      });
-    },
-    [],
-  );
-
-  const handleReturnParkWithStar = useCallback(() => {
-    song.unlockPlay();
-    setForestVictorySummary(null);
-    setForestPaused(false);
-    forestChargeHoldRef.current = false;
-    setParkMounted(true);
-    setHasVisitedPark(true);
-    setIsCharacterModalOpen(false);
-    setIsExploring(true);
-    setHasChristmasStar(true);
-    setTreeStarCrowned(false);
-    setViewStage('park');
-    teleportCounterRef.current += 1;
-    setTeleportRequest({
-      id: teleportCounterRef.current,
-      spot: {
-        id: 'tree-plaza',
-        label: 'Christmas Tree Plaza',
-        shortLabel: 'Tree',
-        x: 0,
-        z: 10.5,
-        lookX: 0,
-        lookZ: 0,
-        accentColor: '#fbbf24',
-      },
-    });
-    showActivityToast(
-      'You brought the Christmas Star back! Tap "Place Star on Giant Tree" to crown it!',
-      5200,
-    );
-  }, [showActivityToast, song]);
-
-  useEffect(() => {
-    if (viewStage !== 'forest') return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (isAdminPanelOpen || isSettingsModalOpen || forestVictorySummary) return;
-      if (e.code === 'Escape' || e.code === 'KeyP') {
-        setForestPaused((prev) => !prev);
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [viewStage, isAdminPanelOpen, isSettingsModalOpen, forestVictorySummary]);
-
   const handleSwitchMode = useCallback(
     (mode: ExperienceMode) => {
       song.unlockPlay();
-      if (mode === 'forest') {
-        handleEnterForestQuest();
-        return;
-      }
-      setForestPaused(false);
-      forestChargeHoldRef.current = false;
       if (mode === 'park') {
-        setForestVictorySummary(null);
         setPointerLocked(false);
         setParkMounted(true);
         setHasVisitedPark(true);
@@ -1853,7 +1693,6 @@ export default function App() {
         return;
       }
       // mode === 'cinema'
-      setForestVictorySummary(null);
       setPointerLocked(false);
       setParkMounted(true);
       setHasVisitedPark(true);
@@ -1865,30 +1704,13 @@ export default function App() {
         setAdminSceneJump({ id: adminJumpCounterRef.current, target: 'movie-theater' });
       }, 160);
     },
-    [handleEnterForestQuest, song],
+    [song],
   );
 
   const handleJumpToScene = useCallback(
     (target: AdminSceneJumpTarget) => {
       song.unlockPlay();
       setIsAdminPanelOpen(false);
-      if (target === 'forest-quest' || target === 'forest-boss-arena') {
-        const alreadyInForest = viewStage === 'forest';
-        if (target === 'forest-boss-arena') {
-          if (alreadyInForest) {
-            pendingForestBossTeleportRef.current = false;
-            setForestPaused(false);
-            setForestTeleportBossTrigger((c) => c + 1);
-          } else {
-            pendingForestBossTeleportRef.current = true;
-            handleEnterForestQuest();
-          }
-        } else {
-          pendingForestBossTeleportRef.current = false;
-          handleEnterForestQuest();
-        }
-        return;
-      }
 
       setParkMounted(true);
       setHasVisitedPark(true);
@@ -1932,7 +1754,7 @@ export default function App() {
       adminJumpCounterRef.current += 1;
       setAdminSceneJump({ id: adminJumpCounterRef.current, target });
     },
-    [handleEnterForestQuest, song, viewStage],
+    [song, viewStage],
   );
 
   const handleSaveCreatorGreeting = useCallback(
@@ -2554,7 +2376,6 @@ export default function App() {
       setFestiveLightingBoost(saved.world.festiveLightingBoost);
       setLuckyChestEnabled(saved.world.luckyChestEnabled);
       setCoinDropMultiplier(saved.world.coinDropMultiplier);
-      setForestBossDifficulty(saved.world.forestBossDifficulty || 'arcade');
       setAdminLastSavedAt(saved.lastSavedAt);
       showActivityToast('All Admin changes saved & synced locally!', 3000);
     },
@@ -2578,7 +2399,6 @@ export default function App() {
       setFestiveLightingBoost(s.world.festiveLightingBoost);
       setLuckyChestEnabled(s.world.luckyChestEnabled);
       setCoinDropMultiplier(s.world.coinDropMultiplier);
-      setForestBossDifficulty(s.world.forestBossDifficulty || 'arcade');
       setCoinsBalance(s.economy.coinsBalance);
       setMovieTicket(s.economy.movieTicket);
       admittedCinemaSerialRef.current = null;
@@ -2592,6 +2412,7 @@ export default function App() {
 
   const handleResetAllAdminConfig = useCallback(() => {
     const s = resetUnifiedAdminStoreToDefaults();
+    setAdminAccessCode(resetAdminAccessCode());
     setCountdownConfig(s.countdown);
     setCinemaConfig(s.cinema);
     setCreatorGreeting(s.creatorGreeting);
@@ -2604,7 +2425,6 @@ export default function App() {
     setFestiveLightingBoost(s.world.festiveLightingBoost);
     setLuckyChestEnabled(s.world.luckyChestEnabled);
     setCoinDropMultiplier(s.world.coinDropMultiplier);
-    setForestBossDifficulty(s.world.forestBossDifficulty || 'arcade');
     setCoinsBalance(s.economy.coinsBalance);
     setMovieTicket(s.economy.movieTicket);
     admittedCinemaSerialRef.current = null;
@@ -2666,7 +2486,7 @@ export default function App() {
     <ParkErrorBoundary onRecover={handleReturnHome}>
       <main
         className={`relative h-[100dvh] w-screen overflow-hidden bg-[#060b16] text-[#f8fafc] ${
-          viewStage === 'park' || viewStage === 'forest'
+          viewStage === 'park'
             ? 'touch-none overscroll-none'
             : 'touch-pan-y'
         }`}
@@ -2685,8 +2505,7 @@ export default function App() {
               isPaused={
                 viewStage === 'countdown' ||
                 viewStage === 'login' ||
-                viewStage === 'landing' ||
-                viewStage === 'forest'
+                viewStage === 'landing'
               }
               skyAmbience={skyAmbience}
               ambiencePreset={ambiencePreset}
@@ -2781,12 +2600,13 @@ export default function App() {
               passportStampTrigger={passportStampTrigger}
               summonTrainTrigger={summonTrainTrigger}
               boardTrainTrigger={boardTrainTrigger}
-              startSnowSlideTrigger={startSnowSlideTrigger}
+              disembarkTrainTrigger={disembarkTrainTrigger}
+              boardReturnTrainTrigger={boardReturnTrainTrigger}
+              disembarkParkTrigger={disembarkParkTrigger}
               resetTrainPalaceTrigger={resetTrainPalaceTrigger}
               trainLookRequest={trainLookRequest}
               onTrainPalaceStageChange={handleTrainPalaceStageChange}
               onTrainLookModeChange={setTrainWindowLookMode}
-              onPalaceExitActivated={handleReturnHome}
               vrGiftSecretWord={vrGiftConfig.secretWord}
               onSecretClueSelected={handleSecretClueFound}
               shareUrl={shareUrl}
@@ -2959,7 +2779,9 @@ export default function App() {
             onSummonTrain={handleSummonTrain}
             onBoardTrain={handleBoardTrain}
             onTrainLook={handleTrainLook}
-            onStartSnowSlide={handleStartSnowSlide}
+            onDisembarkTrain={handleDisembarkTrain}
+            onBoardReturnTrain={handleBoardReturnTrain}
+            onDisembarkParkTrain={handleDisembarkParkTrain}
             onExitFromPalace={handleReturnHome}
             onReturnHome={handleReturnHome}
             onAscendStarSummit={handleAscendStarSummit}
@@ -2989,100 +2811,6 @@ export default function App() {
             onOpenSettings={() => setIsSettingsModalOpen(true)}
             onSwitchMode={handleSwitchMode}
           />
-        )}
-
-        {viewStage === 'forest' && (
-          <>
-            <ParkErrorBoundary
-              fallbackTitle="3D Forest View Needed a Quick Refresh"
-              onRecover={() => {
-                setViewStage('landing');
-                window.setTimeout(() => setViewStage('forest'), 60);
-              }}
-            >
-              <ForestQuestCanvas
-                isPaused={forestPaused || isAdminPanelOpen || isSettingsModalOpen}
-                qualityMode={qualityMode}
-                sfxEnabled={sfxEnabled}
-                sfxVolume={song.volumePct / 100}
-                bossDifficulty={forestBossDifficulty}
-                walkInputRef={walkInputRef}
-                chargeHoldRef={forestChargeHoldRef}
-                shootTrigger={forestShootTrigger}
-                dashTrigger={forestDashTrigger}
-                jumpTrigger={forestJumpTrigger}
-                collectStarTrigger={forestCollectStarTrigger}
-                resetQuestTrigger={forestResetQuestTrigger}
-                refillMilkTrigger={forestRefillMilkTrigger}
-                teleportBossArenaTrigger={forestTeleportBossTrigger}
-                setBossHpRequest={forestBossHpReq}
-                grantGreenCandyTrigger={forestGreenCandyTrigger}
-                setPlayerHpRequest={forestPlayerHpReq}
-                unlimitedMilk={forestUnlimitedMilk}
-                retryWebglTrigger={retryWebglTrigger}
-                pointerLockTrigger={pointerLockTrigger}
-                onSceneReady={() => {
-                  setSceneReady(true);
-                  if (pendingForestBossTeleportRef.current) {
-                    pendingForestBossTeleportRef.current = false;
-                    setForestTeleportBossTrigger((c) => c + 1);
-                  }
-                }}
-                onSceneError={(msg) => handleForestToast(msg)}
-                onQualityResolved={(tier) => setResolvedQuality(tier)}
-                onTelemetry={setForestTelemetry}
-                onFpsSample={setFps}
-                onPointerLockChange={setPointerLocked}
-                onEventToast={handleForestToast}
-                onDuckSong={song.duckForBurst}
-                onVictory={handleForestVictory}
-                onExitToPark={() => handleSwitchMode('park')}
-                onReturnHome={handleReturnHome}
-              />
-            </ParkErrorBoundary>
-            <ForestQuestHUD
-              telemetry={forestTelemetry}
-              fps={fps}
-              resolvedQuality={resolvedQuality}
-              activeMode="forest"
-              coinsBalance={coinsBalance}
-              heroBadgeUnlocked={forestHeroProgress.heroUnlocked}
-              isAdminMode={isAdminMode}
-              isPaused={forestPaused}
-              songIsPlaying={song.isPlaying}
-              songVolumePct={song.volumePct}
-              victorySummary={forestVictorySummary}
-              pointerLocked={pointerLocked}
-              eventToast={forestEventToast}
-              walkInputRef={walkInputRef}
-              chargeHoldRef={forestChargeHoldRef}
-              onSwitchMode={handleSwitchMode}
-              onTogglePause={() => setForestPaused((p) => !p)}
-              onShootMilk={() => setForestShootTrigger((c) => c + 1)}
-              onDash={() => setForestDashTrigger((c) => c + 1)}
-              onJump={() => setForestJumpTrigger((c) => c + 1)}
-              onCollectStar={() => setForestCollectStarTrigger((c) => c + 1)}
-              onCoinRefillMilk={handleCoinRefillForestMilk}
-              onReplayQuest={() => {
-                setForestVictorySummary(null);
-                setForestPaused(false);
-                forestChargeHoldRef.current = false;
-                setForestTelemetry((prev) => ({
-                  ...prev,
-                  isDefeated: false,
-                  lowHpWarning: false,
-                  playerHp: prev.maxPlayerHp,
-                }));
-                setForestResetQuestTrigger((c) => c + 1);
-              }}
-              onReturnParkWithStar={handleReturnParkWithStar}
-              onReturnHome={handleReturnHome}
-              onOpenSettings={() => setIsSettingsModalOpen(true)}
-              onOpenAdminPanel={isAdminMode ? () => setIsAdminPanelOpen(true) : undefined}
-              onToggleSong={song.togglePlay}
-              onTogglePointerLock={() => setPointerLockTrigger((c) => c + 1)}
-            />
-          </>
         )}
 
         {viewStage === 'loading' && (
@@ -3121,24 +2849,17 @@ export default function App() {
             movieTicket={movieTicket}
             cinemaConfig={cinemaConfig}
             onOpenMovieTheater={handleOpenMovieTheater}
-            onEnterForestQuest={handleEnterForestQuest}
-            heroBadgeUnlocked={forestHeroProgress.heroUnlocked}
-            forestBestTimeSec={forestHeroProgress.bestTimeSec}
-            forestBestCombo={forestHeroProgress.bestCombo}
-            forestBestScore={forestHeroProgress.bestScore}
           />
         )}
 
         {viewStage === 'countdown' && (
           <CountdownLockScreen
             config={countdownConfig}
-            visitorName={visitorName}
-            visitorPhone={visitorPhone}
-            initialHatScarfColor={persona.hatScarfColor}
+            adminAccessCode={adminAccessCode}
             greeting={greeting}
             song={song}
             showPreviewReturn={isAdminMode && isPreviewingCountdown}
-            onReservePass={handleReserveCountdownPass}
+            onUnlockVipAccess={handleUnlockVipAccess}
             onUnlockSpecialAccess={handleAdminLogin}
             onCountdownReached={handleCountdownReached}
             onExitPreview={handleExitCountdownPreview}
@@ -3152,6 +2873,7 @@ export default function App() {
             initialHatScarfColor={persona.hatScarfColor}
             greeting={greeting}
             song={song}
+            adminAccessCode={adminAccessCode}
             onLoginSuccess={handleLoginSuccess}
             onContinueAsGuest={handleLoginContinueAsGuest}
             onAdminLogin={handleAdminLogin}
@@ -3241,54 +2963,16 @@ export default function App() {
           onSaveCountdownConfig={handleSaveCountdownConfig}
           onResetCountdownConfig={handleResetCountdownConfig}
           onPreviewCountdownScreen={handlePreviewCountdownScreen}
+          adminAccessCode={adminAccessCode}
+          onSaveAdminAccessCode={handleSaveAdminAccessCode}
+          onResetAdminAccessCode={handleResetAdminAccessCode}
           onSaveAllAdminChanges={handleSaveAllAdminChanges}
           onImportAdminConfig={handleImportAdminConfig}
           onResetAllAdminConfig={handleResetAllAdminConfig}
-          forestHeroBadge={forestHeroProgress.heroUnlocked}
-          forestBestTimeSec={forestHeroProgress.bestTimeSec}
-          forestBestCombo={forestHeroProgress.bestCombo}
-          forestBestScore={forestHeroProgress.bestScore}
-          forestLandmarksDiscovered={forestHeroProgress.landmarksDiscovered}
-          forestUnlimitedMilk={forestUnlimitedMilk}
-          forestBossDifficulty={forestBossDifficulty}
-          onChangeForestBossDifficulty={(difficulty) => {
-            setForestBossDifficulty(difficulty);
-            const saved = saveWorldOverrides({ forestBossDifficulty: difficulty });
-            setAdminLastSavedAt(saved.lastSavedAt);
-            showActivityToast(`Forest Boss difficulty set to ${difficulty.toUpperCase()}.`, 2200);
-          }}
           globalSyncStatusLabel={globalSyncStatusLabel}
           onApplyRemoteGlobalStore={(appliedStore) => {
             applySharedStoreState(appliedStore);
             setGlobalSyncStatusLabel('Pulled latest Global Config');
-          }}
-          onToggleForestUnlimitedMilk={() => setForestUnlimitedMilk((p) => !p)}
-          onRefillForestMilk={() => setForestRefillMilkTrigger((c) => c + 1)}
-          onSetForestBossHpPct={(hpPct) => {
-            forestBossHpCounterRef.current += 1;
-            setForestBossHpReq({ id: forestBossHpCounterRef.current, hpPct });
-          }}
-          onGrantForestGreenCandy={() => {
-            setForestGreenCandyTrigger((c) => c + 1);
-            showActivityToast('Green Candy (+10 HP) applied to Forest Quest.', 2000);
-          }}
-          onSetForestPlayerHp={(hp) => {
-            forestPlayerHpCounterRef.current += 1;
-            setForestPlayerHpReq({ id: forestPlayerHpCounterRef.current, hp });
-            showActivityToast(`Forest Player HP set to ${hp}.`, 2000);
-          }}
-          onResetForestQuest={() => {
-            const resetProg = resetForestHeroProgress();
-            setForestHeroProgress(resetProg);
-            setForestVictorySummary(null);
-            setForestTelemetry((prev) => ({
-              ...prev,
-              isDefeated: false,
-              lowHpWarning: false,
-              playerHp: prev.maxPlayerHp,
-            }));
-            setForestResetQuestTrigger((c) => c + 1);
-            showActivityToast('Forest Quest & Hero Badge reset.', 2600);
           }}
         />
 
@@ -3348,14 +3032,13 @@ export default function App() {
             handleOpenMovieTheater();
           }}
           onEditLogin={
-            viewStage !== 'park' && viewStage !== 'forest'
+            viewStage !== 'park'
               ? () => {
                   setIsSettingsModalOpen(false);
                   setViewStage('login');
                 }
               : undefined
           }
-          heroBadgeUnlocked={forestHeroProgress.heroUnlocked}
           onClose={() => setIsSettingsModalOpen(false)}
         />
 
@@ -3391,6 +3074,7 @@ export default function App() {
             onSendReaction={handleSendCinemaReaction}
             onEnjoySnack={handleEnjoyCinemaSnack}
             onSelectMovie={handleSelectActiveMovie}
+            onBoardReturnTrain={handleBoardReturnTrain}
           />
         )}
       </main>

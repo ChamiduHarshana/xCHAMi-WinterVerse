@@ -63,10 +63,10 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
           aria-label="Add Christmas Park VR to Home Screen"
           className="fixed inset-0 z-50 flex items-center justify-center bg-[#03060f]/75 p-4 backdrop-blur-md"
         >
-          <div className="rf-glass-panel rf-modal-enter w-full max-w-sm rounded-[24px] border border-white/15 p-5 text-[#f8fafc] shadow-2xl">
+          <div className="rf-glass-panel rf-modal-enter w-full max-w-sm rounded-[26px] p-5 text-[#f8fafc]">
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-2.5">
-                <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[#7dd3fc]/15 text-[#7dd3fc]">
+                <span className="rf-gel-orb flex h-9 w-9 items-center justify-center rounded-full text-[#7dd3fc]">
                   <Smartphone className="h-4 w-4" aria-hidden="true" />
                 </span>
                 <div>
@@ -87,13 +87,13 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
             </div>
 
             <ol className="mt-4 space-y-2.5 text-xs text-[#cbd5e1]">
-              <li className="flex items-center gap-2.5 rounded-xl bg-white/[0.04] px-3 py-2.5">
+              <li className="rf-gel-well flex items-center gap-2.5 rounded-2xl px-3.5 py-2.5">
                 <Share className="h-4 w-4 shrink-0 text-[#7dd3fc]" aria-hidden="true" />
                 <span>
                   1. Tap the <strong className="text-[#f8fafc]">Share</strong> icon in Safari&apos;s toolbar.
                 </span>
               </li>
-              <li className="flex items-center gap-2.5 rounded-xl bg-white/[0.04] px-3 py-2.5">
+              <li className="rf-gel-well flex items-center gap-2.5 rounded-2xl px-3.5 py-2.5">
                 <Download className="h-4 w-4 shrink-0 text-[#fbbf24]" aria-hidden="true" />
                 <span>
                   2. Scroll down and tap <strong className="text-[#f8fafc]">Add to Home Screen</strong>.
@@ -104,7 +104,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
             <button
               type="button"
               onClick={() => setShowIOSGuide(false)}
-              className="mt-4 w-full rounded-full bg-white/10 py-2.5 text-xs font-semibold text-[#f8fafc] hover:bg-white/15 transition-colors"
+              className="rf-control-btn mt-4 min-h-[42px] w-full rounded-full py-2.5 text-xs font-semibold text-[#f8fafc]"
             >
               Got it
             </button>

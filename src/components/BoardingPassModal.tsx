@@ -53,10 +53,10 @@ export const BoardingPassModal: React.FC<BoardingPassModalProps> = ({
       aria-modal="true"
       aria-label="Santa Sleigh Golden Boarding Pass"
     >
-      <div className="rf-glass-panel rf-modal-enter my-auto w-full max-w-md rounded-[28px] border border-[#fbbf24]/55 p-5 sm:p-6 text-[#f8fafc] shadow-[0_24px_60px_rgba(0,0,0,0.65)]">
-        <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#fbbf24]/25">
-          <div className="inline-flex items-center gap-2">
-            <span className="flex h-8 w-8 items-center justify-center rounded-xl border border-[#fbbf24]/45 bg-[#fbbf24]/18">
+      <div className="rf-glass-panel rf-modal-enter my-auto w-full max-w-md rounded-[28px] border-[#fbbf24]/50 p-5 sm:p-6 text-[#f8fafc]">
+        <div className="flex items-center justify-between gap-2 pb-3">
+          <div className="inline-flex items-center gap-2.5">
+            <span className="rf-gel-orb flex h-9 w-9 items-center justify-center rounded-2xl border border-[#fbbf24]/50">
               <Ticket className="h-4 w-4 text-[#fbbf24]" aria-hidden="true" />
             </span>
             <div>
@@ -79,8 +79,10 @@ export const BoardingPassModal: React.FC<BoardingPassModalProps> = ({
           </button>
         </div>
 
+        <div className="rf-gel-divider" />
+
         {/* Route Banner */}
-        <div className="my-4 rounded-2xl border border-[#fbbf24]/30 bg-gradient-to-br from-[#fbbf24]/14 via-[#0f172a]/70 to-[#34d399]/14 p-4 text-center">
+        <div className="rf-gel-well my-4 rounded-[22px] border-[#fbbf24]/30 bg-gradient-to-br from-[#fbbf24]/12 via-transparent to-[#34d399]/12 p-4 text-center">
           <p className="font-mono-num text-[11px] font-semibold tracking-wider text-[#fde68a]">
             NORTH POLE &nbsp;&rarr;&nbsp; 2027 AURORA
           </p>
@@ -88,12 +90,12 @@ export const BoardingPassModal: React.FC<BoardingPassModalProps> = ({
             {passenger}
           </p>
           <div className="mt-2.5 flex flex-wrap items-center justify-center gap-2 text-[11px] text-[#cbd5e1]">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.06] px-2.5 py-0.5">
+            <span className="rf-gel-chip inline-flex items-center gap-1.5 rounded-full px-3 py-0.5">
               <span>{persona.roleTitle}</span>
             </span>
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.06] px-2.5 py-0.5">
+            <span className="rf-gel-chip inline-flex items-center gap-1.5 rounded-full px-3 py-0.5">
               <span
-                className="h-2.5 w-2.5 rounded-full border border-white/60"
+                className="h-2.5 w-2.5 rounded-full border border-white/60 shadow-sm"
                 style={{ backgroundColor: persona.hatScarfColor }}
               />
               <span>Hat &amp; Scarf Accent</span>
@@ -103,15 +105,15 @@ export const BoardingPassModal: React.FC<BoardingPassModalProps> = ({
 
         {/* Smooth Auto-Launch Progress */}
         <div className="mb-4">
-          <div className="mb-1 flex items-center justify-between text-[11px] text-[#cbd5e1]">
+          <div className="mb-1.5 flex items-center justify-between text-[11px] text-[#cbd5e1]">
             <span>Preparing Sleigh Flight</span>
             <span className="font-mono-num text-[#fde68a]">
               Launching in {Math.ceil(remainingMs / 1000)}s
             </span>
           </div>
-          <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/12">
+          <div className="rf-gel-well h-2.5 w-full overflow-hidden rounded-full p-0.5">
             <div
-              className="h-full rounded-full bg-gradient-to-r from-[#fbbf24] via-[#7dd3fc] to-[#34d399] transition-[width] duration-75"
+              className="h-full rounded-full bg-gradient-to-r from-[#fbbf24] via-[#7dd3fc] to-[#34d399] shadow-[inset_0_1px_1px_rgba(255,255,255,0.65)] transition-[width] duration-75"
               style={{ width: `${progressPct}%` }}
             />
           </div>
@@ -128,7 +130,7 @@ export const BoardingPassModal: React.FC<BoardingPassModalProps> = ({
           <button
             type="button"
             onClick={handleLaunchOnce}
-            className="rf-cta-luminous inline-flex min-h-[40px] items-center gap-1.5 rounded-full bg-gradient-to-r from-[#fbbf24] via-[#fde047] to-[#34d399] px-5 py-2 text-xs sm:text-sm font-bold text-[#050814] shadow-lg"
+            className="rf-cta-luminous inline-flex min-h-[40px] items-center gap-1.5 rounded-full bg-gradient-to-r from-[#fbbf24] via-[#fde047] to-[#34d399] px-5 py-2 text-xs sm:text-sm font-bold text-[#050814]"
           >
             <Sparkles className="h-4 w-4" aria-hidden="true" />
             <span>Launch Sleigh</span>

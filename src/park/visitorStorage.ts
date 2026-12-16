@@ -1,10 +1,12 @@
 import {
   createDefaultCinemaConfig,
+  DEFAULT_ADMIN_ACCESS_CODE,
   DEFAULT_ADMIN_WORLD_OVERRIDES,
   DEFAULT_CINEMA_CONFIG,
   DEFAULT_CINEMA_MOVIES,
   DEFAULT_COUNTDOWN_CONFIG,
   DEFAULT_CREATOR_GREETING,
+  DEFAULT_VIP_ACCESS_CODE,
   DEFAULT_VR_GIFT_CLUES,
   DEFAULT_VR_GIFT_CONFIG,
   PASSPORT_STAMPS,
@@ -16,7 +18,6 @@ import {
   type CinemaTheaterConfig,
   type CountdownLockMode,
   type CreatorGreetingConfig,
-  type ForestQuestBossTier,
   type GhostWaypoint,
   type GraphicsQualityMode,
   type MovieTicketRecord,
@@ -1185,6 +1186,18 @@ function sanitizeCountdownMode(mode: unknown): CountdownLockMode {
   return 'auto';
 }
 
+export function sanitizeVipAccessCode(raw: unknown): string {
+  if (typeof raw !== 'string') return DEFAULT_VIP_ACCESS_CODE;
+  const cleaned = raw.trim().replace(/\s+/g, ' ').slice(0, 32);
+  return cleaned || DEFAULT_VIP_ACCESS_CODE;
+}
+
+export function sanitizeAdminAccessCode(raw: unknown): string {
+  if (typeof raw !== 'string') return DEFAULT_ADMIN_ACCESS_CODE;
+  const cleaned = raw.trim().replace(/\s+/g, ' ').slice(0, 32);
+  return cleaned || DEFAULT_ADMIN_ACCESS_CODE;
+}
+
 export function sanitizeCountdownConfig(
   raw: Partial<ParkCountdownConfig> | null | undefined,
 ): ParkCountdownConfig {
@@ -1200,6 +1213,7 @@ export function sanitizeCountdownConfig(
       typeof raw?.subtext === 'string' && raw.subtext.trim()
         ? raw.subtext.trim().slice(0, 180)
         : DEFAULT_COUNTDOWN_CONFIG.subtext,
+    vipAccessCode: sanitizeVipAccessCode(raw?.vipAccessCode),
   };
 }
 
@@ -1278,13 +1292,6 @@ export function sanitizeWorldOverrides(
     ? Math.max(1, Math.min(5, Math.round(multRaw)))
     : DEFAULT_ADMIN_WORLD_OVERRIDES.coinDropMultiplier;
 
-  const forestBossDifficulty: ForestQuestBossTier =
-    raw?.forestBossDifficulty === 'standard' ||
-    raw?.forestBossDifficulty === 'arcade' ||
-    raw?.forestBossDifficulty === 'hardcore'
-      ? raw.forestBossDifficulty
-      : DEFAULT_ADMIN_WORLD_OVERRIDES.forestBossDifficulty || 'arcade';
-
   return {
     qualityMode: q,
     skyAmbience: sky,
@@ -1303,7 +1310,6 @@ export function sanitizeWorldOverrides(
         ? raw.luckyChestEnabled
         : DEFAULT_ADMIN_WORLD_OVERRIDES.luckyChestEnabled,
     coinDropMultiplier,
-    forestBossDifficulty,
   };
 }
 
@@ -1473,7 +1479,7 @@ export function saveWorldOverrides(patch: Partial<AdminWorldOverrides>): Unified
 /**
  * Applies a fetched Global Config (GitHub Gist / ./winterverse-config.json) cleanly
  * onto the shared store sections while STRICTLY preserving visitor personal state:
- * economy.coinsBalance, economy.movieTicket, audio volume, and Forest Quest hero progress.
+ * economy.coinsBalance, economy.movieTicket, and audio volume.
  */
 export function applyRemoteGlobalConfigToStore(remoteConfig: {
   publishedAt?: string | null;
@@ -1900,6 +1906,41 @@ export function resetLuckyChestCooldown(): void {
 // December 23 Countdown Lock Persistence & Local-Time Resolution
 // =========================================================================
 
+const ADMIN_ACCESS_CODE_STORAGE_KEY = 'xchami_winterverse_admin_code_v1';
+
+export function loadAdminAccessCode(): string {
+  if (typeof window === 'undefined') return DEFAULT_ADMIN_ACCESS_CODE;
+  try {
+    const raw = window.localStorage.getItem(ADMIN_ACCESS_CODE_STORAGE_KEY);
+    return sanitizeAdminAccessCode(raw);
+  } catch {
+    return DEFAULT_ADMIN_ACCESS_CODE;
+  }
+}
+
+export function saveAdminAccessCode(rawCode: string): string {
+  const sanitized = sanitizeAdminAccessCode(rawCode);
+  if (typeof window !== 'undefined') {
+    try {
+      window.localStorage.setItem(ADMIN_ACCESS_CODE_STORAGE_KEY, sanitized);
+    } catch {
+      // Ignore storage failures
+    }
+  }
+  return sanitized;
+}
+
+export function resetAdminAccessCode(): string {
+  if (typeof window !== 'undefined') {
+    try {
+      window.localStorage.removeItem(ADMIN_ACCESS_CODE_STORAGE_KEY);
+    } catch {
+      // Ignore storage failures
+    }
+  }
+  return DEFAULT_ADMIN_ACCESS_CODE;
+}
+
 export function loadCountdownConfig(): ParkCountdownConfig {
   return { ...loadUnifiedAdminStore().countdown };
 }
@@ -2014,128 +2055,4 @@ export function isCountdownLockActive(
   return !parts.reached;
 }
 
-// =========================================================================
-// Christmas Star Forest Quest & "Star Retriever Hero" Badge Persistence
-// =========================================================================
-
-const FOREST_HERO_BADGE_KEY = 'rainyfocus_star_retriever_hero_v1';
-
-export interface ForestHeroProgress {
-  heroUnlocked: boolean;
-  unlockedAt: string | null;
-  bestTimeSec: number | null;
-  completions: number;
-  bestCombo: number;
-  bestScore: number;
-  landmarksDiscovered: number;
-  championTitle: string;
-}
-
-const DEFAULT_FOREST_HERO_PROGRESS: ForestHeroProgress = {
-  heroUnlocked: false,
-  unlockedAt: null,
-  bestTimeSec: null,
-  completions: 0,
-  bestCombo: 0,
-  bestScore: 0,
-  landmarksDiscovered: 0,
-  championTitle: 'Star Forest Champion',
-};
-
-export function loadForestHeroProgress(): ForestHeroProgress {
-  if (typeof window === 'undefined') return { ...DEFAULT_FOREST_HERO_PROGRESS };
-  try {
-    const raw = window.localStorage.getItem(FOREST_HERO_BADGE_KEY);
-    if (!raw) return { ...DEFAULT_FOREST_HERO_PROGRESS };
-    const parsed = JSON.parse(raw) as Partial<ForestHeroProgress>;
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-      return { ...DEFAULT_FOREST_HERO_PROGRESS };
-    }
-    return {
-      heroUnlocked: Boolean(parsed.heroUnlocked),
-      unlockedAt: typeof parsed.unlockedAt === 'string' ? parsed.unlockedAt : null,
-      bestTimeSec:
-        typeof parsed.bestTimeSec === 'number' && Number.isFinite(parsed.bestTimeSec) && parsed.bestTimeSec > 0
-          ? Math.round(parsed.bestTimeSec)
-          : null,
-      completions:
-        typeof parsed.completions === 'number' && Number.isFinite(parsed.completions) && parsed.completions >= 0
-          ? Math.round(parsed.completions)
-          : 0,
-      bestCombo:
-        typeof parsed.bestCombo === 'number' && Number.isFinite(parsed.bestCombo) && parsed.bestCombo >= 0
-          ? Math.round(parsed.bestCombo)
-          : 0,
-      bestScore:
-        typeof parsed.bestScore === 'number' && Number.isFinite(parsed.bestScore) && parsed.bestScore >= 0
-          ? Math.round(parsed.bestScore)
-          : 0,
-      landmarksDiscovered:
-        typeof parsed.landmarksDiscovered === 'number' &&
-        Number.isFinite(parsed.landmarksDiscovered) &&
-        parsed.landmarksDiscovered >= 0
-          ? Math.round(parsed.landmarksDiscovered)
-          : 0,
-      championTitle:
-        typeof parsed.championTitle === 'string' && parsed.championTitle.trim()
-          ? parsed.championTitle.trim().slice(0, 48)
-          : 'Star Forest Champion',
-    };
-  } catch {
-    return { ...DEFAULT_FOREST_HERO_PROGRESS };
-  }
-}
-
-export function loadStarRetrieverHero(): boolean {
-  return loadForestHeroProgress().heroUnlocked;
-}
-
-export function recordForestQuestVictory(
-  completionTimeSec: number,
-  extras?: { bestCombo?: number; score?: number; landmarksDiscovered?: number },
-): ForestHeroProgress {
-  const prev = loadForestHeroProgress();
-  const safeTime = Math.max(1, Math.round(Number.isFinite(completionTimeSec) ? completionTimeSec : 1));
-  const safeCombo = Math.max(
-    prev.bestCombo,
-    Math.round(Number.isFinite(extras?.bestCombo) ? Number(extras?.bestCombo) : 0),
-  );
-  const safeScore = Math.max(
-    prev.bestScore,
-    Math.round(Number.isFinite(extras?.score) ? Number(extras?.score) : 0),
-  );
-  const safeLandmarks = Math.max(
-    prev.landmarksDiscovered,
-    Math.round(Number.isFinite(extras?.landmarksDiscovered) ? Number(extras?.landmarksDiscovered) : 0),
-  );
-  const next: ForestHeroProgress = {
-    heroUnlocked: true,
-    unlockedAt: prev.unlockedAt || new Date().toISOString(),
-    bestTimeSec: prev.bestTimeSec === null ? safeTime : Math.min(prev.bestTimeSec, safeTime),
-    completions: prev.completions + 1,
-    bestCombo: safeCombo,
-    bestScore: safeScore,
-    landmarksDiscovered: safeLandmarks,
-    championTitle: 'Star Forest Champion',
-  };
-  if (typeof window !== 'undefined') {
-    try {
-      window.localStorage.setItem(FOREST_HERO_BADGE_KEY, JSON.stringify(next));
-    } catch {
-      // Ignore storage failures
-    }
-  }
-  return next;
-}
-
-export function resetForestHeroProgress(): ForestHeroProgress {
-  if (typeof window !== 'undefined') {
-    try {
-      window.localStorage.removeItem(FOREST_HERO_BADGE_KEY);
-    } catch {
-      // Ignore storage failures
-    }
-  }
-  return { ...DEFAULT_FOREST_HERO_PROGRESS };
-}
 

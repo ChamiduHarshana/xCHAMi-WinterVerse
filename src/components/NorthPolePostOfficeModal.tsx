@@ -258,10 +258,10 @@ export const NorthPolePostOfficeModal: React.FC<NorthPolePostOfficeModalProps> =
       aria-modal="true"
       aria-label="North Pole Post Office Holiday Card"
     >
-      <div className="rf-glass-panel rf-modal-enter my-auto w-full max-w-2xl rounded-[26px] p-4 sm:p-6 text-[#f8fafc]">
+      <div className="rf-glass-panel rf-modal-enter my-auto w-full max-w-2xl rounded-[28px] p-4 sm:p-6 text-[#f8fafc]">
         <div className="mb-3 flex items-start justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-10 w-10 items-center justify-center rounded-2xl border border-[#ff5a5f]/40 bg-[#ff5a5f]/15 shrink-0">
+            <div className="rf-gel-orb flex h-10 w-10 items-center justify-center rounded-2xl border border-[#ff5a5f]/45 shrink-0">
               <Mail className="h-5 w-5 text-[#ff5a5f]" aria-hidden="true" />
             </div>
             <div>
